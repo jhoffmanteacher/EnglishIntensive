@@ -92,10 +92,10 @@
         student's own page, and writes nothing.
      S9 Say it in every step. Every step of every stored sequence and of every saved sequence holds its list's Say it
         id; the home page shows each current list's Say it tile once it is open; no step is walked past while its
-        Say it is below the bar; Add a list and Change ways show Say it ticked and locked with the line that says
+        Say it is below the bar; Add a list and Assign activities show Say it ticked and locked with the line that says
         why, and stay so when the harness tries to untick it.
      S10 one way at a time. Every stored step and every saved sequence is in its family's teaching order (the
-        README's table, written again as ORDER below); Add a list and Change ways show their boxes in that order; a
+        README's table, written again as ORDER below); Add a list and Assign activities show their boxes in that order; a
         way the student has played never disappears from the home page while they are on that list (read from the
         pages one load to the next, not from the key's rule — "slip" practice drops an earlier way below the bar to
         try it); and the Now row's "Open: …" names exactly the ways the home page shows of that list.
@@ -1440,12 +1440,12 @@
       case "ways": {
         var wi = e.i;
         if(!(wi > idx && wi < n)) return null;
-        if(!need(btn('[data-seq="ways"][data-i="' + wi + '"]'), "Change ways on step " + (wi + 1))) return null;
+        if(!need(btn('[data-seq="ways"][data-i="' + wi + '"]'), "Assign activities on step " + (wi + 1))) return null;
         click(btn('[data-seq="ways"][data-i="' + wi + '"]'));
         ed = editorEl(c, k);
         var sayW = sayIdOf(d.steps[wi]);
-        if(sayW) sayLocked(c, s, ed, '[data-ways="' + sayW + '"]', "Change ways on step " + (wi + 1));
-        boxOrder(c, s, ed, "data-ways", "Change ways on step " + (wi + 1));
+        if(sayW) sayLocked(c, s, ed, '[data-ways="' + sayW + '"]', "Assign activities on step " + (wi + 1));
+        boxOrder(c, s, ed, "data-ways", "Assign activities on step " + (wi + 1));
         var others = Array.prototype.map.call(ed.querySelectorAll("[data-ways]"), function(cb){ return cb.getAttribute("data-ways"); })
           .filter(function(id){ return id !== sayW && !W.byId(id).retired; });
         var chosen = c.rng.shuffle(others).slice(0, c.rng.int(0, others.length));
@@ -1455,10 +1455,10 @@
         });
         await shot("ways");
         var wd = ed.querySelector('[data-seq="ways-done"][data-i="' + wi + '"]');
-        if(!need(wd, "Done (Change ways)")) return null;
+        if(!need(wd, "Done (Assign activities)")) return null;
         click(wd);
         d.steps[wi] = { ids: keyStep(libSort(chosen.concat(sayW ? [sayW] : []))) };
-        return "Change ways on step " + (wi + 1) + " to " + d.steps[wi].ids.join("+");
+        return "Assign activities on step " + (wi + 1) + " to " + d.steps[wi].ids.join("+");
       }
       case "add": {
         var used = stepKeysOf(d.steps);

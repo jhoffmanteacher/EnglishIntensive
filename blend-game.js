@@ -227,9 +227,9 @@ window.BlendGame = (function(){
       <button class="btn ghost" id="btnDirections" type="button" style="margin-bottom:16px">🔊 Read directions aloud</button>
       <ol class="steps">
         <li>Put on <b>headphones with a mic</b>.</li>
-        <li>Click <b>Allow</b> so Chrome can use your microphone.</li>
-        <li>Check the <b>mic meter</b>, then start.</li>
-        <li>Say each word clearly. The mic <b>stays on</b> the whole time.</li>
+        <li>Click <b>Allow</b> for the mic.</li>
+        <li>Check the <b>mic meter</b>. Then start.</li>
+        <li>Say each word clearly. The mic <b>stays on</b>.</li>
       </ol>
       ${window.GameCore.readingViewButton()}
       <div class="row" style="margin-top:26px">
@@ -385,7 +385,7 @@ window.BlendGame = (function(){
     mount.className = "wrap";
     mount.innerHTML = shell({
       title: cfg.title,
-      intro: cfg.intro || "Say each word out loud. The computer listens and tells you if you're right.<br>Every 5 in a row earns bonus points.",
+      intro: cfg.intro || "Say each word out loud.<br>The computer tells you if you're right.",
       words: WORDS,
       theme: theme,
       progress: prog.markup()

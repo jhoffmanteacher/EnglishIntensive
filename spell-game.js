@@ -203,12 +203,12 @@ window.SpellGame = (function(){
       <ol class="steps">
         <li>Put on your <b>headphones</b>.</li>
         <li>${cfg.hasSentences === "all"
-          ? "Listen to the word and the sentence. Click <b>🔊 Say it again</b> to hear just the word — click it twice for a slower read."
+          ? "Listen to the word and the sentence."
           : cfg.hasSentences === "some"
-          ? "Listen to the word. Some words come with a sentence. Click <b>🔊 Say it again</b> to hear just the word — click it twice for a slower read."
-          : "Listen to the word. Click <b>🔊 Say it again</b> to hear it again — click it twice for a slower read."}</li>
-        <li><b>Type</b> the word, then press <kbd>Enter</kbd>.</li>
-        <li>Every 5 right in a row is bonus points.</li>
+          ? "Listen to the word. Some words come with a sentence."
+          : "Listen to the word."}</li>
+        <li><b>Type</b> the word. Press <kbd>Enter</kbd>.</li>
+        <li>You get two tries.</li>
       </ol>
       ${window.GameCore.readingViewButton()}
       <div class="row" style="margin-top:26px">
@@ -322,7 +322,7 @@ window.SpellGame = (function(){
     mount.className = "wrap";
     mount.innerHTML = shell({
       title: cfg.title,
-      intro: cfg.intro || "Listen to the word, then type it.<br>You get two tries. Every 5 right in a row earns bonus points.",
+      intro: cfg.intro || "Listen to the word.<br>Then type it.",
       rule: cfg.rule || "",
       count: WORDS.length,
       /* "all" when every word of the list has a sentence (oi/oy), "some"
