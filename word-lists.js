@@ -1010,8 +1010,8 @@ window.WordLists = (function(){
     return null;
   }
 
-  /* SAY IT IS IN EVERY STEP OF EVERY SEQUENCE (the teacher, 2026-11-25).
-     Cards is a self-rating — the student presses Got it, and a Got it
+  /* SAY IT STARTS IN EVERY STEP (the teacher, 2026-11-25; since
+     2026-11-30 on by default, and the teacher can untick it). Cards is a self-rating — the student presses Got it, and a Got it
      counts as right — and a step finishes when every way of playing it
      reaches the bar, so a step without Say it could be finished without
      anything having heard the student read. One step's ids in, the same
@@ -1019,7 +1019,9 @@ window.WordLists = (function(){
      order (inTeachingOrder, below: Say it is no longer always first). A
      list that offers no Say it gets only the ordering, and a step of ids
      the library does not know is left as it is. Pure. The dashboard runs
-     every step it makes through this. */
+     the steps it makes for the teacher (a ready-made order, Put these in
+     order, the first ticks of Add a list) through this; a step the teacher
+     ticked by hand is kept as ticked. */
   function withSay(ids){
     var out = Array.isArray(ids) ? ids.slice() : [];
     var l = null;
