@@ -2401,7 +2401,11 @@ Cards"* when two are waiting; just *"Open: …"* once all are), from the same
 in the teaching order, with a tick at the percent, and
 the count in whole words — *"Say it: 14 of 20 solid. 4 more to finish (18 of
 20). 2 more are right but slow."* — with **Move on now** (not on the last list,
-which finishes at the bar). Later rows — the first is *Next* — can be moved
+which finishes at the bar) and **Assign activities** (the same panel as a later row's;
+the Now row can't be moved or taken out). Changing the Now list's ways is an
+edit like any other: the walk starts where the student is (K1), so unticking a
+way they have already met the bar on can finish the list and move them on, and
+ticking a new one keeps them there. Later rows — the first is *Next* — can be moved
 earlier or later (buttons, not drag), have their ways of playing changed
 (**Assign activities**: the boxes in the teaching order, the order the student will
 meet them; Say it stays ticked, locked, with the line that says why — *Say it

@@ -4655,6 +4655,20 @@
       eq("…and the later lists are later again", Array.prototype.map.call(body.querySelectorAll(".seqTag"), function(t){ return t.textContent; }).join(","), "Now,Next,Later");
       body.querySelector('[data-seq="discard"]').click();
 
+      // The list they are on: its ways can be changed, but it can't be moved or taken out.
+      eq("Now offers Assign activities", body.querySelector('.seqRow.now [data-seq="ways"]').textContent, "Assign activities");
+      eq("…but not moving or taking out", ["up", "down", "remove"].some(function(a){ return body.querySelector('.seqRow.now [data-seq="' + a + '"]'); }), false);
+      body.querySelector('.seqRow.now [data-seq="ways"]').click();
+      eq("…which opens the ways of the list they are on", body.querySelector("[data-ways]").dataset.ways.indexOf("red-2-"), 0);
+      eq("…in place of Move on now", body.querySelectorAll('.seqRow.now [data-seq="moveon"]').length, 0);
+      body.querySelector('[data-ways="red-2-spell"]').checked = true;
+      body.querySelector('[data-seq="ways-done"]').click();
+      eq("Done adds the way to the list they are on", T.getDraft().steps[1].ids.indexOf("red-2-spell") !== -1, true);
+      eq("…and they are still on it", body.querySelector(".seqRow.now .seqName").textContent, "Red Words · List 2");
+      eq("…with a bar for the new way", body.querySelectorAll(".seqRow.now .seqMeter").length, 3);
+      eq("…and something to save", body.querySelector("#seqSave").hidden, false);
+      body.querySelector('[data-seq="discard"]').click();
+
       // Change the ways, take one out, add one.
       body.querySelector('.seqRow.later [data-seq="ways"]').click();
       eq("Assign activities opens the ways of that list", body.querySelectorAll("[data-ways]").length, 4);

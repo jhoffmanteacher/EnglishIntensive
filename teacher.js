@@ -2217,6 +2217,9 @@
       '<button type="button" class="btn ghost sm" data-seq="ways-cancel" data-i="' + i + '">Cancel</button>' +
       '<span class="saveNote err" id="' + sid(which, "waysNote") + '" role="status"></span></div></div>';
   }
+  function waysBtnHtml(i, t){
+    return '<button type="button" class="btn ghost sm" data-seq="ways" data-i="' + i + '" aria-label="Assign activities for ' + t + '">Assign activities</button>';
+  }
   function seqRowHtml(s, d, i, idx, saved, which){
     var step = d.steps[i], n = d.steps.length, title = stepTitle(step), t = esc(title);
     var stats = s.stats, kind = i < idx ? "fin" : i === idx ? "now" : "later";
@@ -2245,7 +2248,12 @@
         return '<div class="seqWay"><div class="seqLine">' + esc(w.text) + "</div>" + seqMeter(w) + "</div>";
       }).join("");
       if(d.hold && d.at === i) body += '<div class="seqNote seqHeld">Staying here until you press Move on now.</div>';
-      if(i < n - 1 || (d.hold && d.at === i)) btns = '<button type="button" class="btn sm" data-seq="moveon" aria-label="Move on now from ' + t + '">Move on now</button>';
+      // The list they are on can have its ways changed too, but not moved or taken out.
+      if(seqUIs[which].changing === i) body += waysEditorHtml(d, i, which);
+      else {
+        if(i < n - 1 || (d.hold && d.at === i)) btns = '<button type="button" class="btn sm" data-seq="moveon" aria-label="Move on now from ' + t + '">Move on now</button>';
+        btns += waysBtnHtml(i, t);
+      }
     } else {
       if(seqUIs[which].changing === i){
         body += waysEditorHtml(d, i, which);
@@ -2255,7 +2263,7 @@
             (i <= idx + 1 ? " disabled" : "") + ">▲</button>" +
           '<button type="button" class="btn ghost sm seqIcon" data-seq="down" data-i="' + i + '" aria-label="Move ' + t + ' later" title="Move later"' +
             (i >= n - 1 ? " disabled" : "") + ">▼</button>" +
-          '<button type="button" class="btn ghost sm" data-seq="ways" data-i="' + i + '" aria-label="Assign activities for ' + t + '">Assign activities</button>' +
+          waysBtnHtml(i, t) +
           '<button type="button" class="btn ghost sm" data-seq="remove" data-i="' + i + '" aria-label="Take ' + t + ' out of the sequence">Take out</button>';
       }
     }
@@ -2673,7 +2681,8 @@
           return;
         }
         draftWays(d, i, ticked); ui.changing = -1;
-        focus = F('[data-seq="ways"][data-i="' + i + '"]');
+        // Unticking a way on the Now list can finish it, and then that row has no Assign activities.
+        focus = [F('[data-seq="ways"][data-i="' + i + '"]'), F('[data-seq="moveon"]'), '[data-seq="save"]'];
         break;
       case "moveon":
         d = ensureDraft(uid, which); draftMoveOn(d, draftIndex(d));
