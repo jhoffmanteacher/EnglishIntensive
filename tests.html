@@ -4657,7 +4657,7 @@
 
       // Change the ways, take one out, add one.
       body.querySelector('.seqRow.later [data-seq="ways"]').click();
-      eq("Change ways opens the ways of that list", body.querySelectorAll("[data-ways]").length, 4);
+      eq("Assign activities opens the ways of that list", body.querySelectorAll("[data-ways]").length, 4);
       eq("…in the order the student meets them (Red Words: Match It, Cards, Say it, Spell it)",
          Array.prototype.map.call(body.querySelectorAll("[data-ways]"), function(c){ return c.dataset.ways; }).join(","), "red-3-match,red-3-cards,red-3-say,red-3-spell");
       eq("…with the current ones ticked", Array.prototype.filter.call(body.querySelectorAll("[data-ways]"), function(c){ return c.checked; }).length, 1);
@@ -4928,7 +4928,7 @@
       eq("…the draft still has its one way", T.getDraft().steps[2].ids.join(","), "red-3-say");
       eq("Cancel knows which row it belongs to", body.querySelector('[data-seq="ways-cancel"]').getAttribute("data-i"), "2");
       body.querySelector('[data-seq="ways-cancel"]').click();
-      eq("…and puts focus back on that row's Change ways button", document.activeElement.getAttribute("data-seq") + "/" + document.activeElement.getAttribute("data-i"), "ways/2");
+      eq("…and puts focus back on that row's Assign activities button", document.activeElement.getAttribute("data-seq") + "/" + document.activeElement.getAttribute("data-i"), "ways/2");
       body.hidden = true;
     });
 
@@ -5330,7 +5330,7 @@
       // Every way a step is made.
       var d = { steps: [{ ids: ["red-1-say", "red-1-cards"] }], bar: 0.9, at: 0, hold: false };
       T.draftWays(d, 0, ["red-1-cards"]);
-      eq("Change ways cannot take Say it out", d.steps[0].ids.join(","), "red-1-cards,red-1-say");
+      eq("Assign activities cannot take Say it out", d.steps[0].ids.join(","), "red-1-cards,red-1-say");
       T.draftAdd(d, ["red-2-match"]);
       eq("Add a list adds its Say it", d.steps[1].ids.join(","), "red-2-match,red-2-say");
       T.draftReplaceLater(d, 0, [{ ids: ["red-3-cards"] }]);
@@ -5346,7 +5346,7 @@
       feed({ students: [kid("u1", "Lee Gray")], assignments: { u1: merge({ plan: planDoc() }, stamp) } });
       var dr = T.ensureDraft("u1", 0);
       var div = document.createElement("div"); div.innerHTML = T.waysEditorHtml(dr, 2, 0);
-      eq("Change ways shows Say it ticked and locked", div.querySelector('[data-ways="red-3-say"]').checked + "/" + div.querySelector('[data-ways="red-3-say"]').disabled, "true/true");
+      eq("Assign activities shows Say it ticked and locked", div.querySelector('[data-ways="red-3-say"]').checked + "/" + div.querySelector('[data-ways="red-3-say"]').disabled, "true/true");
       eq("…the other ways can still be ticked", div.querySelector('[data-ways="red-3-cards"]').disabled, false);
       eq("…with the reason, in one line", div.querySelector(".seqSayWhy").textContent, T.SAY_WHY);
       T.reset();

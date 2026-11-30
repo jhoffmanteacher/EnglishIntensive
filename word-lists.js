@@ -101,19 +101,19 @@
 var MODES = {
   say: {
     key: "say", engine: "blend", icon: "🎤", title: "Say it", needs: "mic", page: "say-game.html",
-    intro: "Say each word out loud. The computer listens and tells you if you're right.<br>Every 5 in a row earns bonus points."
+    intro: "Say each word out loud.<br>The computer tells you if you're right."
   },
   spell: {
     key: "spell", engine: "spell", icon: "⌨️", title: "Spell it", needs: "headphones", page: "spell-game.html",
-    intro: "Put on headphones. Listen to the word, then type what you hear.<br>You get two tries for each word."
+    intro: "Listen to the word.<br>Then type it."
   },
   cards: {
     key: "cards", engine: "card", icon: "🃏", title: "Cards", needs: "", page: "cards-game.html",
-    intro: "No mic, no typing. A word shows — read it out loud, flip the card, and see if you were right."
+    intro: "Read the word out loud.<br>Then flip the card to check."
   },
   match: {
     key: "match", engine: "match", icon: "🎯", title: "Match It", needs: "headphones", page: "match-game.html",
-    intro: "No mic — headphones only. The computer says a word and you find it.<br>The wrong answers look close on purpose."
+    intro: "Listen to the word.<br>Then click it."
   },
   /* The fluency mode. Everything above asks whether a student knows a
      word; this asks how fast, which is a different question and the one
@@ -128,21 +128,21 @@ var MODES = {
      the README explains why. */
   fluency: {
     key: "fluency", engine: "fluency", icon: "⏱", title: "One minute", needs: "mic", page: "fluency-game.html",
-    intro: "Read as many words out loud as you can in one minute.<br>Don't rush a word you're not sure of — a word read wrong doesn't count."
+    intro: "Read as many words as you can in one minute.<br>Only words you read right count."
   },
   /* The one mode that starts from SOUND rather than from letters. It can
      only exist because the phoneme clips do: a synthesiser asked for an
      isolated /b/ says "buh", and "buh-a-tuh" does not blend into "bat". */
   blendit: {
     key: "blendit", engine: "blendit", icon: "🔊", title: "Blend it", needs: "mic", page: "blend-it-game.html",
-    intro: "Listen to the sounds one at a time, then run them together and say the word.<br>The word stays hidden until you try."
+    intro: "Listen to the sounds.<br>Then say the whole word."
   },
   /* A variant inside the cards engine rather than an engine of its own:
      the screens, the scoring and the deck are the flash cards', and only
      what happens on the card is different. */
   split: {
     key: "split", engine: "card", icon: "✂️", title: "Split it", needs: "", page: "cards-game.html",
-    intro: "Long words come apart. Click where the word splits into syllables, then press Enter.<br>Get the split right first time and it counts."
+    intro: "Split the long word into parts.<br>Then press Enter."
   }
 };
 
@@ -356,31 +356,19 @@ var RED_SPELL_SENTENCES = (function(){
 })();
 
 var RED_SPELL_RULE =
-  '<p style="margin:0">Most of a red word is spelled the way it sounds. One part isn\'t: the <b>red letters</b>.</p>' +
-  '<p class="tip">Spell the rest by sound, and remember the red part.</p>';
+  '<p style="margin:0">Most of the word is spelled the way it sounds.</p>' +
+  '<p class="tip">Learn the <b>red letters</b> by heart.</p>';
 
 var RED_NOTE_CARDS = `
-    <p><b>Red words</b> are the words that break the rules. Sounding out
-    <b>said</b> gives you "sayed". Sounding out <b>would</b> gives you
-    "wold". So you learn them <b>by sight</b>, as whole words.</p>
-    <p>Rate each word as you really read it. A word you mark <b>Not yet</b> comes
-    back next time. A word you mark <b>Got it</b> comes up less often.</p>`;
+    <p><b>Red words</b> break the rules. You can't sound them out.</p>`;
 
 var RED_NOTE_SAY = `
-    <p><b>Red words</b> break the rules. Sounding out <b>said</b> gives you
-    "sayed"; sounding out <b>would</b> gives you "wold". Read each
-    one by sight and say the whole word out loud.</p>
-    <p>Some of these <b>sound exactly like another word</b> — to and two,
-    there and their, one and won. The computer can't tell those apart, and
-    neither can anyone listening, so any of them counts as right.</p>`;
+    <p><b>Red words</b> break the rules. You can't sound them out.</p>
+    <p>Some sound the same, like <b>to</b> and <b>two</b>. Both count.</p>`;
 
 var RED_NOTE_MATCH = `
-    <p><b>Red words</b> break the rules, so you can't sound them out — you
-    have to know them by sight. This game checks that: the words on screen
-    are picked to look like each other, so <b>would</b>, <b>could</b> and
-    <b>should</b> turn up together.</p>
-    <p>Read all the way to the <b>end</b> of each word. The first letter
-    won't be enough.</p>`;
+    <p><b>Red words</b> break the rules. You can't sound them out.</p>
+    <p>The words look alike. Read to the <b>end</b>.</p>`;
 
 /* ── oi / oy ───────────────────────────────────────────────────────────
    One word list, four ways to be asked about it. The sentences are
@@ -434,27 +422,26 @@ var OI_OY_SENTENCES = {
 };
 
 var OI_OY_RULE =
-  '<p style="margin:0">Both spellings say <b>/oy/</b>. What decides between them is <b>where the sound sits</b>.</p>' +
+  '<p style="margin:0">Both say <b>/oy/</b>.</p>' +
   "<ul>" +
-  "<li><b>oy</b> ends the word — enj<b>oy</b>, dec<b>oy</b>, s<b>oy</b> — or comes right before a vowel: r<b>oy</b>al, b<b>oy</b>ish.</li>" +
-  "<li><b>oi</b> sits inside the word, before a consonant — c<b>oi</b>n, m<b>oi</b>st, av<b>oi</b>d.</li>" +
-  "</ul>" +
-  '<p class="tip">Stuck? Ask what comes after the sound. Nothing or a vowel → <b>oy</b>. A consonant → <b>oi</b>.</p>';
+  "<li><b>oy</b> at the end, or before a vowel: enj<b>oy</b>, r<b>oy</b>al.</li>" +
+  "<li><b>oi</b> before a consonant: c<b>oi</b>n.</li>" +
+  "</ul>";
 
 /* ── Spelling rules for the lists that gained Spell it ──────────────────
    The rule box on Spell it's start screen. Short and plain: the student
    reads it before the first word, and it must not be a decoding test of
    its own. Same markup style as OI_OY_RULE. */
 var BLENDS_START_RULE =
-  '<p style="margin:0">Two consonants side by side each keep their own sound. Say the word slowly and write a letter for every sound you hear.</p>' +
-  '<p class="tip">The blend is the part people drop: <b>st</b>, not <b>s</b>.</p>';
+  '<p style="margin:0">Say the word slowly. Write a letter for each sound.</p>' +
+  '<p class="tip">Don\'t drop a sound: <b>st</b>, not <b>s</b>.</p>';
 
 var BLENDS_END_RULE =
-  '<p style="margin:0">The blend is at the end. Say the word slowly and listen for both sounds: <b>so-f-t</b>, not <b>sof</b>.</p>';
+  '<p style="margin:0">Listen for both sounds at the end: <b>soft</b>, not <b>sof</b>.</p>';
 
 var MULTI_RULE =
-  '<p style="margin:0">Say the word one syllable at a time. Spell each syllable, then put them together.</p>' +
-  '<p class="tip">Every syllable has a vowel.</p>';
+  '<p style="margin:0">Spell one part at a time.</p>' +
+  '<p class="tip">Every part has a vowel.</p>';
 
 /* ── The four pattern lists (2026-11-27) ───────────────────────────────
    sh / ch / th, Silent e, ar / or / er and Vowel Teams: the patterns
@@ -475,7 +462,7 @@ var MULTI_RULE =
    rest are said alone, as on the blends. Spelling only: no other mode
    reads these. */
 var DIGRAPH_RULE =
-  '<p style="margin:0">Two letters, one sound. <b>sh</b>, <b>ch</b>, <b>th</b>, <b>wh</b> and <b>ck</b> each go in one box.</p>';
+  '<p style="margin:0">Two letters, one sound. Put <b>sh</b>, <b>ch</b>, <b>th</b>, <b>wh</b> or <b>ck</b> in one box.</p>';
 var DIGRAPH_SENTENCES = {
   which: "Which one do you want?",
   check: "Check your answer before you hand it in.",
@@ -491,14 +478,14 @@ var SILENT_E_SENTENCES = {
 };
 
 var R_VOWEL_RULE =
-  '<p style="margin:0">The <b>r</b> changes the vowel. <b>er</b>, <b>ir</b> and <b>ur</b> sound the same, so you have to remember which one a word uses.</p>';
+  '<p style="margin:0"><b>er</b>, <b>ir</b> and <b>ur</b> sound the same. Learn which one a word uses.</p>';
 var R_VOWEL_SENTENCES = {
   herd: "A herd of cows crossed the road.",
   turn: "Turn left at the light."
 };
 
 var VOWEL_TEAM_RULE =
-  '<p style="margin:0">Two vowels, one sound. <b>ai</b> in the middle, <b>ay</b> at the end. <b>ee</b> and <b>ea</b> both say /ē/.</p>';
+  '<p style="margin:0">Two vowels, one sound. <b>ai</b> in the middle, <b>ay</b> at the end.</p>';
 var VOWEL_TEAM_SENTENCES = {
   rain:  "Take a jacket in case of rain.",
   wait:  "Wait for me by the door.",
@@ -511,8 +498,8 @@ var VOWEL_TEAM_SENTENCES = {
 };
 
 var ENDINGS_RULE =
-  '<p style="margin:0"><b>-ed</b> can sound like /t/, /d/ or /id/, but it is always spelled <b>ed</b>.</p>' +
-  '<p class="tip">Spell the base word first, then add the ending.</p>';
+  '<p style="margin:0"><b>-ed</b> is always spelled <b>ed</b>, even when it sounds like /t/.</p>' +
+  '<p class="tip">Spell the base word. Then add the ending.</p>';
 
 /* ══════════════════════════════════════════════════════════════════════
    The families.
@@ -619,7 +606,7 @@ window.LIST_FAMILIES = [
          reads; the computer only listens. */
       say: {
         blend: "start", blendLength: 0, theme: "race", phonetic: true, speak: false,
-        intro: "These are made-up words. Sound out the letters in your head. Then say the whole word out loud.<br>The computer listens and tells you if you're right."
+        intro: "These are made-up words. Sound them out in your head.<br>Then say the whole word out loud."
       },
       // 40, not the 60 real words get: there is no sight-reading a word
       // nobody has seen before, so every one of these is decoded.
@@ -631,14 +618,9 @@ window.LIST_FAMILIES = [
       // Same reason as above: the flip shows the word, it doesn't say it.
       cards: {
         speak: false,
-        intro: "These aren't real words. Sound out the letters and say it out loud, then flip the card to see if you read it right.",
+        intro: "These are made-up words. Sound them out.<br>Then flip the card to check.",
         note: `
-    <p>The computer <b>won't say these out loud</b> — it can't. They aren't
-    real words, so a talking computer just guesses at them. The card shows
-    you the letters and that's it: <b>you</b> are the one who decides what
-    they say.</p>
-    <p>That's the whole point. Nothing to remember, nothing to guess from —
-    only the sounds the letters make.</p>`
+    <p>The computer can't say made-up words. <b>You</b> sound them out.</p>`
       }
     },
     lists: [{ n: 1, ids: { say: "nonsense" },
@@ -833,7 +815,7 @@ window.LIST_FAMILIES = [
            the student to do the one thing that gets marked wrong: "nap…
            kin… napkin" reaches the recogniser as an attempt, not as
            thinking out loud. */
-        intro: "Break the word into parts in your head. Then say the whole word out loud.<br>The computer listens and tells you if you're right."
+        intro: "Break the word into parts in your head.<br>Then say the whole word out loud."
       },
       // One box. The answer is the plain word; the reveal shows the
       // syllables (spell-game.js, partsLine).
@@ -841,18 +823,11 @@ window.LIST_FAMILIES = [
       split: {
         split: true,
         note: `
-    <p>A long word is short words in a row. <b>fan·tas·tic</b> is three of
-    them.</p>
-    <p>Click <b>between</b> the letters to put a split in, click a split
-    again to take it out, then press <kbd>Enter</kbd>. Get it right the
-    first time and it counts.</p>`
+    <p>Long words have parts: <b>fan·tas·tic</b>.</p>`
       },
       cards: {
         note: `
-    <p>Long words come apart. <b>fan·tas·tic</b> is three short words in a
-    row.</p>
-    <p>Read the card in chunks. When you flip it, the back shows you where
-    the chunks were.</p>`
+    <p>Read long words one part at a time: <b>fan·tas·tic</b>.</p>`
       }
     },
     /* Middle dots mark syllable boundaries. They are display only: every

@@ -2207,7 +2207,7 @@
     // A retired way the student already holds stays shown and stays theirs.
     step.ids.forEach(function(id){ if(ids.indexOf(id) === -1) ids.push(id); });
     // In the teaching order: the order the student will meet them in.
-    return '<div class="seqWays" role="group" aria-label="Ways of playing ' + esc(stepTitle(step)) + '">' +
+    return '<div class="seqWays" role="group" aria-label="Activities for ' + esc(stepTitle(step)) + '">' +
       WordLists.inTeachingOrder(ids).map(function(id){
         return '<label class="check"><input type="checkbox" data-ways="' + esc(id) + '"' +
           (isSayId(id) ? sayLockAttrs(id, which) : step.ids.indexOf(id) !== -1 ? " checked" : "") + ">" + esc(modeTitleOf(id)) + "</label>";
@@ -2255,7 +2255,7 @@
             (i <= idx + 1 ? " disabled" : "") + ">▲</button>" +
           '<button type="button" class="btn ghost sm seqIcon" data-seq="down" data-i="' + i + '" aria-label="Move ' + t + ' later" title="Move later"' +
             (i >= n - 1 ? " disabled" : "") + ">▼</button>" +
-          '<button type="button" class="btn ghost sm" data-seq="ways" data-i="' + i + '" aria-label="Change the ways of playing ' + t + '">Change ways</button>' +
+          '<button type="button" class="btn ghost sm" data-seq="ways" data-i="' + i + '" aria-label="Assign activities for ' + t + '">Assign activities</button>' +
           '<button type="button" class="btn ghost sm" data-seq="remove" data-i="' + i + '" aria-label="Take ' + t + ' out of the sequence">Take out</button>';
       }
     }

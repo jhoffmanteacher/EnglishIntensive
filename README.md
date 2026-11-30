@@ -564,6 +564,12 @@ is a phonics class, not a reading test: the *how to play* copy must not be a
 decoding challenge. Each intro is one or two short sentences separated by a
 `<br>`, and that break is load-bearing — see below.
 
+Write them for a beginning reader (cut hard, 2026-11-30): short sentences,
+one-syllable words where possible, no dashes, no "why". The steps say what
+to do, not how scoring works (bonus points, comeback decks); a "Good to
+know" note is one or two sentences at most. The teacher reasons belong in
+this README and in `overview.html`, not on the student's screen.
+
 Every game has a **🔊 Read directions aloud** button, speaking that text in
 the same best-picked voice as the words (`Core.voice()` prefers Chrome's
 network-backed "Google US English" over the flatter local default). It reads
@@ -1103,9 +1109,9 @@ student:
   holds its list's Say it; the home page shows the Say it tile of each current
   list once it is open (it is no longer always first); no step is walked past
   with its Say it below the bar; Say it is ticked and locked in Add a list and
-  Change ways (the harness tries to untick it), with the line that says why.
+  Assign activities (the harness tries to untick it), with the line that says why.
 - **S10 one way at a time** — every stored step and every saved sequence is in
-  its family's teaching order; Add a list and Change ways show their boxes in
+  its family's teaching order; Add a list and Assign activities show their boxes in
   it; a way the student has played never disappears from the home page while
   they are on that list (read from one page load to the next, not from the
   key's rule); and the Now row's *"Open: …"* names exactly the ways the home
@@ -1403,8 +1409,7 @@ One thing to know as a teacher: the score is a **self-rating**, so it
 measures honesty as much as reading. That's the trade the format makes —
 nothing can listen to a student read "Wednesday" and tell you they knew it
 on sight rather than worked it out. The start screen asks for honesty
-directly, and the payoff is framed as the deck shrinking, not the score
-rising.
+directly ("Be honest. Did you read it right?") in its last step.
 
 ## Matching game
 
@@ -2255,9 +2260,9 @@ present, in the family's teaching order (`inTeachingOrder`; until 2026-11-27 it
 put Say it **first**, which the teaching order replaced: Say it is in every
 step, but on Red Words it is the last way to open). A list that offers no Say
 it gets only the ordering. Every step the dashboard makes goes through it:
-Give Red Words, Add a list, Change ways, a
+Give Red Words, Add a list, Assign activities, a
 ready-made, saved or copied order, Put these in order, Give a sequence to N
-selected, and Save this sequence. In Add a list and Change ways the Say it box
+selected, and Save this sequence. In Add a list and Assign activities the Say it box
 is ticked and disabled, with one line under the boxes: *"Say it is always part
 of a sequence. It is the one mode that hears the student read."* (and
 `draftWays` / `draftAdd` put it back if anything else took it out). The
@@ -2398,7 +2403,7 @@ the count in whole words — *"Say it: 14 of 20 solid. 4 more to finish (18 of
 20). 2 more are right but slow."* — with **Move on now** (not on the last list,
 which finishes at the bar). Later rows — the first is *Next* — can be moved
 earlier or later (buttons, not drag), have their ways of playing changed
-(**Change ways**: the boxes in the teaching order, the order the student will
+(**Assign activities**: the boxes in the teaching order, the order the student will
 meet them; Say it stays ticked, locked, with the line that says why — *Say it
 is in every step*, above), or be taken out. There is no reordering the ways of a
 list: the site sets it. Under the rows: **Add a list** (one list not already there, at least

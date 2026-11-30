@@ -88,9 +88,9 @@ window.BlendItGame = (function(){
       <button class="btn ghost" id="btnDirections" type="button" style="margin-bottom:16px">🔊 Read directions aloud</button>
       <ol class="steps">
         <li>Put on <b>headphones with a mic</b>.</li>
-        <li>Click <b>Allow</b> so Chrome can use your microphone.</li>
-        <li>You hear the sounds <b>one at a time</b>, then <b>run together</b>.</li>
-        <li>Say the <b>whole word</b> out loud. The word itself stays hidden until you've tried.</li>
+        <li>Click <b>Allow</b> for the mic.</li>
+        <li>Listen to the <b>sounds</b>.</li>
+        <li>Say the <b>whole word</b> out loud.</li>
       </ol>
       ${window.GameCore.readingViewButton()}
       <div class="row" style="margin-top:26px">
