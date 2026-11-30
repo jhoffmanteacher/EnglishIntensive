@@ -1970,7 +1970,7 @@
     if(i < 0 || i >= d.steps.length || !ids.length) return false;
     var k = listKeyOf(d.steps[i].ids[0]);
     for(var x=0;x<ids.length;x++) if(listKeyOf(ids[x]) !== k) return false;
-    d.steps[i] = { ids: WordLists.withSay(ids) };     // Say it stays, whatever was unticked; teaching order
+    d.steps[i] = { ids: WordLists.inTeachingOrder(ids) };     // the teacher may untick Say it; teaching order
     return true;
   }
   /* One list at the end, once: a list already in the sequence is refused,
@@ -1983,7 +1983,7 @@
     if(KINDS[d.which] && stepKind(ids) !== KINDS[d.which]) return false;
     if(stepKeys(d).indexOf(k) !== -1) return false;
     if(exclude && exclude.indexOf(k) !== -1) return false;
-    d.steps.push({ ids: WordLists.withSay(ids) });
+    d.steps.push({ ids: WordLists.inTeachingOrder(ids) });
     return true;
   }
   // The percent, in steps of 5 from 50 to 100.
@@ -2023,7 +2023,7 @@
     steps.forEach(function(st){
       if(KINDS[d.which] && stepKind(st.ids) !== KINDS[d.which]) return;
       var k = listKeyOf(st.ids[0]);
-      if(used.indexOf(k) === -1){ used.push(k); keep.push({ ids: WordLists.withSay(st.ids) }); added++; }
+      if(used.indexOf(k) === -1){ used.push(k); keep.push({ ids: WordLists.inTeachingOrder(st.ids) }); added++; }
     });
     d.steps = keep;
     if(d.at > keep.length) d.at = keep.length;
@@ -2063,11 +2063,11 @@
      now) at the step shown as Now — steps.length when that is past the end,
      so a finished student stays finished without their old mark; `lists` is
      that step's ids (the last step's, past the end). Every step goes through
-     withSay, the ones not edited too, so what is stored is always Say it in
-     every step and each step in its teaching order. */
+     inTeachingOrder, the ones not edited too, so each is stored in its
+     teaching order. Say it is not put back: the teacher may have unticked it. */
   function planBody(d, idx, now){
     var n = d.steps.length, at = Math.max(0, Math.min(idx, n));
-    var steps = d.steps.map(function(st){ return { ids: WordLists.withSay(st.ids) }; });
+    var steps = d.steps.map(function(st){ return { ids: WordLists.inTeachingOrder(st.ids) }; });
     return {
       plan: { steps: steps, bar: d.bar, at: at, hold: !!d.hold && at === d.at && at < n, setAt: now },
       lists: steps[Math.min(at, n - 1)].ids.slice()
@@ -2210,7 +2210,7 @@
     return '<div class="seqWays" role="group" aria-label="Activities for ' + esc(stepTitle(step)) + '">' +
       WordLists.inTeachingOrder(ids).map(function(id){
         return '<label class="check"><input type="checkbox" data-ways="' + esc(id) + '"' +
-          (isSayId(id) ? sayLockAttrs(id, which) : step.ids.indexOf(id) !== -1 ? " checked" : "") + ">" + esc(modeTitleOf(id)) + "</label>";
+          sayAttrs(id, which, step.ids.indexOf(id) !== -1) + ">" + esc(modeTitleOf(id)) + "</label>";
       }).join("") +
       '<p class="muted tiny seqSayWhy" id="' + sid(which, "seqSayWhy") + '">' + esc(SAY_WHY) + "</p>" +
       '<div class="rowActions"><button type="button" class="btn sm" data-seq="ways-done" data-i="' + i + '">Done</button>' +
@@ -2298,10 +2298,12 @@
     var modes = last.ids.map(function(id){ return WordLists.byId(id).mode; });
     return withSay(modes.map(function(m){ return WordLists.idFor(fam, n, m); }).filter(function(id){ return id && avail.indexOf(id) !== -1; }));
   }
-  /* In a sequence, Say it is ticked and cannot be unticked: the one line that says why, and the box itself. */
-  var SAY_WHY = "Say it is always part of a sequence. It is the one mode that hears the student read.";
+  /* In a sequence, Say it starts ticked (the teacher, 2026-11-30: on by
+     default, and the teacher can turn it off): the one line that says why
+     it matters, tied to the box. */
+  var SAY_WHY = "Say it is the one activity that hears the student read. Untick it only if you mean to.";
   function isSayId(id){ var l = WordLists.byId(id); return !!(l && l.mode === "say"); }
-  function sayLockAttrs(id, which){ return isSayId(id) ? ' checked disabled aria-describedby="' + sid(which, "seqSayWhy") + '"' : ""; }
+  function sayAttrs(id, which, on){ return (on ? " checked" : "") + (isSayId(id) ? ' aria-describedby="' + sid(which, "seqSayWhy") + '"' : ""); }
   function addPanelHtml(d, which, exclude){
     var ui = seqUIs[which];
     var lists = addableLists(d, exclude);
@@ -2327,7 +2329,7 @@
       '<select class="sel seqAddSel" id="' + sid(which, "seqAddList") + '">' + opts + "</select>" +
       '<div class="seqWays" role="group" aria-label="Ways of playing">' + WordLists.inTeachingOrder(cur.ids).map(function(id){
         return '<label class="check"><input type="checkbox" data-addway="' + esc(id) + '"' +
-          (isSayId(id) ? sayLockAttrs(id, which) : ui.addIds.indexOf(id) !== -1 ? " checked" : "") + ">" + esc(modeTitleOf(id)) + "</label>";
+          sayAttrs(id, which, ui.addIds.indexOf(id) !== -1) + ">" + esc(modeTitleOf(id)) + "</label>";
       }).join("") + "</div>" +
       '<p class="muted tiny seqSayWhy" id="' + sid(which, "seqSayWhy") + '">' + esc(SAY_WHY) + "</p>" +
       '<div class="rowActions"><button type="button" class="btn sm" data-seq="add-go" id="' + sid(which, "seqAddGo") + '"' +
@@ -3998,7 +4000,7 @@
      holds both kinds is split the same way. Games given with no order are
      replaced. */
   function givePlan(s, steps, bar, now){
-    var plan = { steps: steps.map(function(st){ return { ids: WordLists.withSay(st.ids) }; }), bar: bar, at: 0, hold: false, setAt: now };
+    var plan = { steps: steps.map(function(st){ return { ids: WordLists.inTeachingOrder(st.ids) }; }), bar: bar, at: 0, hold: false, setAt: now };
     var st = Adaptive.planState(plan, s.stats, listTotal, null);
     var at = Math.max(0, Math.min(st ? st.index : 0, steps.length - 1));
     return { plan: plan, lists: plan.steps[at].ids.slice() };
@@ -4040,7 +4042,7 @@
      changes nobody. */
   function newSeqKey(){ return "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
   function savedBody(name, steps, bar, now){
-    return { name: String(name).trim().slice(0, SAVED_NAME_MAX), steps: steps.map(function(st){ return { ids: WordLists.withSay(st.ids) }; }), bar: bar, createdAt: now };
+    return { name: String(name).trim().slice(0, SAVED_NAME_MAX), steps: steps.map(function(st){ return { ids: WordLists.inTeachingOrder(st.ids) }; }), bar: bar, createdAt: now };
   }
   // Every saved sequence in every class this teacher sees (all classes, for the admin).
   function savedSequences(){
@@ -4907,7 +4909,7 @@
       leaveDraftOk: leaveDraftOk,
       renderDetail: renderDetail, seqAct: seqAct, commitStudentBody: commitStudentBody,
       switchView: switchView, render: render,
-      getDraft: function(){ return drafts[0]; },
+      getDraft: function(k){ return drafts[k ? 1 : 0]; },
       getDraft2: function(){ return drafts[1]; },
       reset: function(){ drafts = [null, null]; seqSaving = false; resetSeqUI(); detailTab = "lists"; lastDetailUid = null; detailUid = null; view = "roster"; picked = {}; closeGive(); svEditing = null; nameBusy = false; },
       open: function(uid){ view = "roster"; detailUid = uid; },

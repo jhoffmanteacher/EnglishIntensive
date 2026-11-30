@@ -90,10 +90,11 @@
         dashboard's writes go to their assignment and take both sequences with them.
      S8 the preview. Student view (index.html?preview=…) shows the same current tiles, fold and finished line as the
         student's own page, and writes nothing.
-     S9 Say it in every step. Every step of every stored sequence and of every saved sequence holds its list's Say it
+     S9 Say it on by default. Add a list and Assign activities show Say it ticked to start with, not locked (the
+        teacher can untick it, 2026-11-30), with the line that says why it matters. The harness plays a teacher who
+        keeps that default, so every step of every stored sequence and of every saved sequence holds its list's Say it
         id; the home page shows each current list's Say it tile once it is open; no step is walked past while its
-        Say it is below the bar; Add a list and Assign activities show Say it ticked and locked with the line that says
-        why, and stay so when the harness tries to untick it.
+        Say it is below the bar. Unticking it is pinned in tests.html.
      S10 one way at a time. Every stored step and every saved sequence is in its family's teaching order (the
         README's table, written again as ORDER below); Add a list and Assign activities show their boxes in that order; a
         way the student has played never disappears from the home page while they are on that list (read from the
@@ -1363,11 +1364,11 @@
     if(src.key.indexOf("rm:") === 0) return { steps: readyMade(src.key.slice(3)), bar: null };
     return { steps: saySteps(src.steps), bar: src.saved ? src.bar : null };
   }
-  // S9: in a sequence's choosers, Say it is ticked and locked, with the one line that says why.
-  var SAY_WHY = "Say it is always part of a sequence. It is the one mode that hears the student read.";
-  function sayLocked(c, s, ed, sel, where){
+  // S9: in a sequence's choosers, Say it starts ticked and can be unticked, with the one line that says why it matters.
+  var SAY_WHY = "Say it is the one activity that hears the student read. Untick it only if you mean to.";
+  function sayDefault(c, s, ed, sel, where){
     var cb = ed && ed.querySelector(sel), why = ed && ed.querySelector(".seqSayWhy");
-    c.check("S9", where + " for " + s.letter + ": Say it", "ticked, locked, and why: " + SAY_WHY,
+    c.check("S9", where + " for " + s.letter + ": Say it", "ticked, can be unticked, and why: " + SAY_WHY,
       (cb ? (cb.checked ? "ticked" : "unticked") + ", " + (cb.disabled ? "locked" : "can be unticked") : "no Say it box") + ", and why: " + (why ? why.textContent : "(no line)"));
   }
 
@@ -1444,14 +1445,14 @@
         click(btn('[data-seq="ways"][data-i="' + wi + '"]'));
         ed = editorEl(c, k);
         var sayW = sayIdOf(d.steps[wi]);
-        if(sayW) sayLocked(c, s, ed, '[data-ways="' + sayW + '"]', "Assign activities on step " + (wi + 1));
+        if(sayW) sayDefault(c, s, ed, '[data-ways="' + sayW + '"]', "Assign activities on step " + (wi + 1));
         boxOrder(c, s, ed, "data-ways", "Assign activities on step " + (wi + 1));
         var others = Array.prototype.map.call(ed.querySelectorAll("[data-ways]"), function(cb){ return cb.getAttribute("data-ways"); })
           .filter(function(id){ return id !== sayW && !W.byId(id).retired; });
         var chosen = c.rng.shuffle(others).slice(0, c.rng.int(0, others.length));
         Array.prototype.forEach.call(ed.querySelectorAll("[data-ways]"), function(cb){
-          var id = cb.getAttribute("data-ways"), want = chosen.indexOf(id) !== -1;
-          if(cb.checked !== want) click(cb);       // for Say it, the harness tries to untick it
+          var id = cb.getAttribute("data-ways"), want = chosen.indexOf(id) !== -1 || id === sayW;
+          if(cb.checked !== want) click(cb);       // the harness keeps Say it ticked, the default
         });
         await shot("ways");
         var wd = ed.querySelector('[data-seq="ways-done"][data-i="' + wi + '"]');
@@ -1477,14 +1478,14 @@
         change(c, selEl, L.key);
         ed = editorEl(c, k);
         var sayA = sayIdOf({ ids: L.ids });
-        if(sayA) sayLocked(c, s, ed, '[data-addway="' + sayA + '"]', "Add a list (" + L.key + ")");
+        if(sayA) sayDefault(c, s, ed, '[data-addway="' + sayA + '"]', "Add a list (" + L.key + ")");
         boxOrder(c, s, ed, "data-addway", "Add a list (" + L.key + ")");
         Array.prototype.forEach.call(ed.querySelectorAll("[data-addway]"), function(cb){
-          var want = e.ids.indexOf(cb.getAttribute("data-addway")) !== -1;
-          if(cb.checked !== want) click(cb);       // for Say it, the harness tries to untick it
+          var want = e.ids.indexOf(cb.getAttribute("data-addway")) !== -1 || cb.getAttribute("data-addway") === sayA;
+          if(cb.checked !== want) click(cb);       // the harness keeps Say it ticked, the default
         });
         if(sayA){ var sb = ed.querySelector('[data-addway="' + sayA + '"]');
-          c.check("S9", "Add a list: Say it after trying to untick it", "ticked", sb && sb.checked ? "ticked" : "unticked"); }
+          c.check("S9", "Add a list: Say it kept as the default", "ticked", sb && sb.checked ? "ticked" : "unticked"); }
         var go = ed.querySelector('[data-seq="add-go"]');
         if(!need(go, "Add to the end")) return null;
         click(go);

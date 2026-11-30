@@ -4505,7 +4505,7 @@
       eq("a list is added at the end", T.draftAdd(d, ["red-2-say", "red-2-cards"]), true);
       eq("…with its ways in the teaching order", d.steps[1].ids.join(","), "red-2-cards,red-2-say");
       var od = { which: 1, steps: [], bar: 0.9, at: 0, hold: false };
-      T.draftAdd(od, ["oi-oy-spell", "oi-oy-1-cards", "oi-oy-1-match"]);
+      T.draftAdd(od, ["oi-oy-spell", "oi-oy-1-cards", "oi-oy-read", "oi-oy-1-match"]);
       eq("…in Other lists too (oi / oy: Match It, Say it, Cards, Spell it)", od.steps[0].ids.join(","), "oi-oy-1-match,oi-oy-read,oi-oy-1-cards,oi-oy-spell");
       eq("a list already in the sequence is refused", T.draftAdd(d, ["red-1-cards"]), false);
       eq("an empty list of ways is refused", T.draftAdd(d, []), false);
@@ -4695,17 +4695,18 @@
       eq("Add a list in Other lists offers no red list",
          Array.prototype.some.call(sel2.options, function(o){ return o.value.split(":")[0] === "red"; }), false);
       sel2.value = "blends-start:1"; sel2.dispatchEvent(new Event("change", { bubbles: true }));
-      eq("choosing a list of another family starts with Say it alone ticked (Say it is in every step of a sequence)",
+      eq("choosing a list of another family starts with Say it alone ticked (Say it is on by default)",
          Array.prototype.filter.call(body.querySelectorAll('[data-which="1"] [data-addway]'), function(c){ return c.checked; }).map(function(c){ return c.dataset.addway; }).join(","), "initial-blends");
       eq("…its boxes in the teaching order (Starting Blends: Match It, Say it, Cards, Spell it)",
          Array.prototype.map.call(body.querySelectorAll('[data-which="1"] [data-addway]'), function(c){ return c.dataset.addway; }).join(","), "blends-start-1-match,initial-blends,blends-start-1-cards,blends-start-1-spell");
-      eq("…locked: it cannot be unticked", body.querySelector('[data-addway="initial-blends"]').disabled, true);
-      eq("…with one line saying why", body.querySelector("#seqSayWhy2").textContent, "Say it is always part of a sequence. It is the one mode that hears the student read.");
+      eq("…not locked: the teacher can untick it", body.querySelector('[data-addway="initial-blends"]').disabled, false);
+      eq("…with one line saying why it matters", body.querySelector("#seqSayWhy2").textContent, "Say it is the one activity that hears the student read. Untick it only if you mean to.");
       eq("…and Add is ready", body.querySelector("#seqAddGo2").disabled, false);
-      eq("…and the hint stays hidden, with Say it ticked and locked", body.querySelector("#seqAddHint2").hidden, true);
+      eq("…and the hint stays hidden, with Say it ticked", body.querySelector("#seqAddHint2").hidden, true);
       eq("…and the hint is computed visibly hidden", getComputedStyle(body.querySelector("#seqAddHint2")).display, "none");
       body.querySelector('[data-addway="initial-blends"]').click();
-      eq("…a click on the locked box changes nothing", body.querySelector('[data-addway="initial-blends"]').checked, true);
+      eq("…a click unticks it", body.querySelector('[data-addway="initial-blends"]').checked, false);
+      eq("…and with nothing ticked, Add waits", body.querySelector("#seqAddGo2").disabled, true);
       body.querySelector('[data-which="1"] [data-seq="add-cancel"]').click();
       eq("no id is on the page twice", (function(){ var seen = {}, dup = 0; Array.prototype.forEach.call(body.querySelectorAll("[id]"), function(e){ if(seen[e.id]) dup++; seen[e.id] = 1; }); return dup; })(), 0);
       sel = body.querySelector("#seqAddList");
@@ -5344,23 +5345,27 @@
       // Every way a step is made.
       var d = { steps: [{ ids: ["red-1-say", "red-1-cards"] }], bar: 0.9, at: 0, hold: false };
       T.draftWays(d, 0, ["red-1-cards"]);
-      eq("Assign activities cannot take Say it out", d.steps[0].ids.join(","), "red-1-cards,red-1-say");
+      eq("Assign activities can take Say it out", d.steps[0].ids.join(","), "red-1-cards");
+      T.draftWays(d, 0, ["red-1-say", "red-1-cards"]);
+      eq("…and put it back, in the teaching order", d.steps[0].ids.join(","), "red-1-cards,red-1-say");
       T.draftAdd(d, ["red-2-match"]);
-      eq("Add a list adds its Say it", d.steps[1].ids.join(","), "red-2-match,red-2-say");
-      T.draftReplaceLater(d, 0, [{ ids: ["red-3-cards"] }]);
-      eq("a saved, ready-made or copied order brings Say it", d.steps[1].ids.join(","), "red-3-cards,red-3-say");
+      eq("Add a list keeps what was ticked", d.steps[1].ids.join(","), "red-2-match");
+      T.draftReplaceLater(d, 0, [{ ids: ["red-3-cards", "red-3-say"] }]);
+      eq("a saved, ready-made or copied order brings its steps as they are", d.steps[1].ids.join(","), "red-3-cards,red-3-say");
+      eq("…and Save keeps a step without Say it", T.planBody({ steps: [{ ids: ["red-1-cards"] }], bar: 0.9, at: 0, hold: false }, 0, 1).plan.steps[0].ids.join(","), "red-1-cards");
+      eq("the ready-made Red Words order has Say it in every step", T.readyMadeSteps("red").every(function(st){ return st.ids.some(function(id){ return /-say$/.test(id); }); }), true);
       eq("putting games in order gives each list its Say it", T.stepsFromIds(["red-4-cards"])[0].ids.join(","), "red-4-cards,red-4-say");
       eq("Add a list's ticks start with Say it", T.defaultAddIds({ steps: [] }, "red:5").join(","), "red-5-say");
-      eq("a saved sequence is saved with Say it", T.savedBody("x", [{ ids: ["red-6-match"] }], 0.9, 1).steps[0].ids.join(","), "red-6-match,red-6-say");
-      eq("Give a sequence gives Say it", T.giveBody(T.positionOf("u1") && kid("u2", "Bo"), [{ ids: ["red-7-cards"] }], 0.9, 1).plan.steps[0].ids.join(","), "red-7-cards,red-7-say");
-      eq("…to Other lists beside a Red Words sequence too", T.giveBody(kid("u1", "Lee Gray"), [{ ids: [TB1C] }], 0.9, 1).plan2.steps[0].ids.join(","), TB1 + "," + TB1C);
+      eq("a saved sequence is saved as ticked, in the teaching order", T.savedBody("x", [{ ids: ["red-6-say", "red-6-match"] }], 0.9, 1).steps[0].ids.join(","), "red-6-match,red-6-say");
+      eq("Give a sequence gives what was ticked", T.giveBody(T.positionOf("u1") && kid("u2", "Bo"), [{ ids: ["red-7-cards"] }], 0.9, 1).plan.steps[0].ids.join(","), "red-7-cards");
+      eq("…to Other lists beside a Red Words sequence too", T.giveBody(kid("u1", "Lee Gray"), [{ ids: [TB1C, TB1] }], 0.9, 1).plan2.steps[0].ids.join(","), TB1 + "," + TB1C);
       T.reset();
 
-      // The ways editor: Say it ticked, locked, and why.
+      // The ways editor: Say it ticked to start with, can be unticked, and why it matters.
       feed({ students: [kid("u1", "Lee Gray")], assignments: { u1: merge({ plan: planDoc() }, stamp) } });
       var dr = T.ensureDraft("u1", 0);
       var div = document.createElement("div"); div.innerHTML = T.waysEditorHtml(dr, 2, 0);
-      eq("Assign activities shows Say it ticked and locked", div.querySelector('[data-ways="red-3-say"]').checked + "/" + div.querySelector('[data-ways="red-3-say"]').disabled, "true/true");
+      eq("Assign activities shows Say it ticked, and it can be unticked", div.querySelector('[data-ways="red-3-say"]').checked + "/" + div.querySelector('[data-ways="red-3-say"]').disabled, "true/false");
       eq("…the other ways can still be ticked", div.querySelector('[data-ways="red-3-cards"]').disabled, false);
       eq("…with the reason, in one line", div.querySelector(".seqSayWhy").textContent, T.SAY_WHY);
       T.reset();

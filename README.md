@@ -257,8 +257,8 @@ the family's `order` in `word-lists.js`:
 pins that). `WordLists.inTeachingOrder(ids)` sorts a list's ids by it — a mode it
 does not name (a retired one a student still holds) after the named ones, an id
 the library does not know last, nothing added or lost — and `withSay` (*Say it
-is in every step*, under *Sequences*) runs it, so every step the dashboard
-writes is in this order. `orderOf(family)` gives the mode keys. On the home
+is on by default*, under *Sequences*) and the dashboard's edits run it, so every
+step the dashboard writes is in this order. `orderOf(family)` gives the mode keys. On the home
 page, a sequence's tiles list their Play rows in this order too, so a way that
 opens only ever adds a row at the bottom. Lists given without a sequence are
 not affected: their rows stay in the family's `modes` order, every way at once.
@@ -1105,11 +1105,12 @@ student:
   still there.
 - **S8 the preview** — Student view shows what the student's own page shows,
   and writes nothing.
-- **S9 Say it in every step** — every stored step and every saved sequence
-  holds its list's Say it; the home page shows the Say it tile of each current
-  list once it is open (it is no longer always first); no step is walked past
-  with its Say it below the bar; Say it is ticked and locked in Add a list and
-  Assign activities (the harness tries to untick it), with the line that says why.
+- **S9 Say it on by default** — Say it starts ticked, not locked, in Add a list
+  and Assign activities, with the line that says why it matters. The harness
+  keeps that default, so every stored step and every saved sequence holds its
+  list's Say it; the home page shows the Say it tile of each current list once
+  it is open; no step is walked past with its Say it below the bar. Unticking
+  it is pinned in `tests.html`.
 - **S10 one way at a time** — every stored step and every saved sequence is in
   its family's teaching order; Add a list and Assign activities show their boxes in
   it; a way the student has played never disappears from the home page while
@@ -2250,8 +2251,9 @@ This is the same measure the site has always used (`isMastered` and not
 `isSlow`); only the bar changed, from four-in-five to 90 % by default and
 settable per student.
 
-**Say it is in every step of every sequence** (the teacher: *"say it must be
-in every step sequence"*). Cards is a self-rating — the student presses *Got
+**Say it is on by default in every step** (the teacher, 2026-11-25: *"say it must be
+in every step sequence"*; then 2026-11-30: *"let's make it so the teacher can
+disable it. but it should be on by default"*). Cards is a self-rating — the student presses *Got
 it*, and a Got it counts as right — and a step finishes when every way of
 playing it reaches the bar, so a Cards-only (or Match-only) step would let a
 student move on without anything having heard them read. One pure function,
@@ -2259,13 +2261,16 @@ student move on without anything having heard them read. One pure function,
 present, in the family's teaching order (`inTeachingOrder`; until 2026-11-27 it
 put Say it **first**, which the teaching order replaced: Say it is in every
 step, but on Red Words it is the last way to open). A list that offers no Say
-it gets only the ordering. Every step the dashboard makes goes through it:
-Give Red Words, Add a list, Assign activities, a
-ready-made, saved or copied order, Put these in order, Give a sequence to N
-selected, and Save this sequence. In Add a list and Assign activities the Say it box
-is ticked and disabled, with one line under the boxes: *"Say it is always part
-of a sequence. It is the one mode that hears the student read."* (and
-`draftWays` / `draftAdd` put it back if anything else took it out). The
+it gets only the ordering. The steps the dashboard makes for the teacher go
+through it: Give Red Words, the ready-made orders, Put these in order, and the
+first ticks of Add a list. A step the teacher ticked by hand (Add a list,
+Assign activities) and a saved or copied order are kept as they are, only
+sorted (`inTeachingOrder`): `draftWays`, `draftAdd`, `draftReplaceLater`,
+`planBody`, `givePlan` and `savedBody` no longer put Say it back. In Add a list
+and Assign activities the Say it box starts ticked and can be unticked, with
+one line under the boxes: *"Say it is the one activity that hears the student
+read. Untick it only if you mean to."* A step without Say it finishes on the
+ways it has, Cards alone included: that is the teacher's call. The
 dashboard is the only writer of a plan, so nothing patches a stored step on
 read (nor re-sorts one: a step's stored order is the order its ways open). Lists
 given without a sequence are unchanged.
@@ -2408,11 +2413,11 @@ way they have already met the bar on can finish the list and move them on, and
 ticking a new one keeps them there. Later rows — the first is *Next* — can be moved
 earlier or later (buttons, not drag), have their ways of playing changed
 (**Assign activities**: the boxes in the teaching order, the order the student will
-meet them; Say it stays ticked, locked, with the line that says why — *Say it
-is in every step*, above), or be taken out. There is no reordering the ways of a
+meet them; Say it can be unticked, with the line that says why it matters —
+*Say it is on by default*, above), or be taken out. There is no reordering the ways of a
 list: the site sets it. Under the rows: **Add a list** (one list not already there, at least
-one way ticked, the boxes in the teaching order; Say it is always ticked and
-cannot be unticked, and the other ticks start as a copy of the step above when
+one way ticked, the boxes in the teaching order; Say it starts ticked and can
+be unticked, and the other ticks start as a copy of the step above when
 it is the same family; the chooser opens on the next list of that family),
 **Use a saved sequence** (the section's own ready-made one, then each class's
 saved ones — *Saved sequences*, below) and **Copy from another student** (each
