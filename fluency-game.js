@@ -218,10 +218,9 @@ window.FluencyGame = (function(){
       <button class="btn ghost" id="btnDirections" type="button" style="margin-bottom:16px">🔊 Read directions aloud</button>
       <ol class="steps">
         <li>Put on <b>headphones with a mic</b>.</li>
-        <li>Click <b>Allow</b> so Chrome can use your microphone.</li>
-        <li>Check the <b>mic meter</b>, then start.</li>
-        <li>Read down the rows <b>out loud</b>. You have <b>one minute</b>.</li>
-        <li>Don't rush a word you're unsure of. A word read wrong doesn't count.</li>
+        <li>Click <b>Allow</b> for the mic.</li>
+        <li>Check the <b>mic meter</b>. Then start.</li>
+        <li>Read the words <b>out loud</b>. You have <b>one minute</b>.</li>
       </ol>
       ${window.GameCore.readingViewButton()}
       <div class="row" style="margin-top:26px">

@@ -332,11 +332,12 @@ window.CardGame = (function(){
       <div id="compatWarn" class="warn" style="display:none"></div>
       ${cfg.note ? `<div class="note"><div class="tag">Good to know</div>${cfg.note}</div>` : ""}
       <button class="btn ghost" id="btnDirections" type="button" style="margin-bottom:16px">🔊 Read directions aloud</button>
-      <ol class="steps">
-        <li>A word shows on the card. <b>Read it out loud.</b></li>
-        <li><b>Flip</b> the card — press <kbd>Space</kbd> or click it. ${cfg.speak ? "Now you hear the word." : "Now you see it and check yourself."}</li>
-        <li>Rate yourself: <b>Got it</b> if you read it right, <b>Not yet</b> if you didn't.</li>
-        <li>Every 5 you get in a row is bonus points. Words you miss come back next time.</li>
+      <ol class="steps">${cfg.split ? `
+        <li>Click <b>between</b> letters to split the word.</li>
+        <li>Press <kbd>Enter</kbd>.</li>` : `
+        <li><b>Read</b> the word out loud.</li>
+        <li><b>Flip</b> the card. Press <kbd>Space</kbd> or click it.</li>
+        <li>Be honest. Did you read it right? Click <b>Got it</b> or <b>Not yet</b>.</li>`}
       </ol>
       ${cfg.hasPicker ? `
       <p class="decklbl" style="margin-top:22px">Pick a list:</p>

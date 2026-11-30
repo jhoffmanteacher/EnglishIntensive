@@ -295,10 +295,10 @@ window.MatchGame = (function(){
       ${cfg.note ? `<div class="note"><div class="tag">Good to know</div>${cfg.note}</div>` : ""}
       <button class="btn ghost" id="btnDirections" type="button" style="margin-bottom:16px">🔊 Read directions aloud</button>
       <ol class="steps">
-        <li>Put your <b>headphones</b> on. No microphone is used, so a loud room is fine.</li>
-        <li>The computer <b>says a word</b>. <b>🔊 Hear it again</b> repeats it, slower the second time.</li>
-        <li><b>Click the word you heard</b> — or press its number. The wrong ones look close on purpose, so read all the way to the end.</li>
-        <li>Two tries each. Every 5 right in a row is bonus points.</li>
+        <li>Put on your <b>headphones</b>.</li>
+        <li>Listen to the word.</li>
+        <li><b>Click the word</b> you heard. Read to the end.</li>
+        <li>You get two tries.</li>
       </ol>
       ${cfg.hasPicker ? `
       <p class="decklbl" style="margin-top:22px">Pick a list:</p>
