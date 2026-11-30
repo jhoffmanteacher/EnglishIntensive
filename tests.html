@@ -4656,7 +4656,7 @@
       body.querySelector('[data-seq="discard"]').click();
 
       // The list they are on: its ways can be changed, but it can't be moved or taken out.
-      eq("Now offers Change ways", body.querySelector('.seqRow.now [data-seq="ways"]').textContent, "Change ways");
+      eq("Now offers Assign activities", body.querySelector('.seqRow.now [data-seq="ways"]').textContent, "Assign activities");
       eq("…but not moving or taking out", ["up", "down", "remove"].some(function(a){ return body.querySelector('.seqRow.now [data-seq="' + a + '"]'); }), false);
       body.querySelector('.seqRow.now [data-seq="ways"]').click();
       eq("…which opens the ways of the list they are on", body.querySelector("[data-ways]").dataset.ways.indexOf("red-2-"), 0);

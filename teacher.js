@@ -2218,7 +2218,7 @@
       '<span class="saveNote err" id="' + sid(which, "waysNote") + '" role="status"></span></div></div>';
   }
   function waysBtnHtml(i, t){
-    return '<button type="button" class="btn ghost sm" data-seq="ways" data-i="' + i + '" aria-label="Change the ways of playing ' + t + '">Change ways</button>';
+    return '<button type="button" class="btn ghost sm" data-seq="ways" data-i="' + i + '" aria-label="Assign activities for ' + t + '">Assign activities</button>';
   }
   function seqRowHtml(s, d, i, idx, saved, which){
     var step = d.steps[i], n = d.steps.length, title = stepTitle(step), t = esc(title);
@@ -2681,7 +2681,7 @@
           return;
         }
         draftWays(d, i, ticked); ui.changing = -1;
-        // Unticking a way on the Now list can finish it, and then that row has no Change ways.
+        // Unticking a way on the Now list can finish it, and then that row has no Assign activities.
         focus = [F('[data-seq="ways"][data-i="' + i + '"]'), F('[data-seq="moveon"]'), '[data-seq="save"]'];
         break;
       case "moveon":
