@@ -82,7 +82,7 @@ const FAULTS = [
     find: "if(reached || playedAny(stats, id)) out.push(id);", replace: "if(reached) out.push(id);",
     why: "a way of playing the student has already played disappears when a word slips out of the top box" },
   { id: "ways-out-of-order", expect: "teaching order", file: "word-lists.js", run: seq,
-    find: "    return inTeachingOrder(out);\n  }", replace: "    return out;\n  }",
+    find: "    var list = Array.isArray(ids) ? ids.slice() : [];\n    return list.map(", replace: "    var list = Array.isArray(ids) ? ids.slice() : [];\n    return list; list.map(",
     why: "the dashboard writes a step's ways in the order they were ticked, not the order the student should meet them" },
 ];
 
