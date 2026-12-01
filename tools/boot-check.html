@@ -71,6 +71,37 @@
       } };
   }
   function must(cond, msg){ if(!cond) throw new Error(msg); }
+  // Two misses on a one-word round of red words 1, then `then` on the say-back.
+  function sayBack(word, then){
+    return { engine: "BlendGame", list: "red-1-say", fake: true,
+      cfg: function(c){
+        c.words = [word];
+        window.__said = [];
+        if(window.speechSynthesis){
+          window.speechSynthesis.speak = function(u){
+            window.__said.push(String(u.text));
+            setTimeout(function(){ if(u.onend) u.onend(); }, 10);
+          };
+        }
+      },
+      drive: function(q, click, wait){
+        if(!window.speechSynthesis) throw new Error("no speechSynthesis here, so this checked nothing");
+        if(q("#voiceLbl").textContent !== "Off") click(q("#btnVoice"));
+        click(q("#btnStart"));
+        q("#btnPlay").disabled = false;
+        click(q("#btnPlay"));
+        return wait(400).then(function(){
+          var rec = window.FakeSR.last;
+          rec.emit(0, "sayed", true);
+          return wait(1000).then(function(){ rec.emit(1, "sayed", true); return wait(1500); });
+        }).then(function(){
+          must(/Now you say it/.test(q("#uiMic").textContent), "no say-back after two misses: " + q("#uiMic").textContent);
+          must(window.__said.some(function(t){ return new RegExp("\\b" + word + "\\b", "i").test(t); }),
+            "the word wasn't read aloud with Voice off: " + JSON.stringify(window.__said));
+          return then(q, window.FakeSR.last, wait);
+        });
+      } };
+  }
 
   var GAMES = {
     "say":        { engine: "BlendGame",   list: "initial-blends" },
@@ -157,8 +188,26 @@
       rec.emit(0, "sayed", true);
       return wait(1000).then(function(){
         rec.emit(1, "sayed", true);
-        must(mic.textContent.indexOf("The word was") !== -1, "no reveal after two misses");
+        must(mic.textContent.indexOf("The word is") !== -1, "no reveal after two misses");
         must(!mic.querySelector(".dxmsg"), "the reveal of a red word named a part: " + mic.textContent);
+      });
+    }),
+
+    /* Say it back: after two misses the word is read aloud with Voice
+       off, and the student says it once. That is practice: it scores
+       nothing, and the game moves on. Speech is stubbed to end at once,
+       so the mic comes back on a new recogniser straight away. */
+    "say-back": sayBack("said", function(q, rec, wait){
+      rec.emit(0, "said", true);
+      must(/Good/.test(q("#uiMic").textContent), "saying it back right got: " + q("#uiMic").textContent);
+      must(q("#uiScore").textContent === "0", "saying it back scored " + q("#uiScore").textContent);
+    }),
+    "say-back-miss": sayBack("said", function(q, rec, wait){
+      rec.emit(0, "sad", true);
+      must(/one more time/.test(q("#uiMic").textContent), "a wrong say-back got: " + q("#uiMic").textContent);
+      return wait(800).then(function(){
+        window.FakeSR.last.emit(0, "sad", true);
+        must(/move on/.test(q("#uiMic").textContent), "two wrong say-backs didn't move on: " + q("#uiMic").textContent);
       });
     }),
 
@@ -174,7 +223,7 @@
           rec.emit(1, "jump", true);
           return wait(600);
         }).then(function(){
-          must(mic.textContent.indexOf("The word was") !== -1, "no reveal after two misses");
+          must(mic.textContent.indexOf("The word is") !== -1, "no reveal after two misses");
           var bits = document.querySelectorAll("#uiWord .tapbit");
           var text = Array.prototype.map.call(bits, function(b){ return b.textContent; }).join("|");
           must(text === "j|u|m|p|ed", "the reveal's pieces are " + (text || "none"));

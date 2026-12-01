@@ -1303,8 +1303,26 @@ The first miss doesn't get any of this — just "I heard: *bred*", because the
 student is about to retry and an unasked-for hint slows that down. The
 reveal is where it lands: the letters turn gold, the message appears under
 the word, and with **Voice** on it is read out as one sentence after the
-word ("The word was, crab. Look at the blend, cr."). That costs 700 ms of
-extra reveal time, spent only when a voice is saying it.
+word ("The word is, crab. Look at the blend, cr. Now you say it.").
+
+### Saying it back
+
+After the second miss the word is **always** read aloud, Voice on or off
+(2026-12-01). The student who has just missed a word twice is the one who
+most needs to hear it, and Voice starts off, so before this most students
+only saw the word for two seconds. Then the student says it once: "The word
+is **crab**. Now you say it." The mic judges the say-back with the same
+matcher as an answer, except that an unsure read of the right word is good
+enough. Right: "Good." and on. Wrong: the word is read again and they get one
+more go. Two wrong say-backs, a Skip, or ten seconds with no match moves on,
+so it never traps a student.
+
+The say-back is practice, not an answer. The miss was already reported with
+the reveal, and nothing in the say-back touches the score, the streak, the
+comeback deck or the student's record: getting a word after being told it
+isn't knowing it. A made-up word is still never read aloud (`speak: false`);
+the student says it back from the letters. `tools/boot-check` drives both
+paths (`say-back`, `say-back-miss`).
 
 The end screen's missed-word chips carry the kind of error too, so a round
 that went wrong in four different ways looks different from one that went
@@ -1331,7 +1349,8 @@ text — so nothing depends on the student hearing anything.
 The **Voice** button (default **Off**, remembered per device like the other
 settings) turns on a short spoken coach on top of that: quick praise on a
 correct answer ("Nice!", "Got it!"…, with a bigger call-out every 5-streak),
-and the word spoken aloud after the second miss. Press **H** any time during
+and the hint about which part went wrong after the second miss (the word
+itself is read then whatever the setting; see *Saying it back*). Press **H** any time during
 play to hear the current word read slower — same as clicking "Hear it" —
 regardless of the Voice setting. All speech picks the best available
 `en-US` voice (`Core.voice` in `game-core.js`), preferring Chrome/ChromeOS's
