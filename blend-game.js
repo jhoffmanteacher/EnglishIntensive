@@ -416,6 +416,13 @@ window.BlendGame = (function(){
     // Right-word-but-unsure results on the word now on screen. See onresult.
     var quietReads = 0, quietIdx = -1;
     var advance = null;   // the timer that moves on after feedback; cleared by finish()
+    /* Say it back. After the second miss the word is shown and read aloud,
+       and the student says it once before the game moves on. It is
+       practice, not an answer: the miss was already reported, and nothing
+       here touches the score, the streak or the record. Two wrong tries,
+       a Skip, or SAYBACK_MS without a match moves on, so it never traps. */
+    var sayBack = false, sayBackMisses = 0, sayBackTimer = null;
+    var SAYBACK_MS = 10000;
 
     var shuffleOn = true;
     try{
@@ -746,7 +753,13 @@ window.BlendGame = (function(){
       startMicLoop();
     }
 
+    function endSayBack(){
+      sayBack = false; sayBackMisses = 0;
+      if(sayBackTimer){ clearTimeout(sayBackTimer); sayBackTimer = null; }
+    }
+
     function next(){
+      endSayBack();
       tries = 0;
       idx++;
       if(idx >= queue.length){ finish(); return; }
@@ -757,6 +770,7 @@ window.BlendGame = (function(){
       // End game can land mid-feedback; the advance timer would otherwise
       // call next() into an emptied queue and finish() a second time.
       if(advance){ clearTimeout(advance); advance = null; }
+      endSayBack();
       busy = false;
       micOn = false;
       stopMicLoop();
@@ -890,9 +904,9 @@ window.BlendGame = (function(){
         // Scaffold the reveal into syllables instead of just re-showing the
         // whole word — the whole point of the chunk data is to teach the
         // split, not just hand back the answer.
-        msg = "Let's move on. The word was " + chunkMarkup(targetChunks) + ".";
+        msg = "The word is " + chunkMarkup(targetChunks) + ". <b>Now you say it.</b>";
       } else {
-        msg = "Let's move on. The word was <b>" + target + "</b>.";
+        msg = "The word is <b>" + target + "</b>. <b>Now you say it.</b>";
       }
       $("uiMic").innerHTML = msg +
         (heardTxt ? '<br><span class="heard">I heard: ' + Core.escapeHtml(heardTxt) + "</span>"
@@ -917,20 +931,67 @@ window.BlendGame = (function(){
         // The diagnosis rides along with the result: the dashboard counts
         // these per word, and Say It is the only mode that can name one.
         report(target, false, tries, dx ? { kind: dx.kind } : null);
-        // Never on the first miss — that stays fast so the retry isn't slowed down.
-        if(voiceOn && !SPEAK){
+        /* Never on the first miss — that stays fast so the retry isn't
+           slowed down. On the second, the word is read aloud whatever the
+           Voice setting: a student who has just missed it twice is the one
+           who most needs to hear it, and Voice starts off. The hint about
+           which part went wrong stays a Voice extra. A made-up word is
+           never read (SPEAK false): the student says it back from the
+           letters alone. */
+        var hint = voiceOn && dx ? spokenHint(dx.message) : null;
+        if(!SPEAK){
           // The hint names letters, not the word, so it can still be said.
-          if(dx) say(spokenHint(dx.message), { rate: 0.9 });
-        } else if(voiceOn){
-          if(targetChunks) sayChunked(targetChunks, target, dx ? spokenHint(dx.message) : null);
-          else say("The word was, " + target + ". " + (dx ? spokenHint(dx.message) : ""), { rate: 0.9 });
+          if(hint) say(hint, { rate: 0.9 });
+        } else if(targetChunks){
+          sayChunked(targetChunks, target, hint);
+        } else {
+          say("The word is, " + target + ". " + (hint ? hint + " " : "") + "Now you say it.", { rate: 0.9 });
         }
-        // The hint is another sentence to get through, so the reveal holds
-        // a little longer — but only when there is a voice saying it.
-        advance = setTimeout(function(){ advance = null; busy = false; next(); }, voiceOn ? (dx ? 3300 : 2600) : 1900);
+        startSayBack();
       } else {
         setTimeout(function(){ busy = false; $("wordCard").className = "wordcard"; }, 900);
       }
+    }
+
+    /* Listening for the say-back starts once the miss has had a moment to
+       land; a spoken reveal holds the mic itself until it has finished. The
+       gate floor moves up so the miss that got us here is not judged
+       again as the say-back. */
+    function startSayBack(){
+      sayBack = true; sayBackMisses = 0;
+      gate.nextItem();
+      advance = setTimeout(function(){
+        advance = null;
+        if(!sayBack) return;
+        busy = false;
+        $("wordCard").className = "wordcard";
+      }, 900);
+      sayBackTimer = setTimeout(function(){
+        sayBackTimer = null;
+        if(sayBack && playing()) moveOnFromSayBack("Let's move on.");
+      }, SAYBACK_MS);
+    }
+
+    function moveOnFromSayBack(html){
+      endSayBack();
+      busy = true;
+      $("uiMic").innerHTML = html;
+      advance = setTimeout(function(){ advance = null; busy = false; next(); }, 1100);
+    }
+
+    // A final result while the student is saying the word back.
+    function sayBackResult(matched, heard){
+      if(matched){
+        $("wordCard").className = "wordcard correct";
+        snd.good();
+        moveOnFromSayBack("<b>Good.</b> That's the word.");
+        return;
+      }
+      sayBackMisses++;
+      if(sayBackMisses >= 2){ moveOnFromSayBack("Let's move on."); return; }
+      $("uiMic").innerHTML = "Not quite. <b>Say it one more time.</b>" +
+        '<br><span class="heard">I heard: ' + Core.escapeHtml(normalize(heard)) + "</span>";
+      if(SPEAK) say(queue[idx], { rate: 0.85 });
     }
 
     /* ---------------- mic: always on while playing ----------------
@@ -1018,6 +1079,12 @@ window.BlendGame = (function(){
           // alternative defeats the pronunciation check entirely. The
           // phonetic engine already supplies the intended tolerance.
           var alt = res[0];
+          if(sayBack){
+            // Practice, so an unsure read of the right word is good enough.
+            if(isMatch(alt.transcript, target)){ sayBackResult(true); return; }
+            if(res.isFinal) lastFinal = alt.transcript;
+            continue;
+          }
           if(isMatch(alt.transcript, target)){
             /* The right word, but the recogniser isn't sure of it — a
                quiet or mumbled read. That is not a right answer yet, and
@@ -1043,7 +1110,8 @@ window.BlendGame = (function(){
            neither does noise that was never an attempt at the word: a
            filler, a cough, somebody else in the room. */
         if(lastFinal !== null && normalize(lastFinal) && !Core.isNonAnswer(lastFinal)){
-          handleWrong(lastFinal);
+          if(sayBack) sayBackResult(false, lastFinal);
+          else handleWrong(lastFinal);
         } else if(unsure){
           quietReads++;
           if(quietReads >= 2){ handleCorrect(); return; }
@@ -1336,6 +1404,8 @@ window.BlendGame = (function(){
     if(!SPEAK) $("btnHear").style.display = "none";
     $("btnSkip").addEventListener("click", function(){
       if(busy) return;
+      // Saying it back: the miss is already reported, so Skip just moves on.
+      if(sayBack){ next(); return; }
       var t = queue[idx];
       if(missed.indexOf(t) === -1) missed.push(t);
       report(t, false, tries);
@@ -1344,7 +1414,7 @@ window.BlendGame = (function(){
     $("btnQuit").addEventListener("click", function(){
       // A word answered a moment ago (feedback showing, advance pending) is
       // already in right/score, so it stays in the total.
-      queue = queue.slice(0, advance ? idx + 1 : idx);
+      queue = queue.slice(0, advance || sayBack ? idx + 1 : idx);
       finish();
     });
     // With a scheduler attached, "Play again" asks it for a fresh set —
