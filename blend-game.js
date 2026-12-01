@@ -956,10 +956,20 @@ window.BlendGame = (function(){
     /* Listening for the say-back starts once the miss has had a moment to
        land; a spoken reveal holds the mic itself until it has finished. The
        gate floor moves up so the miss that got us here is not judged
-       again as the say-back. */
+       again as the say-back.
+
+       With nothing spoken (a made-up word, which is never read aloud) the
+       recogniser used to carry straight on, so whatever the student was
+       still saying from the miss, or said before they had even seen the
+       reveal, came back 900 ms later as a say-back and was marked "Not
+       quite" (2026-12-01: Nonsense Words "not working"). So the session
+       is ended here as a spoken reveal ends it, and a new one opens when
+       busy lifts: the say-back is judged only on what is said after the
+       student has been shown the word. */
     function startSayBack(){
       sayBack = true; sayBackMisses = 0;
       gate.nextItem();
+      if(!speaking) stopListening();
       advance = setTimeout(function(){
         advance = null;
         if(!sayBack) return;
@@ -991,7 +1001,13 @@ window.BlendGame = (function(){
       if(sayBackMisses >= 2){ moveOnFromSayBack("Let's move on."); return; }
       $("uiMic").innerHTML = "Not quite. <b>Say it one more time.</b>" +
         '<br><span class="heard">I heard: ' + Core.escapeHtml(normalize(heard)) + "</span>";
-      if(SPEAK) say(queue[idx], { rate: 0.85 });
+      if(SPEAK){ say(queue[idx], { rate: 0.85 }); return; }
+      /* Nothing to say, so nothing restarts the mic: do it here, and give
+         the student a moment to read the line before the next take, the
+         same pause the spoken word gives a real word. */
+      busy = true;
+      stopListening();
+      advance = setTimeout(function(){ advance = null; if(sayBack) busy = false; }, 900);
     }
 
     /* ---------------- mic: always on while playing ----------------

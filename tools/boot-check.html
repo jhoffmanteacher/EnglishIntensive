@@ -211,6 +211,27 @@
       });
     }),
 
+    /* Say it back on a made-up word: nothing is read aloud, so nothing
+       used to restart the mic, and the student still talking from the
+       miss came back as two "Not quite"s before they had read the reveal.
+       The session that heard the miss must be closed, and the say-back
+       judged on a new one. */
+    "say-back-nonsense": sayOne("nonsense", "vab", function(rec, card, mic, wait){
+      rec.emit(0, "dog", true);
+      return wait(1000).then(function(){
+        rec.emit(1, "dog", true);
+        return wait(1300);
+      }).then(function(){
+        must(/Now you say it/.test(mic.textContent), "no say-back after two misses: " + mic.textContent);
+        rec.emit(2, "dog", true);       // the old session, still talking
+        must(!/one more time|move on/.test(mic.textContent), "talk from before the reveal was judged as the say-back: " + mic.textContent);
+        var now = window.FakeSR.last;
+        must(now !== rec, "the say-back is listening on the session that heard the miss");
+        now.emit(0, "vab", true);
+        must(/Good/.test(mic.textContent), "saying it back right got: " + mic.textContent);
+      });
+    }),
+
     /* Endings: the reveal after two misses is pressable sound by sound,
        and the -ed of "jumped" is one piece that plays /t/, the sound the
        encoder gives it at the list's "+" mark (not the e and d of
