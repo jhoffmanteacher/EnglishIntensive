@@ -123,6 +123,67 @@ export const loops = [
     },
   },
   {
+    name: "teacher to teacher: linked co-teachers share every class, only once accepted",
+    async run(t) {
+      const b = t.backend;
+      await seedTeachers(b, TEACHER, CO, OTHER);
+      const one = await t.computer("teacher");
+      await openDashboard(one, TEACHER);
+      const p3 = await createClass(one, b, "P3");
+      await quickAdd(one, b, "101001", p3);
+      const two = await t.computer("co-teacher");
+      await openDashboard(two, CO);
+      const p5 = await createClass(two, b, "P5");
+      await quickAdd(two, b, "102002", p5);
+      const me = await b.account(TEACHER), co = await b.account(CO), other = await b.account(OTHER);
+      const id = [TEACHER.email, CO.email].sort().join(" ");
+
+      await view(one, "groups");
+      await one.set("#tLinkPick", CO.email);
+      await until(async () => { same((await b.stored(`links/${id}`))?.accepted, false, "the ask"); return true; }, "the ask to link to be saved");
+      assert(!(await b.canRead(co, `roster/${ANA.email}`)), "an ask alone shares a class");
+      assert(!(await b.canRead(me, `roster/${BEN.email}`)), "an ask alone shares the other teacher's class");
+      assert(!(await b.canRead(other, `links/${id}`)), "another teacher can read the link");
+
+      await reloadDashboard(two);
+      await two.wait(`(function(){ var d = document.querySelector('#tNav [data-view="groups"] .tNavDot'); return !!d && !d.hidden && d.textContent === "1"; })()`,
+        "the ask counted on Classes");
+      await view(two, "groups");
+      await two.click(`#tBody [data-acceptlink="${id}"]`);
+      await until(async () => {
+        assert((await b.stored(`classes/${p5}`)).teachers.includes(TEACHER.email), "P5's teachers");
+        assert((await b.stored(`roster/${BEN.email}`)).teachers.includes(TEACHER.email), "the P5 student's roster row");
+        return true;
+      }, "accepting to share the accepter's classes");
+      same((await b.stored(`links/${id}`)).accepted, true, "the link after accepting");
+      assert(await b.canRead(me, `roster/${BEN.email}`), "the linked teacher cannot read the other's student");
+
+      await reloadDashboard(one);
+      await until(async () => {
+        assert((await b.stored(`classes/${p3}`)).teachers.includes(CO.email), "P3's teachers");
+        assert((await b.stored(`roster/${ANA.email}`)).teachers.includes(CO.email), "the P3 student's roster row");
+        return true;
+      }, "the asker's classes to be shared on their next load");
+      assert(await b.canRead(co, `roster/${ANA.email}`), "the linked teacher cannot read the asker's student");
+      assert(!(await one.eval(`!!document.querySelector('#tBody [data-unco="${p3}|${CO.email}"]')`)), "a linked co-teacher can be taken off one class");
+
+      const p6 = await createClass(one, b, "P6");
+      same((await b.stored(`classes/${p6}`)).teachers.slice().sort(), [TEACHER.email, CO.email].sort(), "a new class's teachers while linked");
+      for (const p of [`roster/${ANA.email}`, `roster/${BEN.email}`, `classes/${p6}`]) assert(!(await b.canRead(other, p)), `a teacher not linked can read ${p}`);
+
+      await reloadDashboard(two);
+      await view(two, "groups");
+      await two.click(`#tBody [data-unlink="${id}"]`);
+      await until(async () => (await b.stored(`links/${id}`)) === null, "unlinking");
+      assert((await b.stored(`classes/${p3}`)).teachers.includes(CO.email), "unlinking took a shared class away");
+      await reloadDashboard(one);
+      const p7 = await createClass(one, b, "P7");
+      same((await b.stored(`classes/${p7}`)).teachers, [TEACHER.email], "a new class's teachers after unlinking");
+      noRefusals(one);
+      noRefusals(two);
+    },
+  },
+  {
     name: "teacher to student: archive, unarchive and a sequence for several",
     async run(t) {
       const b = t.backend;

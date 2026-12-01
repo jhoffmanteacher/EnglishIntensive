@@ -3600,6 +3600,24 @@
        T.healBody({ students: [{ id:"u9", email:"", classId:"y", teachers:[] }], assignments:{}, notes:{}, roster:{} }, cmap, ME, false).length, 0);
     eq("…the admin can", T.healBody({ students: [{ id:"u9", email:"", classId:"y", teachers:[] }], assignments:{}, notes:{}, roster:{} }, cmap, ADMIN, true).length, 1);
 
+    // ---- linked co-teachers ----
+    eq("a pair of teachers has one link id, whichever of them asks",
+       T.linkId("Zed@seq.org", ME) === T.linkId(ME, "zed@seq.org") && T.linkId(ME, "zed@seq.org").split(" ").length === 2, true);
+    var lk = T.linkRowOf("id", { teachers: [ME, B], from: ME, accepted: true }, B);
+    eq("a link read from one side names the other as the partner", lk.partner, ME);
+    eq("…and a link that doesn't name me is not mine", T.linkRowOf("id", { teachers: [ME, "c@seq.org"] }, B), null);
+    eq("…nor is a link with myself", T.linkRowOf("id", { teachers: [B, B] }, B), null);
+    var known = {}; known[ME] = true; known[B] = true;
+    eq("only accepted partners who are still teachers count",
+       JSON.stringify(T.linkedPartners([
+         { partner: B, accepted: true }, { partner: "c@seq.org", accepted: true }, { partner: "d@seq.org", accepted: false }
+       ], known)), JSON.stringify([B]));
+    var shareMap = { a: { teachers: [ME] }, b: { teachers: [ME, B] }, c: { teachers: [B] }, d: { teachers: ["c@seq.org", ME] } };
+    eq("sharing adds the partner to every class I'm on that lacks them",
+       JSON.stringify(T.shareBody(shareMap, ME, [B])), JSON.stringify([{ id: "a", teachers: [ME, B] }, { id: "d", teachers: ["c@seq.org", ME, B] }]));
+    eq("…never to a class I'm not on (even the admin's view of all of them)", T.shareBody(shareMap, "c@seq.org", ["e@seq.org"]).map(function(x){ return x.id; }).join(), "d");
+    eq("…and with nothing missing, writes nothing — safe on every load", T.shareBody({ b: { teachers: [ME, B] } }, ME, [B]).length, 0);
+
     // ---- moving students, and changing a class's teachers ----
     T.feed({ me: ME, classes: CLASSES(), students: [kid("u1", "1@seq.org", { classId: "x" })],
       assignments: { u1: { lists: [], classId: "x", teachers: [ME, B] } },

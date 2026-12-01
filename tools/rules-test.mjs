@@ -7,7 +7,8 @@
    class model rests on — a co-teacher reads their class's students, a
    teacher not on the class can't, removing a co-teacher (once the member
    docs are rewritten) cuts them off, a student can only take the class
-   their roster row names, nobody but the admin adds a teacher.
+   their roster row names, nobody but the admin adds a teacher, and a
+   link between two teachers is asked by one and accepted only by the other.
 
    Not part of the site and not needed to run it. Two dependencies, kept
    OUT of the repo (there is no package.json here on purpose):
@@ -274,6 +275,34 @@ await ok("…and may still rewrite W's members to the class's new list", () => {
   return batch.commit();
 });
 await no("…after which B can't read them", () => tB.doc("students/s4").get());
+
+// ── links/ (linked co-teachers) ───────────────────────────────────────
+// A < B < C alphabetically, so "A B" is the pair's one id.
+const AB = A + " " + B, AC = A + " " + C;
+const ask = (from, t) => ({ teachers: t, from, accepted: false, createdAt: 1 });
+await ok("A asks to link with B", () => tA.doc("links/" + AB).set(ask(A, [A, B])));
+await no("…a pair has one id: not under any other", () => tA.doc("links/" + B + " " + A).set(ask(A, [A, B])));
+await no("…nor with the two addresses unsorted", () => tA.doc("links/" + AC).set(ask(A, [C, A])));
+await no("a teacher can't ask on someone else's behalf", () => tA.doc("links/" + AC).set(ask(C, [A, C])));
+await no("…or link two other teachers", () => tA.doc("links/" + B + " " + C).set(ask(A, [B, C])));
+await no("…or make a link that starts accepted", () => tA.doc("links/" + AC).set({ ...ask(A, [A, C]), accepted: true }));
+await no("…or with anyone who isn't a teacher", () => tA.doc("links/" + A + " nobody@seq.org").set(ask(A, [A, "nobody@seq.org"])));
+await no("…or with themselves", () => tA.doc("links/" + A + " " + A).set(ask(A, [A, A])));
+await no("…or carry extra fields", () => tA.doc("links/" + AC).set({ ...ask(A, [A, C]), classes: ["Y"] }));
+await no("someone who isn't a teacher can't ask", () => stranger.doc("links/" + A + " nobody@seq.org").set(ask("nobody@seq.org", [A, "nobody@seq.org"])));
+await no("a student can't ask", () => s1.doc("links/101@seq.org " + A).set(ask("101@seq.org", ["101@seq.org", A])));
+await ok("A may link with the admin", () => tA.doc("links/" + ADMIN + " " + A).set(ask(A, [ADMIN, A])));
+await ok("B lists the links that name them (the dashboard's query)", () => tB.collection("links").where("teachers", "array-contains", B).get());
+await no("C can't read A and B's link", () => tC.doc("links/" + AB).get());
+await no("…or list every link", () => tC.collection("links").get());
+await no("the one who asked can't accept their own ask", () => tA.doc("links/" + AB).update({ accepted: true }));
+await no("C can't accept it for B", () => tC.doc("links/" + AB).update({ accepted: true }));
+await no("B can't change who is in it while accepting", () => tB.doc("links/" + AB).update({ accepted: true, teachers: [B, C] }));
+await ok("B accepts", () => tB.doc("links/" + AB).update({ accepted: true }));
+await no("…which still gives A nothing in a class only B teaches", () => tA.doc("classes/Y").get());
+await no("C can't end A and B's link", () => tC.doc("links/" + AB).delete());
+await ok("either of them can end it", () => tA.doc("links/" + AB).delete());
+await ok("the admin can remove any link", () => admin.doc("links/" + ADMIN + " " + A).delete());
 
 // ── config/class ──────────────────────────────────────────────────────
 await ok("the admin reads the old config/class", () => admin.doc("config/class").get());
