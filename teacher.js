@@ -101,6 +101,7 @@
   var me = "";                // the signed-in address, lowercased
   var admin = false;          // EIAuth.isAdmin(), read once at boot
   var teacherDocs = [];       // teachers/{email}: [{email, name, addedAt, addedBy}]
+  var links = [];             // links/{a b}: [{id, teachers, partner, from, accepted}] — see "Linked co-teachers"
   var view = "roster";
   var everyone = [];          // `students` plus the archived — see applyArchive
   var manageSection = null;   // Manage's open section; null until read from localStorage
@@ -309,7 +310,11 @@
         // The teacher's own record, which is their test student's practice
         // (see "The test student"). Always readable by its owner; a failure
         // only means the test student shows no practice.
-        meUid ? db.collection("students").doc(meUid).get().catch(function(){ return null; }) : null
+        meUid ? db.collection("students").doc(meUid).get().catch(function(){ return null; }) : null,
+        /* Linked co-teachers: only the links that name me, admin included.
+           Its own catch, like the roster's: until the links rule is
+           published this fails, and the dashboard simply shows no links. */
+        db.collection("links").where("teachers", "array-contains", me).get().catch(function(){ return null; })
       ]);
     }).then(function(snaps){
       teacherDocs = [];
@@ -320,6 +325,11 @@
       teacherDocs.sort(function(a, b){ return low(a.name || a.email) < low(b.name || b.email) ? -1 : 1; });
       classes = {};
       snaps[2].forEach(function(doc){ classes[doc.id] = classRowOf(doc.id, doc.data()); });
+      links = [];
+      if(snaps[8]) snaps[8].forEach(function(doc){
+        var l = linkRowOf(doc.id, doc.data(), me);
+        if(l) links.push(l);
+      });
 
       // Everything maintenance needs, as plain data — see migrationBody
       // and healBody.
@@ -534,7 +544,7 @@
       ? migrationBody(raw, allClasses().map(function(id){ return classes[id]; }), me, knownTeachers(), newClassId, Date.now())
       : [];
     if(!writes.length) writes = healBody(raw, classes, me, admin);
-    if(!writes.length) return;
+    if(!writes.length) return shareWithLinked(pass);
     // A failed pass is not a failed dashboard: the next load tries again.
     return commitWrites(writes).then(function(){
       return loadAll(pass + 1);
@@ -1263,6 +1273,13 @@
       if(b.dataset.view === view) b.setAttribute("aria-current", "page");
       else b.removeAttribute("aria-current");
     });
+    // An unanswered ask to link shows as a count on Classes.
+    var cls = document.querySelector('#tNav [data-view="groups"]');
+    if(cls){
+      var dot = cls.querySelector(".tNavDot"), asks = linkAsks();
+      if(asks && !dot){ dot = document.createElement("span"); dot.className = "tNavDot"; cls.appendChild(dot); }
+      if(dot){ dot.hidden = !asks; dot.textContent = asks; dot.title = asks ? "A co-teacher asked to link" : ""; }
+    }
     var title = $("tTitle");
     if(title) title.textContent = VIEW_TITLE[view] || "Teacher Dashboard";
     renderSub();
@@ -3315,13 +3332,168 @@
     }, function(err){ c.teachers = before; throw err; });
   }
 
+  /* ── Linked co-teachers ─────────────────────────────────────────
+     Two teachers who share EVERYTHING — every class either of them
+     teaches, now and later — without adding each other class by class.
+     A link is one doc per pair, links/{"a b"} (the two addresses sorted,
+     so a pair has exactly one), { teachers: [a, b], from, accepted }.
+     One teacher asks; only the other can accept; either can end it.
+
+     The link itself grants nothing in firestore.rules. Each dashboard
+     acts on an accepted link with the ordinary class rules: on every
+     load, shareBody() finds the classes this teacher is on that are
+     missing a linked partner and setClassTeachers() adds them, and a
+     class this teacher creates starts with their partners on it. So a
+     teacher only ever shares classes they are already on: accepting
+     shares mine at once, and my partner's are shared from their side
+     the next time they open the dashboard. Unlinking stops new sharing
+     and changes no class; each can then take the other off a class.
+     A partner the admin has removed from the site is ignored. */
+  function linkId(a, b){
+    a = low(a); b = low(b);
+    return a < b ? a + " " + b : b + " " + a;
+  }
+  // One stored link as the page holds it, from `who`'s side; null if it doesn't name them.
+  function linkRowOf(id, d, who){
+    d = d || {};
+    who = low(who);
+    var t = Array.isArray(d.teachers) ? d.teachers.map(low) : [];
+    if(t.length !== 2 || t.indexOf(who) === -1 || t[0] === t[1]) return null;
+    return { id: id, teachers: t, partner: t[0] === who ? t[1] : t[0], from: low(d.from), accepted: d.accepted === true };
+  }
+  // Accepted partners who are still teachers on the site.
+  function linkedPartners(list, known){
+    return (list || []).filter(function(l){ return l.accepted && known[l.partner]; })
+      .map(function(l){ return l.partner; });
+  }
+  /* Pure: the classes `who` teaches that are missing one of `partners`,
+     each with its new teachers list. Only classes `who` is ON — the
+     admin's view of every class is not an invitation to share them all. */
+  function shareBody(classMap, who, partners){
+    var out = [];
+    Object.keys(classMap || {}).sort().forEach(function(id){
+      var t = classMap[id].teachers || [];
+      if(t.indexOf(who) === -1) return;
+      var add = (partners || []).filter(function(p){ return t.indexOf(p) === -1; });
+      if(add.length) out.push({ id: id, teachers: t.concat(add) });
+    });
+    return out;
+  }
+  function myPartners(){ return linkedPartners(links, knownTeachers()); }
+  function linkWith(email){ for(var i=0;i<links.length;i++) if(links[i].partner === email) return links[i]; return null; }
+  function isLinkedTo(email){ var l = linkWith(email); return !!(l && l.accepted); }
+
+  // Share every class I'm on with my linked partners, one class at a time.
+  function shareMine(){
+    return shareBody(classes, me, myPartners()).reduce(function(chain, x){
+      return chain.then(function(){ return setClassTeachers(x.id, x.teachers); });
+    }, Promise.resolve());
+  }
+  // The last step of maintain(): a no-op unless a partner is missing somewhere.
+  function shareWithLinked(pass){
+    if(!shareBody(classes, me, myPartners()).length) return;
+    return shareMine().then(function(){
+      return loadAll(pass + 1);
+    }, function(e){
+      if(window.console) console.warn("Sharing classes with a linked co-teacher didn't finish; it will retry next load.", e);
+    });
+  }
+  // Incoming asks, for the badge on Classes.
+  function linkAsks(){
+    return links.filter(function(l){ return !l.accepted && l.from !== me; }).length;
+  }
+
   function createClass(name){
     name = String(name || "").trim();
     var id = newClassId();
-    var data = { name: name, teachers: [me], archived: {}, createdAt: Date.now(), createdBy: me };
+    // A linked co-teacher is on every class from the start.
+    var data = { name: name, teachers: [me].concat(myPartners()), archived: {}, createdAt: Date.now(), createdBy: me };
     return db.collection("classes").doc(id).set(data).then(function(){
       classes[id] = classRowOf(id, data);
       return id;
+    });
+  }
+
+  var linkNote = { text: "", err: false };
+  function linksPanelHtml(approved){
+    var taken = {};
+    links.forEach(function(l){ taken[l.partner] = true; });
+    var pick = approved.filter(function(e){ return e !== me && !taken[e]; });
+    var rows = links.slice().sort(function(a, b){
+      return low(teacherName(a.partner)) < low(teacherName(b.partner)) ? -1 : 1;
+    }).map(function(l){
+      var who = esc(teacherName(l.partner)), id = esc(l.id);
+      if(l.accepted) return '<div class="linkRow"><span class="pill good">Linked</span> <b>' + who + "</b>" +
+        '<span class="muted tiny">You share every class.</span>' +
+        '<button type="button" class="btn ghost sm" data-unlink="' + id + '">Unlink</button></div>';
+      if(l.from === me) return '<div class="linkRow"><span class="pill">Waiting</span> <b>' + who + "</b>" +
+        '<span class="muted tiny">hasn’t accepted yet.</span>' +
+        '<button type="button" class="btn ghost sm" data-unlink="' + id + '">Cancel</button></div>';
+      return '<div class="linkRow"><span class="pill warn">Asks to link</span> <b>' + who + "</b>" +
+        '<span class="muted tiny">wants to share all your classes with each other.</span>' +
+        '<button type="button" class="btn sm" data-acceptlink="' + id + '">Accept</button>' +
+        '<button type="button" class="btn ghost sm" data-unlink="' + id + '">Decline</button></div>';
+    }).join("");
+    return '<div class="panel" id="tLinks"><h2>Linked co-teachers</h2>' +
+      '<p class="note">Link with a co-teacher to share <b>every</b> class, now and later: each of you sees all the other’s students, ' +
+      "and a class either of you makes is shared too. They accept first. Unlinking stops new sharing; classes you already share stay shared.</p>" +
+      rows +
+      '<div class="rowActions"' + (rows ? ' style="margin-top:12px"' : "") + ">" +
+        (pick.length ? '<select class="sel" id="tLinkPick" aria-label="Link with a co-teacher">' +
+          '<option value="">Link with a co-teacher…</option>' + pick.map(function(e){
+            return '<option value="' + esc(e) + '">' + esc(teacherName(e)) + "</option>";
+          }).join("") + "</select>" : (rows ? "" : '<span class="muted tiny">No other teachers on the site yet. The admin adds them.</span>')) +
+        '<span class="saveNote' + (linkNote.err ? " err" : "") + '" id="tLinkNote">' + esc(linkNote.text) + "</span></div>" +
+    "</div>";
+  }
+
+  function bindLinksPanel(){
+    var panel = $("tLinks");
+    if(!panel) return;
+    function say(t, err){ linkNote = { text: t, err: !!err }; var n = $("tLinkNote"); if(n){ n.className = "saveNote" + (err ? " err" : ""); n.textContent = t; } }
+    function fail(){ say("Didn't save — check the network and try again.", true); }
+    var pickSel = $("tLinkPick");
+    if(pickSel) pickSel.addEventListener("change", function(){
+      var who = low(pickSel.value);
+      if(!who || who === me) return;
+      pickSel.disabled = true;
+      var id = linkId(me, who), t = id.split(" ");
+      var data = { teachers: t, from: me, accepted: false, createdAt: Date.now() };
+      say("Saving…");
+      db.collection("links").doc(id).set(data).then(function(){
+        links.push(linkRowOf(id, data, me));
+        linkNote = { text: "Asked " + teacherName(who) + ". Once they accept, you share every class.", err: false };
+        render();
+      }, function(){ pickSel.disabled = false; fail(); });
+    });
+    panel.addEventListener("click", function(e){
+      var b = e.target.closest ? e.target.closest("[data-unlink],[data-acceptlink]") : null;
+      if(!b) return;
+      var id = b.getAttribute("data-unlink") || b.getAttribute("data-acceptlink");
+      var l = links.filter(function(x){ return x.id === id; })[0];
+      if(!l) return;
+      var who = teacherName(l.partner);
+      if(b.hasAttribute("data-acceptlink")){
+        if(!window.confirm("Link with " + who + "?\n\nYou both see every student in all of your classes, and new classes are shared too.")) return;
+        b.disabled = true;
+        say("Sharing your classes…");
+        db.collection("links").doc(id).update({ accepted: true }).then(function(){
+          l.accepted = true;
+          return shareMine();
+        }).then(function(){
+          linkNote = { text: "Linked. " + who + "’s classes show up after they next open the dashboard.", err: false };
+          render();
+        }, function(){ b.disabled = false; fail(); });
+        return;
+      }
+      if(l.accepted && !window.confirm("Unlink from " + who + "?\n\nNew classes stop being shared. Classes you share now stay shared; " +
+        "you can then take each other off a class under Your classes.")) return;
+      b.disabled = true;
+      db.collection("links").doc(id).delete().then(function(){
+        links = links.filter(function(x){ return x.id !== id; });
+        linkNote = { text: "", err: false };
+        render();
+      }, function(){ b.disabled = false; fail(); });
     });
   }
 
@@ -3334,9 +3506,14 @@
       var c = classes[id], n = membersOf(id).length, mineToo = admin || teachesClass(id);
       // The test student is in no count, but the class it lives in is not empty to delete.
       var holdsTest = !!(testStudent && classIdOf(testStudent) === id);
+      /* A linked co-teacher, or me on a class a partner shares, has no ×:
+         the link would only put them back. Unlink first. */
+      var linkedHere = c.teachers.some(isLinkedTo);
       var chips = c.teachers.map(function(t){
-        return '<span class="pill">' + esc(teacherName(t)) +
-          (mineToo && c.teachers.length > 1
+        var locked = isLinkedTo(t) || (t === me && linkedHere);
+        return '<span class="pill"' + (locked ? ' title="Linked co-teachers share every class"' : "") + ">" + esc(teacherName(t)) +
+          (locked ? " 🔗" : "") +
+          (mineToo && c.teachers.length > 1 && !locked
             ? ' <button type="button" class="pkMini" data-unco="' + esc(id) + "|" + esc(t) + '" title="Remove ' + esc(teacherName(t)) + ' from this class">×</button>'
             : "") + "</span>";
       }).join(" ");
@@ -3386,6 +3563,8 @@
         '<button class="btn sm" id="tAddClassBtn">Create class</button>' +
         '<span class="saveNote" id="tClassNote"></span></div>' +
       "</div>" +
+
+      linksPanelHtml(approved) +
 
       (students.length ? '<div class="panel"><h2>Who’s in which class</h2>' +
         '<p class="note">Changes save as soon as you pick. Their games, note and practice go with them.</p>' +
@@ -3449,6 +3628,7 @@
         }, fail);
       }
     });
+    bindLinksPanel();
     var addBtn = $("tAddClassBtn");
     if(addBtn) addBtn.addEventListener("click", addClass);
     var addBox = $("tAddClass");
@@ -4783,6 +4963,14 @@
     // access (isTeacher() in the rules). Then off each class.
     db.collection("teachers").doc(email).delete().then(function(){
       teacherDocs = teacherDocs.filter(function(t){ return t.email !== email; });
+      // Their links go too (only the admin may delete links it isn't in). Best effort:
+      // a link to someone who is no longer a teacher shares nothing anyway.
+      return db.collection("links").where("teachers", "array-contains", email).get().then(function(snap){
+        var b = db.batch(), n = 0;
+        snap.forEach(function(doc){ b.delete(doc.ref); n++; });
+        return n ? b.commit() : null;
+      }).catch(function(){ return null; });
+    }).then(function(){
       return cls.reduce(function(chain, id){
         return chain.then(function(){
           return setClassTeachers(id, classes[id].teachers.filter(function(t){ return t !== email; }));
@@ -4812,6 +5000,10 @@
       healBody: healBody,
       moveBody: moveBody,
       restampBody: restampBody,
+      linkId: linkId,
+      linkRowOf: linkRowOf,
+      linkedPartners: linkedPartners,
+      shareBody: shareBody,
       classIdOf: classIdOf,
       teacherClasses: teacherClasses,
       soleClasses: soleClasses,

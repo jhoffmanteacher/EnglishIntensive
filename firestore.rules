@@ -35,6 +35,8 @@ rules_version = '2';
      classes/{classId}   a class: { name, teachers: [emails], archived,
                          createdAt, createdBy }. Replaces periods.
      teachers/{email}    who is a teacher on the site. Admin-written.
+     links/{a b}         two teachers linked to share every class: { teachers,
+                         from, accepted }. Read by the pair; grants nothing.
      config/class        the OLD shared periods doc. Admin-read only, so
                          the dashboard can turn its periods into classes.
 
@@ -301,6 +303,49 @@ service cloud.firestore {
       allow update: if isAdmin()
                     || (isTeacher() && (stampOk() || restampOk()) && holdsDoc());
       allow delete: if isAdmin() || (isTeacher() && me() in resource.data.get('teachers', []));
+    }
+
+    /* Linked co-teachers: two teachers who share every class. One doc per
+       pair, id "<a> <b>" — the two addresses sorted and joined by a space
+       — so a pair can only ever have one. { teachers: [a, b] (sorted),
+       from: who asked, accepted, createdAt }.
+
+       A teacher asks, naming themselves as `from` and another teacher on
+       the site; only the OTHER teacher can accept, by flipping `accepted`
+       and nothing else; either can end it (delete). Read by the two of
+       them — the dashboard lists with where('teachers','array-contains',me).
+
+       A link grants NOTHING here. No rule above reads links/: each
+       dashboard acts on an accepted link with the ordinary class rules,
+       adding the partner to classes it is already on. That keeps the
+       class rules the only thing deciding who sees a student. */
+    function isTeacherAddr(e) {
+      // Keep the address in step with isAdmin().
+      return e == 'jhoffman@seq.org'
+          || exists(/databases/$(database)/documents/teachers/$(e));
+    }
+    match /links/{linkId} {
+      allow read: if isAdmin() || (isTeacher() && me() in resource.data.teachers);
+      allow create: if isTeacher()
+                    && request.resource.data.keys().hasOnly(['teachers', 'from', 'accepted', 'createdAt'])
+                    && request.resource.data.teachers is list
+                    && request.resource.data.teachers.size() == 2
+                    && request.resource.data.teachers[0] is string
+                    && request.resource.data.teachers[1] is string
+                    && request.resource.data.teachers[0] < request.resource.data.teachers[1]
+                    && linkId == request.resource.data.teachers[0] + ' ' + request.resource.data.teachers[1]
+                    && request.resource.data.from == me()
+                    && me() in request.resource.data.teachers
+                    && request.resource.data.accepted == false
+                    && isTeacherAddr(request.resource.data.teachers[0] == me()
+                                       ? request.resource.data.teachers[1]
+                                       : request.resource.data.teachers[0]);
+      allow update: if isTeacher()
+                    && me() in resource.data.teachers
+                    && me() != resource.data.from
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['accepted'])
+                    && request.resource.data.accepted == true;
+      allow delete: if isAdmin() || (isTeacher() && me() in resource.data.teachers);
     }
 
     /* The old shared periods doc, from before classes. The admin's

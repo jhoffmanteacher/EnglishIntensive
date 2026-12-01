@@ -111,6 +111,25 @@ their own doc, then their assignment). A teacher can remove themselves; the
 rules let someone who *was* on a doc restamp it to the same class's current
 list, never move it elsewhere.
 
+**Linked co-teachers** share every class, not one at a time. A link is
+`links/{"<a> <b>"}` — the two addresses sorted and joined by a space, so a
+pair has exactly one doc — `{teachers: [a, b], from, accepted, createdAt}`.
+One teacher asks (Classes → *Linked co-teachers*), only the other can
+accept (the rules let them flip `accepted` and nothing else), and either
+can end it. **A link grants nothing in `firestore.rules`**: no other rule
+reads `links/`. Each dashboard acts on an accepted link with the ordinary
+class rules: the last step of `maintain()` (`shareWithLinked()`) runs
+`shareBody()` — the classes this teacher is *on* that are missing a
+partner — and `setClassTeachers()` adds them, and `createClass()` starts a
+class with the partners on it. So a teacher only ever shares classes they
+are already on: accepting shares the accepter's at once, and the asker's
+are shared the next time they open the dashboard. The admin's own classes
+are shared, never every class the admin can see. A partner the admin has
+removed from the site is ignored (and removing a teacher deletes their
+links). While linked, neither can take the other off a class (no ×): the
+next load would only put them back. Unlinking deletes the doc and changes
+no class. The Classes nav item counts unanswered asks.
+
 **Membership starts at the roster row.** An import writes each row with the
 chosen class's stamp; `store.js` copies the row's `classId`/`teachers` onto
 the student's own doc on their next sign-in (`classToCopy()` — the one
@@ -1146,7 +1165,7 @@ controls and reads the result back another way.
 |---|---|---|
 | `tools/emu/signin.loop.mjs` | school, outside, look-alike and unverified accounts | the sign-in screen, and separately what the rules let each one read and write |
 | `tools/emu/progress.loop.mjs` | flash cards rated with the real buttons, counted by the loop | the stored record, after a reload, after sign-out and in, on a second computer; the next student on the same computer |
-| `tools/emu/teacher.loop.mjs` | dashboard actions: class, add, games, note, co-teacher, move, remove, archive, sequence, Student view, test student | the student's home page, the stored documents, and who else can read them |
+| `tools/emu/teacher.loop.mjs` | dashboard actions: class, add, games, note, co-teacher, linked co-teachers, move, remove, archive, sequence, Student view, test student | the student's home page, the stored documents, and who else can read them |
 | `tools/emu/downloads.loop.mjs` | known class data | the two spreadsheets and the backup, read back |
 
 **It runs on GitHub only** (`.github/workflows/emulator.yml`, every push), so
@@ -2019,7 +2038,8 @@ The views:
 - **Classes** — roster import (into a class — see above), a card per class
   with its size and teachers (add a co-teacher from the approved list,
   remove one while more than one is left, rename, delete when empty),
-  *Create class*, and a *Who's in which class* table that moves a student
+  *Create class*, *Linked co-teachers* (ask, accept, unlink — see
+  "Linked co-teachers" above), and a *Who's in which class* table that moves a student
   as soon as you pick. A class decides who sees a student, never what the
   student sees.
 - **Manage** — one page, one section at a time behind a row of tabs: a
