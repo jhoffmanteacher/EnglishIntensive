@@ -1324,6 +1324,14 @@ isn't knowing it. A made-up word is still never read aloud (`speak: false`);
 the student says it back from the letters. `tools/boot-check` drives both
 paths (`say-back`, `say-back-miss`).
 
+The say-back is judged on a fresh recogniser session. A spoken reveal
+ends the old one anyway; a made-up word has no spoken reveal, so
+`startSayBack` ends it itself, and a wrong say-back on a made-up word does
+the same with a 900 ms pause. Without that, whatever the student was still
+saying from the miss reached the say-back before they had seen the word,
+and Nonsense Words gave two quick "Not quite"s and moved on
+(`say-back-nonsense`, 2026-12-01).
+
 The end screen's missed-word chips carry the kind of error too, so a round
 that went wrong in four different ways looks different from one that went
 wrong the same way four times.
