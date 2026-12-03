@@ -557,25 +557,36 @@
      It rejects when a read fails, and the caller then writes nothing: a
      write worked out from what could not be read is the thing this is here
      to stop. What is left is one round trip or two, not a page's whole
-     life. */
+     life.
+
+     Except a read the rules REFUSE: that is a document this page may not
+     see, and the page's copy (none) is kept, so the write goes ahead as it
+     did before this read existed. The case: a student who has just arrived
+     in this teacher's class from one they can't see, whose assignment
+     still carries the old class's teachers. The rules let this teacher
+     write it (their own students/{uid} names them) but not read it, and
+     self-heal can't see it to fix it; that first write is what brings it
+     into this class. Refusing it would leave the student stuck. */
+  function keepIfRefused(e){ if(!(e && e.code === "permission-denied")) throw e; }
   function freshen(list){
     return Promise.all(list.map(function(s){
       var email = low(s.email), reads = [];
       if(!s.pending) reads.push(db.collection("assignments").doc(s.uid).get().then(function(snap){
         if(snap.exists) assignments[s.uid] = snap.data() || {}; else delete assignments[s.uid];
-      }));
+      }, keepIfRefused));
       // Until the roster rules are published there are no rows to read (loadAll).
       if(email && rosterReadable) reads.push(db.collection("roster").doc(email).get().then(function(snap){
         if(snap.exists) roster[email] = rosterRowOf(email, snap.data() || {}); else delete roster[email];
-      }));
+      }, keepIfRefused));
       return Promise.all(reads);
     })).then(function(){
       var ids = [];
       list.forEach(function(s){ var id = classIdOf(s); if(id && classes[id] && ids.indexOf(id) === -1) ids.push(id); });
       return Promise.all(ids.map(function(id){
+        // Refused: no longer on the class, and the write will be refused too.
         return db.collection("classes").doc(id).get().then(function(snap){
           if(snap.exists) classes[id] = classRowOf(id, snap.data());
-        });
+        }, keepIfRefused);
       }));
     });
   }
@@ -2239,10 +2250,13 @@
     return p ? { plan: p.plan, lists: nowIds(p) } : null;
   }
   // A section as Save writes it: afresh (planBody) when its draft changed, else as stored.
+  /* An untouched draft, even an empty one (Add a list opened and closed),
+     writes the section as stored: after freshen() that may be a sequence a
+     co-teacher gave since this page loaded, which it must not delete. */
   function sectionEntry(uid, which, now){
     var d = draftFor(uid, which);
-    if(!d || !d.steps.length) return null;
-    return draftDirty(d) ? planBody(d, draftIndex(d), now) : storedEntry(uid, which);
+    if(!d || !draftDirty(d)) return storedEntry(uid, which);
+    return d.steps.length ? planBody(d, draftIndex(d), now) : null;
   }
   // What Save writes for a student: seqBody of both sections.
   function saveBody(uid, now){
@@ -2792,12 +2806,16 @@
     seqSaving = true;
     return freshen([s]).then(function(){
       var here = detailUid === uid;
-      if(rowGone(s)){ seqSaving = false; render(); if(here) seqSay(which, "Not stopped. " + GONE_TEXT, true); return; }
+      /* Not stopped. The page must now show what is stored, not a draft of
+         what was, or "check it" checks the old one; the confirm already said
+         unsaved changes would go. */
+      if(rowGone(s)){ seqSaving = false; if(draftUid() === uid) dropDraft(); render(); if(here) seqSay(which, "Not stopped. " + GONE_TEXT, true); return; }
       var changed = [0, 1].filter(function(k){
         return k === which ? planSig(uid, k) !== sig : !positionOf(uid, k) !== alone;
       });
       if(changed.length){
         seqSaving = false;
+        if(draftUid() === uid) dropDraft();
         render();
         if(here) seqSay(which, "Not stopped. Another teacher changed " + sectionsOf(s, changed) +
           " after this page loaded. Check it, then press Stop again if you still want to.", true);

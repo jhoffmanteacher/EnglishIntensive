@@ -1283,7 +1283,7 @@ controls and reads the result back another way.
 |---|---|---|
 | `tools/emu/signin.loop.mjs` | school, outside, look-alike and unverified accounts | the sign-in screen, and separately what the rules let each one read and write |
 | `tools/emu/progress.loop.mjs` | flash cards rated with the real buttons, counted by the loop | the stored record, after a reload, after sign-out and in, on a second computer; the next student on the same computer |
-| `tools/emu/teacher.loop.mjs` | dashboard actions: class, add, games, note, co-teacher, linked co-teachers (and a class another teacher made, which the link must not pass on), move, remove (also after a sequence given before sign-in), archive, sequence, Student view, test student; a stored name that isn't text; two teachers saving from pages loaded at different times | the student's home page, the stored documents, and who else can read them |
+| `tools/emu/teacher.loop.mjs` | dashboard actions: class, add, games, note, co-teacher, linked co-teachers (and a class another teacher made, which the link must not pass on), move, remove (also after a sequence given before sign-in), archive, sequence, Student view, test student; a stored name that isn't text; two teachers saving from pages loaded at different times; a student who arrived from another teacher's class | the student's home page, the stored documents, and who else can read them |
 | `tools/emu/downloads.loop.mjs` | known class data | the two spreadsheets and the backup, read back |
 
 **It runs on GitHub only** (`.github/workflows/emulator.yml`, every push), so
@@ -2474,7 +2474,17 @@ that fails writes nothing ("Didn't save — check the network"). What is left
 is one round trip, not a page's whole life; nothing here is a transaction,
 so that the writes stay ordinary batches the emulator loops can watch.
 
-- A section left alone is written back as stored now.
+One exception: a read the **rules refuse** keeps the page's copy and the
+write goes ahead as it always did. That is a student who has just arrived
+in this teacher's class from one they can't see, whose assignment still
+names the old class's teachers: the rules let this teacher write it (the
+student's own record names them) but not read it, self-heal can't see it,
+and that first write is what brings it into the class. A transaction would
+need the read and so would leave that student stuck.
+
+- A section left alone is written back as stored now, even one the
+  teacher opened and closed without a change (an untouched draft, empty or
+  not, is never written as "no sequence").
 - A section the teacher edited whose stored sequence has changed since the
   draft started (each draft keeps `sig`, `planSig()`: the stored sequence
   it began from, cleaned as `plansOf` cleans it) is not written over
@@ -2483,8 +2493,9 @@ so that the writes stay ordinary batches the emulator loops can watch.
   replace their change, or Discard to see it."* The draft then counts their
   change as seen, so a second Save replaces it on purpose.
 - Stop writes nothing when the sequence it is stopping, or whether the
-  other one exists, changed since its confirm described them, and says so
-  under the heading.
+  other one exists, changed since its confirm described them, says so
+  under the heading, and drops the page's drafts (the confirm already said
+  unsaved changes go) so what it shows is what is stored now.
 - A student shown as not signed in whose roster row has gone since is not
   written (a write would bring the row back with no name): Save and Stop
   say so, and Give leaves them out.

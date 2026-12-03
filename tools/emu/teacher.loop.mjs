@@ -443,4 +443,42 @@ export const loops = [
       noRefusals(two);
     },
   },
+  {
+    /* A student who has arrived in this teacher's class from one they can't see: their own record and roster row
+       name the new class, but their assignment still carries the old class's teachers. The rules let this teacher
+       write that assignment (their record names them) and not read it, and the dashboard reads before it writes
+       (README "Read again before writing"): a refused read must not stop the write that brings it into the class. */
+    name: "teacher to student: a student who arrived from another teacher's class can be given a sequence",
+    async run(t) {
+      const b = t.backend;
+      await seedTeachers(b, TEACHER, CO);
+      await b.seed("classes/px", { name: "PX", teachers: [TEACHER.email] });
+      await b.seed("classes/py", { name: "PY", teachers: [CO.email] });
+      const ana = await b.account(ANA);
+      const old = { steps: [{ ids: ["red-9-cards", "red-9-say"] }], bar: 0.9, at: 0, hold: false, setAt: 1 };
+      await b.seed(`assignments/${ana.uid}`, { lists: ["red-9-cards"], plan: old, updatedAt: 1, classId: "px", teachers: [TEACHER.email] });
+      await b.seed(`roster/${ANA.email}`, { name: ANA.name, id: "101001", classId: "py", teachers: [CO.email] });
+      await b.seed(`students/${ana.uid}`, { email: ANA.email, name: ANA.name, classId: "py", teachers: [CO.email] });
+      const co = await b.account(CO);
+      assert(!(await b.canRead(co, `assignments/${ana.uid}`)), "(the scene) the new teacher can read the old class's assignment");
+
+      const dash = await t.computer("co-teacher");
+      await openDashboard(dash, CO);
+      await view(dash, "roster");
+      await dash.click(`#tBody [data-pick="${ana.uid}"]`);
+      await dash.click("#stGive");
+      await dash.wait(`!!document.querySelector('#giveSrc option[value="rm:red"]')`, "the ready-made Red Words sequence");
+      await dash.set("#giveSrc", "rm:red");
+      await dash.click("#giveGo");
+      const a = await until(async () => { const d = await b.stored(`assignments/${ana.uid}`); return d && d.plan && d.plan.setAt !== 1 ? d : null; },
+        "the sequence to be given to a student who arrived from another class");
+      same(stamp(a), { classId: "py", teachers: [CO.email] }, "the assignment's class stamp after the give");
+      same(a.plan.steps.length, 10, "the lists in the sequence given");
+      const kid = await t.computer("student");
+      await kid.signIn(ANA);
+      await kid.unlocked();
+      same(await homeLists(kid), ["red-1-cards"], "the student's home page after the give");
+      noRefusals(dash);
+    },
+  },
 ];
