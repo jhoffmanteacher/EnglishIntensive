@@ -1867,13 +1867,16 @@ don't pass it. (The one-minute run measures speed differently: correct words
 per minute across the run, kept in its own `fluency` record, not as a
 per-word `lat`.)
 
-Not every flip is timed. One long pause on a word read in a second used to
+A flip's time is capped. One long pause on a word read in a second used to
 hold its average over the line for five more right answers, and a slow word
-never counts toward finishing a list in a sequence. So a flip over
-`UNTIMED_MS` (8 s, `card-game.js`), or one where the tab was hidden while the
-card was face down (`visibilitychange`), passes no time at all (`timedMs()`):
-that clock measured a student who looked away, not their reading. The answer
-still counts; only `lat` ignores it.
+never counts toward finishing a list in a sequence. So a flip passes at most
+`MAX_FLIP_MS` (5 s, `card-game.js`, `timedMs()`): one 30-second pause now
+keeps a word slow for one more right answer. It is capped, not dropped: a
+dropped time would make a student who takes ten seconds on every word look
+fluent, and they are who the slow line is for. A flip where the tab was hidden
+while the card was face down (`visibilitychange`) passes no time at all: that
+clock measured a student who was somewhere else. The answer counts either
+way.
 
 The stat gains `lat`, a running average of how long a **correct** answer took.
 Wrong answers aren't timed: that clock measures how long a student stared at
@@ -2773,14 +2776,16 @@ next action.
 
 `Adaptive.nextSteps` is pure and takes the first rule that fires:
 
-1. **Stuck on cards** — enough answers on a card list (two per word, at
-   least 30), under 40 % solid **and** under 60 % right over all of them. That
-   student is being shown a word, saying "not yet", and being shown it
-   again. The accuracy half is what keeps it honest: a word needs several right
-   answers in a row to reach the top box, so a student who is right every time
-   is still under 40 % solid two or three rounds into a new list. Before the
-   accuracy check, a perfect student on a 20-word list was flagged after rounds
-   2, 3 and 4. For a student who really is stuck, the answer is almost never
+1. **Stuck on cards** — a card list under 40 % solid, and either under 60 %
+   right after two answers per word, or under 85 % right after five (each at
+   least 30 answers). That student is being shown a word, saying "not yet",
+   and being shown it again. The accuracy half is what keeps it honest: a word
+   needs several right answers in a row to reach the top box, so a student who
+   is right every time is still under 40 % solid two or three rounds into a new
+   list. Before the accuracy check, a perfect student on a 20-word list was
+   flagged after rounds 2, 3 and 4. The second, later line is there because a
+   word is solid only at 90 % over its whole history: a student at 75 % never
+   gets there, and five answers per word is when a perfect student would have. For a student who really is stuck, the answer is almost never
    more cards, so the line says to try Say It
    on the same words (or Match It where the family has no Say It). Not inside a
    sequence: there the ways open one at a time in the site's order, so the line

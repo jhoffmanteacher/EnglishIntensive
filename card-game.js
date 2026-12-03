@@ -78,16 +78,20 @@ window.CardGame = (function(){
   /* ---- which flips are timed ----
      A flip's time goes into the word's running average, and a word whose
      average is over adaptive.js's SLOW_MS (2.5 s) doesn't count toward
-     finishing a list. One long pause can hold a word over that line for
-     several more right answers. So a flip that took longer than
-     UNTIMED_MS, or one where the student left the tab while the card was
-     face down, carries no time at all: that clock measured a student who
-     looked away, not their reading. The answer still counts. */
-  var UNTIMED_MS = 8000;
+     finishing a list. One long pause used to hold a word over that line
+     for five more right answers. So a flip's time is capped at
+     MAX_FLIP_MS: still well over the slow line, so a student who really
+     takes ten seconds a word is still told apart from a fluent one (a
+     dropped time would have made them look fluent), but one 30-second
+     pause on a word read in a second keeps it slow for one more answer,
+     not five. A flip where the student left the tab while the card was
+     face down carries no time at all: that clock measured a student who
+     was somewhere else. Either way the answer still counts. */
+  var MAX_FLIP_MS = 5000;
   function timedMs(ms, wasAway){
     ms = Math.round(Number(ms) || 0);
-    if(wasAway || ms <= 0 || ms > UNTIMED_MS) return 0;
-    return ms;
+    if(wasAway || ms <= 0) return 0;
+    return Math.min(ms, MAX_FLIP_MS);
   }
 
   /* ---- words in context ----
@@ -1445,7 +1449,7 @@ window.CardGame = (function(){
       boundariesOf: boundariesOf,
       sameSplit: sameSplit,
       timedMs: timedMs,
-      untimedMs: UNTIMED_MS,
+      maxFlipMs: MAX_FLIP_MS,
       dedupeWords: Core.dedupeWords,
       sampleWords: Core.sampleWords,
       comboMultiplier: Core.comboMultiplier,

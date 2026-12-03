@@ -769,9 +769,11 @@ window.Adaptive = (function(){
      line about a student who has finished everything or stopped
      practising has nothing to add and says so by leaving it out. */
   var STUCK_ATTEMPTS = 30;     // the least, whatever the list's size
-  var STUCK_PER_WORD = 2;      // …or two answers per word, if that is more
-  var STUCK_SHARE    = 0.4;
-  var STUCK_ACC      = 0.6;    // and under 60 % right over all of them
+  var STUCK_PER_WORD = 2;      // …or two answers per word, if that is more,
+  var STUCK_ACC      = 0.6;    // …and under 60 % right over all of them
+  var STUCK_LATE_PER_WORD = MAX_BOX;  // or: five answers per word (a perfect student is solid by then)
+  var STUCK_LATE_ACC = 0.85;   // …and under 85 % right
+  var STUCK_SHARE    = 0.4;    // either way, under 40 % solid
   var MATCH_ACC      = 0.5;
   var CARDS_READY    = 0.6;
   var COASTING       = 0.9;
@@ -805,19 +807,29 @@ window.Adaptive = (function(){
           wrong is a student who is being shown a word, saying "not yet",
           and being shown it again — for as long as anyone leaves them
           there. The answer is almost never more cards.
-          "Mostly wrong" is not optional: a word needs several right
-          answers in a row to reach the top box, so a student who is right
-          every time is still under 40 % solid two or three rounds into a
-          new list. That is a student doing fine, not a stuck one. And
-          "plenty" grows with the list: thirty answers is a round and a
-          half of a 20-word list but barely one look at each word of a
-          long one. */
+          Accuracy is not optional: a word needs several right answers in
+          a row to reach the top box, so a student who is right every time
+          is still under 40 % solid two or three rounds into a new list.
+          That is a student doing fine, not a stuck one. So, two ways in:
+          - mostly wrong (under 60 %) after two answers per word: plainly
+            stuck, said early;
+          - under 85 % after five answers per word, the point where a
+            student who is right every time is solid. A word is solid only
+            at 90 % right over its whole history, so a student at 75 % can
+            sit under 40 % solid for ever, and that is stuck too.
+          Both counts grow with the list (at least thirty answers): thirty
+          is a round and a half of a 20-word list but barely one look at
+          each word of a long one. */
     for(var i=0;i<lists.length;i++){
       var l = lists[i];
       if(l.mode !== "cards") continue;
-      var enough = Math.max(STUCK_ATTEMPTS, STUCK_PER_WORD * Math.max(0, num(l.words, 0)));
-      if(l.attempts < enough || l.share >= STUCK_SHARE) continue;
-      if(l.accuracy == null || l.accuracy >= STUCK_ACC) continue;
+      if(l.share >= STUCK_SHARE || l.accuracy == null) continue;
+      var words = Math.max(0, num(l.words, 0));
+      var early = l.attempts >= Math.max(STUCK_ATTEMPTS, STUCK_PER_WORD * words) && l.accuracy < STUCK_ACC;
+      // The later line needs the list's size: without it there is no telling
+      // when a perfect student would have been solid.
+      var late  = words > 0 && l.attempts >= Math.max(STUCK_ATTEMPTS, STUCK_LATE_PER_WORD * words) && l.accuracy < STUCK_LATE_ACC;
+      if(!early && !late) continue;
       /* Inside a sequence the ways of a list open one at a time in the site's
          order, so "try Say It" or "Match It first" is advice the teacher
          cannot take: the plain line only. */
@@ -965,6 +977,7 @@ window.Adaptive = (function(){
       MASTERED_ACC: MASTERED_ACC, DAY: DAY,
       SLOW_MS: SLOW_MS, SLOW_BOOST: SLOW_BOOST, LAT_ALPHA: LAT_ALPHA, MAX_LAT_MS: MAX_LAT_MS,
       STUCK_ATTEMPTS: STUCK_ATTEMPTS, STUCK_PER_WORD: STUCK_PER_WORD, STUCK_SHARE: STUCK_SHARE, STUCK_ACC: STUCK_ACC,
+      STUCK_LATE_PER_WORD: STUCK_LATE_PER_WORD, STUCK_LATE_ACC: STUCK_LATE_ACC,
       MATCH_ACC: MATCH_ACC, CARDS_READY: CARDS_READY,
       COASTING: COASTING, QUIET_DAYS: QUIET_DAYS
     }

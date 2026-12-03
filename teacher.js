@@ -3161,8 +3161,16 @@
      instead of the old note, and leaving the tab asks first. */
   var noteDrafts = {};        // uid → text typed and not yet saved
   var noteSaving = {};        // uid → text being written now
+  // uid → true while that student's last write failed. Kept apart from the
+  // draft: a Refresh can bring back the failed text itself (the database
+  // shows its own pending writes), and then draft and note look the same.
+  var noteFailed = {};
+  function noteDirty(uid){
+    return !!noteFailed[uid] ||
+      (Object.prototype.hasOwnProperty.call(noteDrafts, uid) && noteDrafts[uid] !== noteOf(uid));
+  }
   function noteUnsaved(){
-    return Object.keys(noteDrafts).some(function(uid){ return noteDrafts[uid] !== noteOf(uid); });
+    return Object.keys(noteFailed).length > 0 || Object.keys(noteDrafts).some(noteDirty);
   }
 
   function noteOf(uid){
@@ -3193,11 +3201,18 @@
     db.collection("notes").doc(uid).set(body, { merge:true })
       .then(function(){
         settled();
+        delete noteFailed[uid];
         if(noteDrafts[uid] === text) delete noteDrafts[uid];
-        if(note){ note.className = "saveNote ok"; note.textContent = text ? "Saved." : "Cleared."; }
+        // Typed more since this write left: that part is not saved yet.
+        var newer = Object.prototype.hasOwnProperty.call(noteDrafts, uid);
+        if(note){
+          note.className = "saveNote" + (newer ? "" : " ok");
+          note.textContent = newer ? "Not saved yet." : text ? "Saved." : "Cleared.";
+        }
       })
       .catch(function(){
         settled();
+        noteFailed[uid] = true;
         // Roll back only if nothing newer has been written over it since.
         if(notes[uid] === body){ if(before) notes[uid] = before; else delete notes[uid]; }
         // Keep what was typed: the next drawing of the page shows it, not the old note.
@@ -3217,7 +3232,7 @@
       '<div class="rowActions">' +
         '<button class="btn sm" id="tNoteSave">Save note</button>' +
         '<span class="saveNote" id="tNoteNote">' +
-          (n.updatedAt ? "Last edited " + esc(ago(n.updatedAt)) : "") + "</span>" +
+          (noteDirty(uid) ? "Not saved yet." : n.updatedAt ? "Last edited " + esc(ago(n.updatedAt)) : "") + "</span>" +
       "</div></div>";
   }
 
@@ -4107,7 +4122,7 @@
     $("tBody").innerHTML =
       '<div class="sumCards">' +
         sumCard("Students", cards.students, classFilter() ? "in this class" : (admin ? "on the site" : "in your classes")) +
-        sumCard("Practiced this week", cards.week, "answered words in the last 7 days") +
+        sumCard("Practiced this week", cards.week, "answered a word in the last 7 days") +
         sumCard("Moved to a new list this week", cards.moved, "by finishing one") +
         sumCard("No lists yet", cards.none, "home page is empty", cards.none ? "warn" : "") +
       "</div>" +
@@ -5148,7 +5163,7 @@
       switchView: switchView, render: render,
       getDraft: function(k){ return drafts[k ? 1 : 0]; },
       getDraft2: function(){ return drafts[1]; },
-      reset: function(){ noteDrafts = {}; noteSaving = {}; drafts = [null, null]; seqSaving = false; resetSeqUI(); detailTab = "lists"; lastDetailUid = null; detailUid = null; view = "roster"; picked = {}; closeGive(); svEditing = null; nameBusy = false; },
+      reset: function(){ noteDrafts = {}; noteSaving = {}; noteFailed = {}; drafts = [null, null]; seqSaving = false; resetSeqUI(); detailTab = "lists"; lastDetailUid = null; detailUid = null; view = "roster"; picked = {}; closeGive(); svEditing = null; nameBusy = false; },
       open: function(uid){ view = "roster"; detailUid = uid; },
       setDb: function(d){ db = d; }
     }

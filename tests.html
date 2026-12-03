@@ -1241,21 +1241,26 @@
 
   /* ---- Cards: which flips carry a time ---- */
   (function(){
-    var TM = window.CardGame._internals.timedMs, CAP = window.CardGame._internals.untimedMs;
+    var TM = window.CardGame._internals.timedMs, CAP = window.CardGame._internals.maxFlipMs;
+    var A = window.Adaptive, SLOW = A._constants.SLOW_MS, t = 1750000000000;
     eq("an ordinary flip is timed", TM(1800, false), 1800);
     eq("a slow but real read is still timed", TM(4000, false), 4000);
     eq("…right up to the cap", TM(CAP, false), CAP);
-    eq("a flip over the cap carries no time", TM(CAP + 1, false), 0);
-    eq("…nor one that took a minute", TM(60000, false), 0);
+    eq("a long flip counts as the cap", TM(CAP + 1, false), CAP);
+    eq("…and so does one that took a minute", TM(60000, false), CAP);
     eq("leaving the tab while the card was down: no time", TM(1800, true), 0);
     eq("no clock, no time", TM(0, false), 0);
-    eq("the cap is well above the slow line", CAP > window.Adaptive._constants.SLOW_MS * 2, true);
-    // Why it matters: one 30-second pause on a 1.2-second word kept it
-    // "slow" for five more right answers; capped, it never goes slow.
-    var A = window.Adaptive, s = null, t = 1750000000000;
-    s = A.updateStat(s, true, t, 1200);
-    s = A.updateStat(s, true, t + 1, TM(30000, false));
-    eq("a long pause leaves a fast word fast", A.isSlow(s), false);
+    eq("the cap is over the slow line, so a slow reader still shows as slow", CAP > SLOW, true);
+    function run(times){
+      var s = null;
+      times.forEach(function(ms, i){ s = A.updateStat(s, true, t + i, TM(ms, false)); });
+      return s;
+    }
+    eq("a student who takes ten seconds every time is still slow", A.isSlow(run([10000, 10000, 10000, 10000, 10000])), true);
+    // One 30-second pause on a 1.2-second word used to keep it slow for
+    // five more right answers. Capped: one.
+    eq("a long pause: slow straight after", A.isSlow(run([1200, 30000])), true);
+    eq("…and fast again after one quick read", A.isSlow(run([1200, 30000, 1200])), false);
   })();
 
   /* ---- Split it: where a long word comes apart ---- */
@@ -2297,8 +2302,16 @@
       // every time is still climbing the boxes two rounds into a new list.
       eq("right every time is not stuck, however few words are solid yet",
          A2.nextSteps(info([card({ attempts:72, share:0.1, accuracy:1 })])), null);
-      eq("…nor at the 60% line", A2.nextSteps(info([card({ accuracy:0.6 })])), null);
+      eq("…nor at the 60% line, early on", A2.nextSteps(info([card({ accuracy:0.6 })])), null);
       eq("…just under it is", A2.nextSteps(info([card({ accuracy:0.59 })])).rule, "stuck");
+      // Later, a looser line: 75% right never makes a word solid (that needs
+      // 90% over its whole history), so it is stuck once a perfect student
+      // would have been solid: five answers per word.
+      eq("75% right on a 20-word list: not yet at 99 answers", A2.nextSteps(info([card({ words:20, attempts:99, share:0.1, accuracy:0.75 })])), null);
+      eq("…stuck at 100", A2.nextSteps(info([card({ words:20, attempts:100, share:0.1, accuracy:0.75 })])).rule, "stuck");
+      eq("…and still stuck at 200", A2.nextSteps(info([card({ words:20, attempts:200, share:0.1, accuracy:0.75 })])).rule, "stuck");
+      eq("85% right is not stuck at any count", A2.nextSteps(info([card({ words:20, attempts:300, share:0.1, accuracy:0.85 })])), null);
+      eq("…nor anyone over 40% solid", A2.nextSteps(info([card({ words:20, attempts:300, share:0.4, accuracy:0.7 })])), null);
       eq("no accuracy at all says nothing", A2.nextSteps(info([card({ accuracy:null })])), null);
       // The answer count scales with the list: two answers per word, at least thirty.
       eq("a 28-word list is not stuck at 40 answers", A2.nextSteps(info([card({ words:28 })])), null);
@@ -6001,6 +6014,16 @@
       body.querySelector("#tNoteSave").click();
       T.renderDetail();
       eq("after a redraw the box still holds it", body.querySelector("#tNote").value, "Freezes when timed.");
+      // A redraw before the box ever loses focus: the typed text is kept too.
+      var box2 = body.querySelector("#tNote");
+      box2.value = "Freezes when timed. Better on Fridays.";
+      box2.dispatchEvent(new Event("input"));
+      T.renderDetail();
+      eq("a redraw before the blur keeps what was typed", body.querySelector("#tNote").value, "Freezes when timed. Better on Fridays.");
+      eq("…and says it is not saved", body.querySelector("#tNoteNote").textContent, "Not saved yet.");
+      // Put it back to what was saved, so the checks below are about the first save.
+      body.querySelector("#tNote").value = "Freezes when timed.";
+      body.querySelector("#tNote").dispatchEvent(new Event("input"));
       return Promise.resolve().then(function(){}).then(function(){
         var w = db.log.filter(function(x){ return x.col === "notes"; });
         eq("one write, not two (blur, then the button)", w.length, 1);
@@ -6021,6 +6044,7 @@
         T.renderDetail();
         eq("…but a redraw shows what was typed, not the old note", body.querySelector("#tNote").value, "Out three weeks in March.");
         eq("…and leaving the tab would ask", T.noteUnsaved(), true);
+        eq("…and the panel says it is not saved", body.querySelector("#tNoteNote").textContent, "Not saved yet.");
       });
     });
 
