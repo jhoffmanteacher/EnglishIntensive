@@ -721,15 +721,29 @@
      The teacher chooses: "match the file's period column" (the default),
      one of their classes, or a new class. Matching is by name: period 3
      matches a class called "3", "Period 3", "P3" or "P3 Intensive". A
-     period that matches nothing becomes a new class ("Period 3"), and a
-     row with no period goes to "No class yet". */
+     period that matches nothing becomes a new class ("Period 3"). A row
+     with no period stays in the class it is already in, when that is one
+     of the importer's; otherwise it goes to "No class yet". Without that,
+     re-importing a file with no period column moved the whole class out
+     of its real class, and away from a co-teacher on it. */
   function nameMatchesPeriod(name, p){
     var n = low(name).replace(/\s+/g, " ").trim(), q = low(p).trim();
     if(!q) return false;
     return n === q || n === "period " + q || n === "p" + q ||
            n.indexOf("p" + q + " ") === 0 || n.indexOf("period " + q + " ") === 0;
   }
-  function newClassNameFor(p){ return /^\d+$/.test(p) ? "Period " + p : p; }
+  function newClassNameFor(p){ return /^\d+[A-Z]?$/.test(p) ? "Period " + p : p; }
+
+  // The class a row's student is in now: their roster row's, or for a
+  // student who signed in without one, their own. "" for neither.
+  function currentClassOf(email){
+    var r = roster[email];
+    if(r && r.classId) return r.classId;
+    var s = everyone.filter(function(st){
+      return !st.pending && st.email && st.email.toLowerCase() === email;
+    })[0];
+    return s ? classIdOf(s) : "";
+  }
 
   /* Pure: where each row goes. `choice` is "" (match the period column),
      a class id, or "+new" (into a new class called `newName`). Returns
@@ -744,9 +758,20 @@
     rows.forEach(function(r){
       if(choice && choice !== "+new"){ out.target[r.email] = choice; return; }
       if(choice === "+new"){ out.target[r.email] = fresh(String(newName || "").trim() || "New class"); return; }
-      var hit = ids.filter(function(id){
-        return r.period ? nameMatchesPeriod(className(id), r.period) : low(className(id)) === low(NO_CLASS_NAME);
-      })[0];
+      if(!r.period){
+        var cur = currentClassOf(r.email);
+        if(cur && ids.indexOf(cur) !== -1){ out.target[r.email] = cur; return; }
+      }
+      function match(p){
+        return ids.filter(function(id){
+          return p ? nameMatchesPeriod(className(id), p) : low(className(id)) === low(NO_CLASS_NAME);
+        })[0];
+      }
+      var hit = match(r.period);
+      // "1A" (PowerSchool's 1(A), or an A-day section) goes to a class
+      // made for it when there is one, else to the teacher's "Period 1"
+      // rather than a new class away from the one they already have.
+      if(!hit && /^\d+[A-Z]$/.test(r.period)) hit = match(r.period.slice(0, -1));
       out.target[r.email] = hit || fresh(r.period ? newClassNameFor(r.period) : NO_CLASS_NAME);
     });
     return out;
