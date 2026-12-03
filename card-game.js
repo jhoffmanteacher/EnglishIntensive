@@ -468,6 +468,10 @@ window.CardGame = (function(){
         return p.word;
       }));
     }
+    // The whole list goes through once at the start, so a word that
+    // arrives plain (the comeback deck, from an earlier day) still has
+    // its dots and heart letters for the back of the card.
+    plainList(cfg.allWords);
     function heartOf(w){ return Object.prototype.hasOwnProperty.call(HEART, w) ? HEART[w] : null; }
 
     // The word with a clickable gap between every pair of letters.

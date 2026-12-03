@@ -29,7 +29,8 @@
    rule), started with the cfg practice.js builds (the list's config, words, allWords) and driven through their own
    buttons. A verdict is read off what the ENGINE DID, never by calling a matcher: Say It and Blend It — the word card
    turning correct or wrong, and the "say it one more time, a little louder" line (asked again); the cards — which
-   rating button the flip pulses; One minute — the per-word result it reports when a final lands.
+   rating button the flip pulses; One minute — the first per-word result it reports. Those wait for the end of the run
+   (Done), and a run the engine won't keep (a network error, nothing heard) reports none, so its verdict is "none".
    WHAT IS FAKE (tools/listen-fake.js; self-tested at the start of every run, checks F1-F10): the clock (virtual; the
    earliest timer fires, then every promise settles), SpeechRecognition (replays the streams: one session per start(),
    results keep their slots for the session, finals frozen, at most maxAlternatives alternatives, interims dropped when

@@ -314,10 +314,22 @@ window.BlendGame = (function(){
     // data for the scaffolded reveal. Parse once here so every other line in
     // this file — matching, TTS, the comeback deck, localStorage — only ever
     // sees the plain word; no dot leaks past this point.
-    var parsedWords = (cfg.words || []).map(parseWordEntry);
-    var WORDS = parsedWords.map(function(p){ return p.word; });
+    //
+    // The chunks are kept for every entry the game is handed, not just
+    // the first draw: Play Again brings a fresh draw and the comeback deck
+    // brings words from earlier days, and a word missing here loses its
+    // syllable reveal. So the whole list (cfg.allWords) goes in at the
+    // start, and every new draw goes through plainWords() as well.
     var CHUNKS = {};
-    parsedWords.forEach(function(p){ if(p.chunks) CHUNKS[p.word] = p.chunks; });
+    function plainWords(list){
+      return (list || []).map(function(e){
+        var p = parseWordEntry(e);
+        if(p.chunks) CHUNKS[p.word] = p.chunks;
+        return p.word;
+      });
+    }
+    var WORDS = plainWords(cfg.words);
+    plainWords(cfg.allWords);
     function chunksFor(word){
       return Object.prototype.hasOwnProperty.call(CHUNKS, word) ? CHUNKS[word] : null;
     }
@@ -1493,7 +1505,7 @@ window.BlendGame = (function(){
     $("btnAgain").addEventListener("click", function(){
       var list = null;
       if(nextRound){ try{ list = nextRound(); }catch(e){ list = null; } }
-      startGame(list && list.length ? list.map(function(e){ return parseWordEntry(e).word; }) : WORDS);
+      startGame(list && list.length ? plainWords(list) : WORDS);
     });
     $("btnRetryMissed").addEventListener("click", function(){
       var list = missed.slice();
