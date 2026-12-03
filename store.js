@@ -209,8 +209,10 @@ window.EIStore = (function(){
     return { positions: positions, current: all.current, finishedIds: all.finishedIds, ids: all.ids };
   }
 
+  /* A list's words now, for Adaptive (listMeasure): only words still on a
+     list count toward it. 0 for a list the library doesn't have. */
   function totalOf(id){
-    return WordLists.exists(id) ? WordLists.wordsOf(id).length : 0;
+    return WordLists.exists(id) ? WordLists.wordsOf(id) : 0;
   }
 
   /* Work out this page load's position, once, and move the high-water
@@ -621,7 +623,11 @@ window.EIStore = (function(){
   }
 
   /* ── reads for the pages ──────────────────────────────────────────── */
-  function statsFor(listId){ return Adaptive.statsForList(stats, listId); }
+  // Only words still on the list: a word taken off it stops counting on the
+  // student's tile, as it does for the sequence's bar (totalOf, above).
+  function statsFor(listId){
+    return Adaptive.statsForList(stats, listId, WordLists.exists(listId) ? WordLists.wordsOf(listId) : null);
+  }
   /* The teacher and the localhost dev bypass see every list: the teacher
      to try a game before assigning it, the bypass so a game can be opened
      locally without an account. Nobody else is handed a list they
@@ -735,6 +741,7 @@ window.EIStore = (function(){
       effectivePlans: effectivePlans,
       resolve: resolve,
       settle: settle,
+      totalOf: totalOf,
       classToCopy: classToCopy,
       // The write body, for a test that can assert its shape without a
       // Firestore. Reads the module's live state, so a test drives it

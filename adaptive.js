@@ -497,20 +497,46 @@ window.Adaptive = (function(){
      the word library. Without it the share is 0, which is the safe way to
      be wrong: nobody gets moved on by accident. */
   function listShare(stats, listId, totalOf){
-    var total = typeof totalOf === "function" ? (totalOf(listId) || 0) : 0;
-    if(!total) return 0;
-    return listSolid(stats, listId) / total;
+    var m = listMeasure(totalOf, listId);
+    if(!m.total) return 0;
+    return listSolid(stats, listId, m.words) / m.total;
+  }
+
+  /* What `totalOf(listId)` says about a list. The site passes the list's
+     WORDS (store.js and teacher.js: an array of the plain words on the
+     list now, empty for a list the library doesn't have), and then only
+     those words count: a word taken off a list stops counting toward it,
+     its stats stay where they are, and a list can never read "22 of 20".
+     A bare number (the size alone) is the older form; with it every word
+     ever answered under the id counts. */
+  function listMeasure(totalOf, listId){
+    var v = typeof totalOf === "function" ? totalOf(listId) : null;
+    if(Array.isArray(v)) return { total: v.length, words: v };
+    return { total: Math.max(0, Math.floor(num(v, 0))), words: null };
   }
 
   /* The count behind listShare: how many of one list's words are solid and
      at pace. Solid AND at pace, where anything timed it; a word that was
      never timed has lat 0 and is simply solid, which is every mode but the
-     flash cards. */
-  function listSolid(stats, listId){
-    var prefix = listId + "|", solid = 0;
+     flash cards. With `words` (the list's plain words now) it counts those
+     words only, so it is never more than the list's length; without, every
+     word answered under the id. */
+  function listSolid(stats, listId, words){
+    var solid = 0, s;
+    stats = stats || {};
+    if(Array.isArray(words)){
+      for(var i=0;i<words.length;i++){
+        var key = keyFor(listId, words[i]);
+        if(!has(stats, key)) continue;
+        s = sanitizeStat(stats[key]);
+        if(isMastered(s) && !isSlow(s)) solid++;
+      }
+      return solid;
+    }
+    var prefix = listId + "|";
     for(var k in stats){
       if(!has(stats, k) || k.indexOf(prefix) !== 0) continue;
-      var s = sanitizeStat(stats[k]);
+      s = sanitizeStat(stats[k]);
       if(isMastered(s) && !isSlow(s)) solid++;
     }
     return solid;
@@ -612,9 +638,9 @@ window.Adaptive = (function(){
      step whose ids are ALL gone is therefore skipped whole. */
   function stepFinished(step, bar, stats, totalOf){
     for(var i=0;i<step.ids.length;i++){
-      var total = Math.floor(num(totalOf(step.ids[i]), 0));
-      if(total <= 0) continue;
-      if(listSolid(stats, step.ids[i]) < stepNeed(bar, total)) return false;
+      var m = listMeasure(totalOf, step.ids[i]);
+      if(m.total <= 0) continue;
+      if(listSolid(stats, step.ids[i], m.words) < stepNeed(bar, m.total)) return false;
     }
     return true;
   }
@@ -673,8 +699,8 @@ window.Adaptive = (function(){
     for(i=0;i<ids.length;i++){
       var id = ids[i];
       if(reached || playedAny(stats, id)) out.push(id);
-      var total = typeof totalOf === "function" ? Math.floor(num(totalOf(id), 0)) : -1;
-      if(total < 0 || (total > 0 && listSolid(stats, id) < stepNeed(bar, total))) reached = false;
+      var m = typeof totalOf === "function" ? listMeasure(totalOf, id) : null;
+      if(!m || (m.total > 0 && listSolid(stats, id, m.words) < stepNeed(bar, m.total))) reached = false;
     }
     return out;
   }
@@ -843,8 +869,9 @@ window.Adaptive = (function(){
             stuck, said early;
           - under 85 % after five answers per word, the point where a
             student who is right every time is solid. A word is solid only
-            at 90 % right over its whole history, so a student at 75 % can
-            sit under 40 % solid for ever, and that is stuck too.
+            in the top box with its last three right (or 90 % overall: see
+            isMastered), so a student at 75 % can sit under 40 % solid for a
+            very long time, and that is stuck too.
           Both counts grow with the list (at least thirty answers): thirty
           is a round and a half of a 20-word list but barely one look at
           each word of a long one. */
@@ -944,12 +971,20 @@ window.Adaptive = (function(){
   }
 
   // The subset of a stat map belonging to one list, re-keyed by bare word
-  // — which is the shape pickSession and rank want.
-  function statsForList(stats, listId){
-    var out = {}, prefix = listId + "|";
+  // — which is the shape pickSession and rank want. With `words` (the
+  // list's plain words now), only those: a word taken off the list drops
+  // out of every count made from this (see listMeasure).
+  function statsForList(stats, listId, words){
+    var out = {}, prefix = listId + "|", on = null, i;
+    if(Array.isArray(words)){
+      on = {};
+      for(i=0;i<words.length;i++) on[String(words[i])] = true;
+    }
     for(var k in stats){
       if(!has(stats, k) || k.indexOf(prefix) !== 0) continue;
-      out[k.slice(prefix.length)] = sanitizeStat(stats[k]);
+      var w = k.slice(prefix.length);
+      if(on && !has(on, w)) continue;
+      out[w] = sanitizeStat(stats[k]);
     }
     return out;
   }
