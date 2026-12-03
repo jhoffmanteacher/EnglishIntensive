@@ -156,11 +156,17 @@
           must(q("#s-end").classList.contains("on"), "End game didn't end the round");
           click(q("#btnAgain"));
           must(q("#uiCount").textContent === "1/2", "Play Again started at " + q("#uiCount").textContent);
-          return wait(1700);
+          // Past the old round's last timer: 1.2 s after a right answer,
+          // 0.9 s after the reveal's sounds.
+          return wait(1300);
         }).then(function(){
           must(q("#s-play").classList.contains("on"), "the new round ended by itself");
           must(q("#uiCount").textContent === "1/2",
             "the old round's timer moved the new one on: " + q("#uiCount").textContent);
+          // The new card is still blank: nothing of the old reveal on it.
+          must(!/The word was/.test(q("#uiHint").textContent), "the new round shows the old reveal");
+          must(q("#uiWord").textContent === "" && !q("#uiWord").classList.contains("shown"),
+            "the new card shows a word before the student has had a go: " + q("#uiWord").textContent);
         });
       } };
   }
@@ -754,6 +760,23 @@
        way the comeback deck hands them over. */
     "say-again-chunks": sayAgainChunks("fan·tas·tic", function(c){ delete c.allWords; }),
     "say-again-chunks-all": sayAgainChunks("fantastic", function(){}),
+    // Cards, the comeback deck on a fresh page: the word arrives plain
+    // and the back of the card still splits it.
+    "cards-comeback-chunks": { engine: "CardGame", list: "multi-1-cards",
+      cfg: function(c){
+        c.listId = "multi-1-cards";
+        try{
+          localStorage.setItem(window.GameCore.comebackKey("card", c.listId),
+            JSON.stringify({ v: 1, words: { fantastic: { n: 1, t: 1 } } }));
+        }catch(e){}
+      },
+      drive: function(q, click){
+        must(q("#btnComeback").style.display !== "none", "no comeback deck to play, so this checked nothing");
+        click(q("#btnComeback"));
+        click(q("#btnFlip"));
+        var back = q("#uiWordBack").textContent;
+        must(back.replace(/\s/g, "") === "fan·tas·tic", "the back of the card reads " + back);
+      } },
 
     /* Blend it, End game inside the pause after an answer, then Play
        Again: the old round's timer used to fire into the new round and

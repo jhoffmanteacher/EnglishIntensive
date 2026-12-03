@@ -441,10 +441,12 @@ away and mark itself out from its distractors.
 
 An engine has to keep the chunks for **every** entry it is handed, not just
 the first draw: Play Again brings a fresh draw, and the comeback deck brings
-plain words from earlier days. Say It reads the chunks off the whole list
-(`cfg.allWords`) at the start and off each new draw, so the syllable reveal
-survives both (`say-again-chunks` and `say-again-chunks-all` in
-`tools/boot-check.html`).
+plain words from earlier days. Say It and Cards read the chunks (and Cards
+the heart letters) off the whole list (`cfg.allWords`) at the start and off
+each new draw, so the syllable reveal and the back of the card survive both
+(`say-again-chunks`, `say-again-chunks-all` and `cards-comeback-chunks` in
+`tools/boot-check.html`). Spell keeps the whole list's entries the same
+way.
 
 ### Pages
 
