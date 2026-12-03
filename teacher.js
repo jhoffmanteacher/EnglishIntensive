@@ -518,7 +518,8 @@
   }
 
   /* Firestore caps a batch at 500 writes; 400 leaves headroom. Every
-     write here is a set-merge, so a chunk that lands twice is harmless. */
+     write here is a set-merge, or a delete ({ col, id, del: true }), so a
+     chunk that lands twice is harmless. */
   function commitWrites(writes){
     function prep(data){
       var o = {};
@@ -534,12 +535,63 @@
       return chain.then(function(){
         var batch = db.batch();
         chunk.forEach(function(w){
-          batch.set(db.collection(w.col).doc(w.id), prep(w.data), { merge:true });
+          var ref = db.collection(w.col).doc(w.id);
+          if(w.del) batch.delete(ref);
+          else batch.set(ref, prep(w.data), { merge:true });
         });
         return batch.commit();
       });
     }, Promise.resolve());
   }
+
+  /* READ AGAIN BEFORE WRITING. This page loads once and can stay open for
+     hours while a co-teacher saves. A write that carries something back
+     exactly as this page read it (the other sequence on a Save, both on a
+     Stop or a Give, the lists Remove from roster moves) would put back what
+     the co-teacher replaced. So just before such a write, freshen() reads
+     each student's two documents again: their assignment and their roster
+     row, the two their lists and sequences come from (Adaptive.plansOf);
+     then the class of each, since every write carries a copy of its
+     teachers and the rules refuse an old copy (stampOk). What it reads
+     replaces this page's copies, and the write is worked out from those.
+     It rejects when a read fails, and the caller then writes nothing: a
+     write worked out from what could not be read is the thing this is here
+     to stop. What is left is one round trip or two, not a page's whole
+     life.
+
+     Except a read the rules REFUSE: that is a document this page may not
+     see, and the page's copy (none) is kept, so the write goes ahead as it
+     did before this read existed. The case: a student who has just arrived
+     in this teacher's class from one they can't see, whose assignment
+     still carries the old class's teachers. The rules let this teacher
+     write it (their own students/{uid} names them) but not read it, and
+     self-heal can't see it to fix it; that first write is what brings it
+     into this class. Refusing it would leave the student stuck. */
+  function keepIfRefused(e){ if(!(e && e.code === "permission-denied")) throw e; }
+  function freshen(list){
+    return Promise.all(list.map(function(s){
+      var email = low(s.email), reads = [];
+      if(!s.pending) reads.push(db.collection("assignments").doc(s.uid).get().then(function(snap){
+        if(snap.exists) assignments[s.uid] = snap.data() || {}; else delete assignments[s.uid];
+      }, keepIfRefused));
+      // Until the roster rules are published there are no rows to read (loadAll).
+      if(email && rosterReadable) reads.push(db.collection("roster").doc(email).get().then(function(snap){
+        if(snap.exists) roster[email] = rosterRowOf(email, snap.data() || {}); else delete roster[email];
+      }, keepIfRefused));
+      return Promise.all(reads);
+    })).then(function(){
+      var ids = [];
+      list.forEach(function(s){ var id = classIdOf(s); if(id && classes[id] && ids.indexOf(id) === -1) ids.push(id); });
+      return Promise.all(ids.map(function(id){
+        // Refused: no longer on the class, and the write will be refused too.
+        return db.collection("classes").doc(id).get().then(function(snap){
+          if(snap.exists) classes[id] = classRowOf(id, snap.data());
+        }, keepIfRefused);
+      }));
+    });
+  }
+  // A student who was on the roster only (not signed in), whose row has gone since this page loaded.
+  function rowGone(s){ return !!(s && s.pending && rosterReadable && !roster[low(s.email)]); }
 
   function newClassId(){ return db.collection("classes").doc().id; }
 
@@ -620,6 +672,50 @@
     if(!s || !s.email) return null;
     var r = roster[s.email.toLowerCase()];
     return r || null;
+  }
+
+  /* Does this assignment decide what its student sees? It does once it
+     holds a `lists` array or either plan (Adaptive.plansOf); until then
+     their roster row does. */
+  function assignmentDecides(a){
+    if(!a) return false;
+    var ps = Adaptive.plansOf(a, null);
+    return Array.isArray(a.lists) || !!(ps[0] || ps[1]);
+  }
+
+  /* What Remove from roster writes, as data. The row goes; for a
+     signed-in student whose lists and sequences are still read from that
+     row (their assignment does not decide yet), the same write a Save
+     makes moves them to the assignment first: both sequences exactly as
+     stored (same setAt, so their marks keep counting), `lists`, the time
+     and the class stamp; or the row's `lists` when it has no sequence. One
+     batch, so they are never left with neither. A student who hasn't
+     signed in has nothing else: the row is all of them. Nothing when the
+     row is already gone. */
+  function rosterOutBody(s, now){
+    var email = low(s && s.email), out = [];
+    if(!email || !roster[email]) return out;
+    if(!s.pending && !assignmentDecides(assignments[s.uid])){
+      var row = roster[email];
+      var body = seqBody(s.uid, [storedEntry(s.uid, 0), storedEntry(s.uid, 1)], now);
+      if(!body && Array.isArray(row.lists)) body = withStamp({ lists: row.lists.slice(), updatedAt: now }, s.uid);
+      if(body) out.push({ col: "assignments", id: s.uid, data: body });
+    }
+    out.push({ col: "roster", id: email, del: true });
+    return out;
+  }
+  // Remove from roster: read both documents again, then the one batch above.
+  function removeFromRoster(s){
+    return freshen([s]).then(function(){
+      var writes = rosterOutBody(s, Date.now());
+      if(!writes.length) return;
+      return commitWrites(writes).then(function(){
+        writes.forEach(function(w){
+          if(w.del) delete roster[w.id];
+          else localApply(s.uid, w.data);
+        });
+      });
+    });
   }
 
   /* ---------------- importing a roster ----------------
@@ -1894,8 +1990,10 @@
 
   // ---- the drafts ----
   /* Per section: { uid, which, steps, bar, at, hold, hasPlan, base, endAt,
-     baseBar } while it is being edited. `hasPlan`: it is the stored
-     sequence (`base` is its shape as read, to tell an edit). */
+     baseBar, sig } while it is being edited. `hasPlan`: it is the stored
+     sequence (`base` is its shape as read, to tell an edit). `sig` is the
+     stored sequence the draft started from (planSig), to tell whether a
+     co-teacher has changed it since. */
   var drafts = [null, null];
   var KINDS = ["red", "other"];
   var SECTION_NAME = ["Red Words", "Other lists"];
@@ -1921,10 +2019,15 @@
     if(!pos) return null;
     var n = pos.plan.steps.length, at = Math.min(pos.state.index, n);
     var d = { uid: uid, which: which, steps: cloneSteps(pos.plan.steps), bar: pos.plan.bar,
-              at: at, hold: pos.state.hold, hasPlan: true, endAt: at === n ? n : -1, baseBar: pos.plan.bar };
+              at: at, hold: pos.state.hold, hasPlan: true, endAt: at === n ? n : -1, baseBar: pos.plan.bar,
+              sig: planSig(uid, which) };
     d.base = draftShape(d);
     return d;
   }
+  /* A section's stored sequence as one string ("null" for none), read the
+     way both sides read it (Adaptive.plansOf, every field cleaned), so two
+     reads of the same stored sequence always give the same string. */
+  function planSig(uid, which){ return JSON.stringify(planFor(uid, which)); }
 
   /* Where an edited draft's walk starts. K1: no edit but Go back to this
      list, or a RAISED percent, moves a student backwards. So it starts
@@ -1939,7 +2042,8 @@
     return d.at;
   }
   function emptyDraft(uid, which){
-    return { uid: uid, which: which ? 1 : 0, steps: [], bar: Adaptive.defaultBar, at: 0, hold: false, hasPlan: false, base: null };
+    return { uid: uid, which: which ? 1 : 0, steps: [], bar: Adaptive.defaultBar, at: 0, hold: false, hasPlan: false, base: null,
+             sig: planSig(uid, which ? 1 : 0) };
   }
   // The draft to edit in a section, made if there is none. Both drafts are always one student's.
   function ensureDraft(uid, which){
@@ -2146,10 +2250,13 @@
     return p ? { plan: p.plan, lists: nowIds(p) } : null;
   }
   // A section as Save writes it: afresh (planBody) when its draft changed, else as stored.
+  /* An untouched draft, even an empty one (Add a list opened and closed),
+     writes the section as stored: after freshen() that may be a sequence a
+     co-teacher gave since this page loaded, which it must not delete. */
   function sectionEntry(uid, which, now){
     var d = draftFor(uid, which);
-    if(!d || !d.steps.length) return null;
-    return draftDirty(d) ? planBody(d, draftIndex(d), now) : storedEntry(uid, which);
+    if(!d || !draftDirty(d)) return storedEntry(uid, which);
+    return d.steps.length ? planBody(d, draftIndex(d), now) : null;
   }
   // What Save writes for a student: seqBody of both sections.
   function saveBody(uid, now){
@@ -2592,34 +2699,72 @@
   function commitStudentBody(uid, data){
     return commitBodies([{ uid: uid, data: data }]);
   }
-  function seqFail(uid, which){
-    var msg = isPending(uid) && !rosterReadable
-      ? "Didn’t save — the roster rules aren’t published yet (Firebase console → Firestore → Rules)."
-      : "Didn’t save — check the network and try again.";
-    // Beside Save when there is a draft to save; otherwise (a failed Stop)
-    // in the status line under that editor's heading, since there is no Save bar.
+  /* A line about the editor: beside Save when there is a draft to save;
+     otherwise (a Stop), or when `atSection`, in the status line under that
+     editor's heading, since there may be no Save bar. */
+  function seqSay(which, msg, atSection){
     var sv = $("seqSave"), note = $("seqNote");
-    if(sv && !sv.hidden && note){ note.className = "saveNote err"; note.textContent = msg; return; }
+    if(!atSection && sv && !sv.hidden && note){ note.className = "saveNote err"; note.textContent = msg; return; }
     var flash = $(sid(which, "seqFlash")) || $("seqFlash");
     if(flash){ flash.className = "saveNote err"; flash.textContent = msg; }
   }
+  function seqFail(uid, which){
+    seqSay(which, isPending(uid) && !rosterReadable
+      ? "Didn’t save — the roster rules aren’t published yet (Firebase console → Firestore → Rules)."
+      : "Didn’t save — check the network and try again.");
+  }
+  var GONE_TEXT = "Another teacher has taken them off the roster since this page loaded. Refresh to see it.";
+  // "Ana Lopez’s Red Words", or "… Red Words and Other lists".
+  function sectionsOf(s, ks){ return stuName(s) + "’s " + ks.map(function(k){ return SECTION_NAME[k]; }).join(" and "); }
+  /* The sections a Save would write afresh whose stored sequence has
+     changed since the draft started (a co-teacher saved, stopped or gave
+     one in between). Asked after freshen(), so "stored" means now. */
+  function clashes(uid){
+    return [0, 1].filter(function(k){
+      var d = drafts[k];
+      return !!d && d.uid === uid && draftDirty(d) && d.sig !== planSig(uid, k);
+    });
+  }
   var nameBusy = false;    // a saved sequence is being written: a second press must not write a second copy
   var seqSaving = false;   // a write is on the wire: edits wait, so none can be lost under it
+  /* Save reads the student's documents again first (freshen), so a
+     section left alone is written back as it is stored NOW, not as this
+     page loaded it. A section the teacher edited whose stored sequence a
+     co-teacher has changed since is not written over unseen: nothing is
+     saved, the page says so, and the draft now counts their change as
+     seen, so pressing Save again replaces it on purpose (Discard shows it
+     instead). */
   function saveSeq(){
-    var uid = draftUid();
-    if(seqSaving || !uid || !seqDirty() || !studentByUid(uid)) return;
-    var now = Date.now(), data = saveBody(uid, now);
-    if(!data) return;
+    var uid = draftUid(), s = uid ? studentByUid(uid) : null;
+    if(seqSaving || !s || !seqDirty() || !saveBody(uid, Date.now())) return;
     var mine = drafts.slice();
     var note = $("seqNote");
     if(note){ note.className = "saveNote"; note.textContent = "Saving…"; }
     seqSaving = true;
-    return commitStudentBody(uid, data).then(function(){
-      seqSaving = false;
-      if(drafts[0] === mine[0] && drafts[1] === mine[1]) dropDraft();
-      render();
-      if(detailUid === uid) seqSaved("Saved.");
-    }, function(){ seqSaving = false; seqFail(uid, 0); });
+    return freshen([s]).then(function(){
+      // Left for another student while it read (and told the edits would go): nothing to save.
+      if(draftUid() !== uid || !seqDirty()){ seqSaving = false; return; }
+      if(rowGone(s)){ seqSaving = false; render(); seqSay(0, "Not saved. " + GONE_TEXT); return; }
+      var clash = clashes(uid);
+      if(clash.length){
+        seqSaving = false;
+        clash.forEach(function(k){ drafts[k].sig = planSig(uid, k); });
+        // An untouched draft is only a copy of what was stored: let the section show what is stored now.
+        [0, 1].forEach(function(k){ if(drafts[k] && !draftDirty(drafts[k])) drafts[k] = null; });
+        render();
+        seqSay(clash[0], "Not saved. Another teacher changed " + sectionsOf(s, clash) +
+          " after this page loaded. Press Save again to replace their change, or Discard to see it.");
+        return;
+      }
+      var data = saveBody(uid, Date.now());
+      if(!data){ seqSaving = false; return; }
+      return commitStudentBody(uid, data).then(function(){
+        seqSaving = false;
+        if(drafts[0] === mine[0] && drafts[1] === mine[1]) dropDraft();
+        render();
+        if(detailUid === uid) seqSaved("Saved.");
+      });
+    }).then(null, function(){ seqSaving = false; seqFail(uid, 0); });
   }
   /* What Stop writes for one section, as data, or null when it has no
      sequence: its field deleted, the other written back as stored, and
@@ -2635,6 +2780,10 @@
     entries[which] = { plan: DELETE, lists: entries[1 - which] ? [] : nowIds(p) };
     return seqBody(uid, entries, now);
   }
+  /* Stop reads again first too (freshen). The confirm described the
+     sequence as this page had it; if a co-teacher has changed it since, or
+     given or stopped the other one, nothing is written and the page shows
+     what is stored now. */
   function stopSeq(which){
     which = which ? 1 : 0;
     var uid = detailUid, s = studentByUid(uid), p = s ? positionOf(uid, which) : null;
@@ -2652,15 +2801,34 @@
       msg = "Stop using the " + name + " sequence for " + stuName(s) + "?\n\nIts lists leave their home page; their practice record is kept. " +
         "Their " + other + " sequence stays as it is, and they stay where they are in it.";
     }
+    var sig = planSig(uid, which);
     if(!window.confirm(msg + unsaved)) return;
-    var data = stopBody(uid, Date.now(), which);
     seqSaving = true;
-    return commitStudentBody(uid, data).then(function(){
-      seqSaving = false;
-      dropDraft();
-      render();
-      if(detailUid === uid) seqSaved(alone ? "Stopped. Their lists are all at once again." : "Stopped. They have one sequence now.");
-    }, function(){ seqSaving = false; seqFail(uid, which); });
+    return freshen([s]).then(function(){
+      var here = detailUid === uid;
+      /* Not stopped. The page must now show what is stored, not a draft of
+         what was, or "check it" checks the old one; the confirm already said
+         unsaved changes would go. */
+      if(rowGone(s)){ seqSaving = false; if(draftUid() === uid) dropDraft(); render(); if(here) seqSay(which, "Not stopped. " + GONE_TEXT, true); return; }
+      var changed = [0, 1].filter(function(k){
+        return k === which ? planSig(uid, k) !== sig : !positionOf(uid, k) !== alone;
+      });
+      if(changed.length){
+        seqSaving = false;
+        if(draftUid() === uid) dropDraft();
+        render();
+        if(here) seqSay(which, "Not stopped. Another teacher changed " + sectionsOf(s, changed) +
+          " after this page loaded. Check it, then press Stop again if you still want to.", true);
+        return;
+      }
+      var data = stopBody(uid, Date.now(), which);
+      return commitStudentBody(uid, data).then(function(){
+        seqSaving = false;
+        dropDraft();
+        render();
+        if(detailUid === uid) seqSaved(alone ? "Stopped. Their lists are all at once again." : "Stopped. They have one sequence now.");
+      });
+    }).then(null, function(){ seqSaving = false; seqFail(uid, which); });
   }
 
   // ---- what the buttons do ----
@@ -3139,12 +3307,11 @@
       var em = s.email.toLowerCase();
       if(!window.confirm("Remove " + (s.name || em) + " from the roster?\n\n" +
         (s.pending ? "They haven’t signed in, so this takes them off the dashboard entirely."
-                   : "Their practice record stays; only the imported row goes."))) return;
+                   : "Their practice record and their lists stay; only the imported row goes."))) return;
       if(!leaveDraftOk("Remove them from the roster")) return;
       var note = $("tRosterNote");
       note.className = "saveNote"; note.textContent = "Removing…";
-      db.collection("roster").doc(em).delete().then(function(){
-        delete roster[em];
+      removeFromRoster(s).then(function(){
         detailUid = null;
         return loadAll();
       }).then(function(){ render(); }).catch(function(){
@@ -3404,17 +3571,37 @@
     return out;
   }
 
+  /* Pure: a class's teachers once this page's change — from `before` (what
+     the page holds) to `wanted` — is made to what is stored now (`fresh`).
+     Who the page took off goes and who it added is added at the end;
+     anyone a co-teacher added or took off since this page loaded stays
+     that way. With fresh equal to before it is exactly `wanted`. */
+  function teachersAfter(fresh, before, wanted){
+    var gone = before.filter(function(t){ return wanted.indexOf(t) === -1; });
+    var out = fresh.filter(function(t){ return gone.indexOf(t) === -1; });
+    wanted.forEach(function(t){ if(before.indexOf(t) === -1 && out.indexOf(t) === -1) out.push(t); });
+    return out;
+  }
+
   /* A class's co-teachers: the class doc first, then every member doc.
-     If the second half is cut off, maintain() finishes it on the next
-     load. Never to zero — the rules refuse that too. */
+     The class is read again first and the change made to what is stored
+     (teachersAfter), so a page loaded before a co-teacher was added
+     elsewhere cannot drop them. If the second half is cut off, maintain()
+     finishes it on the next load. Never to zero — the rules refuse that
+     too — and never onto a class that has been deleted. */
   function setClassTeachers(id, list){
     var c = classes[id];
     if(!c || !list.length) return Promise.reject(new Error("a class needs a teacher"));
-    var before = c.teachers.slice();
-    return db.collection("classes").doc(id).set({ teachers: list }, { merge:true }).then(function(){
-      c.teachers = list.slice();
-      return commitWrites(restampBody(id));
-    }, function(err){ c.teachers = before; throw err; });
+    var before = c.teachers.slice(), ref = db.collection("classes").doc(id);
+    return ref.get().then(function(snap){
+      if(!snap.exists) throw new Error("the class is gone");
+      var next = teachersAfter(classRowOf(id, snap.data()).teachers, before, list.map(low));
+      if(!next.length) throw new Error("a class needs a teacher");
+      return ref.set({ teachers: next }, { merge:true }).then(function(){
+        c.teachers = next.slice();
+        return commitWrites(restampBody(id));
+      });
+    });
   }
 
   /* ── Linked co-teachers ─────────────────────────────────────────
@@ -4591,18 +4778,26 @@
 
   /* One batch for every student: local state moves first (the page redraws
      without waiting on school Wi-Fi) and `undo` puts every copy back if the
-     batch fails, so nobody is left half-moved. */
+     batch fails, so nobody is left half-moved. The kind the order does not
+     hold is written back as stored, so the students' documents are read
+     again first (freshen): what is written back is what is stored now, not
+     what this page loaded. A student only on the roster whose row has gone
+     since is left out, not written back as a row with no name. */
   function giveSequence(uids, steps, bar){
     // Past one batch it would no longer be all-or-nothing, so refuse.
     if(uids.length > GIVE_MAX) return Promise.reject(new Error("too many"));
-    var now = Date.now(), items = [];
-    uids.forEach(function(uid){
-      var data = giveBody(studentByUid(uid), steps, bar, now);
-      if(data) items.push({ uid: uid, data: data });
+    var list = uids.map(studentByUid).filter(Boolean);
+    return freshen(list).then(function(){
+      var now = Date.now(), items = [];
+      list.forEach(function(s){
+        if(rowGone(s)) return;
+        var data = giveBody(s, steps, bar, now);
+        if(data) items.push({ uid: s.uid, data: data });
+      });
+      var done = { given: items.length };
+      if(!items.length) return done;
+      return commitBodies(items).then(function(){ return done; });
     });
-    var done = { given: items.length };
-    if(!items.length) return Promise.resolve(done);
-    return commitBodies(items).then(function(){ return done; });
   }
   /* The dialog's warning, or "": what this replaces and what it leaves, in
      counts of students, one short sentence each. */
@@ -5195,6 +5390,15 @@
       draftFromSaved: draftFromSaved, emptyDraft: emptyDraft, saveBody: saveBody, holdsText: holdsText,
       copyChoices: copyChoices, ensureDraft: ensureDraft, draftFor: draftFor,
       seqBody: seqBody, SECTION_NAME: SECTION_NAME,
+      // reading again before a write
+      freshen: freshen, planSig: planSig, clashes: clashes, assignmentDecides: assignmentDecides,
+      rosterOutBody: rosterOutBody, removeFromRoster: removeFromRoster,
+      teachersAfter: teachersAfter, setClassTeachers: setClassTeachers,
+      // What this page holds for one stored document (a copy), as a fake database's "stored" answer.
+      peek: function(col, id){
+        var m = col === "assignments" ? assignments : col === "roster" ? roster : col === "classes" ? classes : null;
+        return m && m[id] ? JSON.parse(JSON.stringify(m[id])) : undefined;
+      },
       draftIndex: draftIndex, draftMove: draftMove, draftRemove: draftRemove, draftWays: draftWays,
       draftAdd: draftAdd, draftBar: draftBar, draftMoveOn: draftMoveOn, draftGoBack: draftGoBack,
       draftReplaceLater: draftReplaceLater, addsAny: addsAny, stepsFromIds: stepsFromIds, readyMadeSteps: readyMadeSteps,
