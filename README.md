@@ -3021,7 +3021,10 @@ name it is just a character. A quoted cell may hold a line break (Excel
 quotes a Notes cell that has one), but a quote that never closes used to
 swallow the rest of the file into one name. Now, when the file ends inside a
 quote, or the next line inside it is a whole row of its own (as many
-delimiters as the first row has), the line the quote opened on is listed as *a quote mark is
+delimiters as the first row has), or a quoted cell that ran over a line
+closes with anything but the delimiter or a line break after it (the sign
+of a stray quote paired with the next cell's opening quote, past short rows
+that leave off their empty cells), the line the quote opened on is listed as *a quote mark is
 never closed* and left out, and reading carries on at the next line. A stray
 quote in the header row stops the import with one message, since the
 columns can't be trusted. Error lines are lines in the file, blank ones
