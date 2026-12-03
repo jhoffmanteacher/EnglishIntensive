@@ -1490,7 +1490,7 @@
      the only export that can answer a question nobody thought to build a
      screen for. Words are the plain form, matching the stat key. */
   function wordsCsv(){
-    var rows = [["Name","Email","Class","List","Pattern","Mode","Word","Attempts","Correct","Accuracy %","Solid","Slow","Top error","Last practised"]];
+    var rows = [["Name","Email","Class","List","Pattern","Mode","Word","Attempts","Correct","Accuracy %","Solid","Slow","Top error","Last practiced"]];
     students.forEach(function(s){
       var period = studentClass(s.uid) ? className(studentClass(s.uid)) : "";
       var keys = Object.keys(s.stats).sort();
@@ -4133,7 +4133,7 @@
 
       '<div class="panel"><h2>Students</h2>' +
       (waiting ? '<p class="note"><b>' + waiting + (waiting === 1 ? " student on the roster hasn’t" : " students on the roster haven’t") +
-        ' signed in yet</b> — greyed out below. You can give them lists now; ' +
+        ' signed in yet</b> — grayed out below. You can give them lists now; ' +
         "they'll be waiting the first time they sign in.</p>" : "") +
       '<p class="note">Click a student for their lists, their numbers and their note. ' +
       "Tick several to give them a sequence together.</p>" +
