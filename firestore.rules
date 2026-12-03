@@ -34,9 +34,13 @@ rules_version = '2';
                          student is in.
      classes/{classId}   a class: { name, teachers: [emails], archived,
                          createdAt, createdBy }. Replaces periods.
+                         `createdBy` is set to its maker and never
+                         changes: a link shares only the classes each of
+                         the pair made (teacher.js shareBody).
      teachers/{email}    who is a teacher on the site. Admin-written.
-     links/{a b}         two teachers linked to share every class: { teachers,
-                         from, accepted }. Read by the pair; grants nothing.
+     links/{a b}         two teachers linked to share the classes each of them
+                         made: { teachers, from, accepted }. Read by the
+                         pair; grants nothing.
      config/class        the OLD shared periods doc. Admin-read only, so
                          the dashboard can turn its periods into classes.
 
@@ -61,8 +65,9 @@ rules_version = '2';
    A teacher's write must stamp the target class's own teachers array
    (checked with one get() of that class — the same doc for every write
    in a class, which Firestore counts once) and that array must include
-   them. An update must also be to a doc that already includes them, is
-   unowned legacy, or belongs to a class they teach. When a class's
+   them. An update must also be to a doc that already includes them or
+   belongs to a class they teach. A doc with no class on it is the
+   admin's to place (an unowned roster row excepted: see roster/). When a class's
    co-teachers change, the dashboard rewrites the copy on every member
    doc; until it lands, the dashboard's load-time self-heal finishes it.
    A teacher removed from a class loses access once their address is
@@ -134,14 +139,28 @@ service cloud.firestore {
           && request.resource.data.get('teachers', null) == classTeachers(request.resource.data.classId)
           && me() in resource.data.get('teachers', []);
     }
-    /* May this teacher touch an EXISTING doc? It names them; or it is
-       legacy with no owner at all; or it belongs to a class they teach
-       (so a half-finished co-teacher rewrite can be finished by anyone on
-       the class). The get() is last, so it only runs when needed. */
+    /* May this teacher touch an EXISTING doc? It names them, or it
+       belongs to a class they teach (so a half-finished co-teacher
+       rewrite can be finished by anyone on the class). The get() is
+       last, so it only runs when needed.
+
+       A doc with no class on it is NOT anyone's to take by its uid. A
+       student who signs in before any import has a record with no
+       teachers. The way a teacher claims such a student is the import: a
+       roster row, which the student's own next sign-in copies (and which
+       the one-student-one-class probe guards). Stamping the record
+       directly skipped all of that, at once and silently, even for a
+       student already on another teacher's roster. Only the admin does
+       that now (the dashboard's migration puts them in "No class yet").
+
+       Cost: an assignment or note with no owner on it now falls through
+       to the per-student get() below, so a teacher's batch over many
+       such docs can hit the 20-get limit. Only the admin writes those,
+       and the admin's next load stamps them. */
     function holdsDoc() {
       return me() in resource.data.get('teachers', [])
-          || !('teachers' in resource.data)
-          || me() in classTeachers(resource.data.classId);
+          || (resource.data.get('classId', null) is string
+              && me() in classTeachers(resource.data.classId));
     }
 
     /* Who is a teacher. Any teacher may read the list — the co-teacher
@@ -155,16 +174,29 @@ service cloud.firestore {
 
     /* A class. Read by its teachers (the dashboard lists them with
        where('teachers','array-contains',me)). Created by a teacher who
-       puts themselves on it. Updated by any teacher on it — rename, add
-       or remove co-teachers, archive a student — never to zero teachers.
+       puts themselves on it and names themselves as `createdBy`. Updated
+       by any teacher on it — rename, add or remove co-teachers, archive a
+       student — never to zero teachers, and never changing `createdBy`.
        Deleted by a teacher on it; the dashboard only offers that for an
-       empty class. */
+       empty class.
+
+       Why `createdBy` is pinned: a linked co-teacher's dashboard shares
+       only the classes it made (teacher.js shareBody). A field anyone on
+       the class could rewrite would let one teacher steer another's
+       dashboard into sharing a class it never made. It grants nothing
+       here either way: no rule reads it. */
     match /classes/{classId} {
       allow read: if isAdmin() || (isTeacher() && me() in resource.data.teachers);
-      allow create: if (isAdmin() || (isTeacher() && me() in request.resource.data.teachers))
+      allow create: if (isAdmin()
+                        || (isTeacher()
+                            && me() in request.resource.data.teachers
+                            && request.resource.data.get('createdBy', null) == me()))
                     && request.resource.data.teachers is list
                     && request.resource.data.teachers.size() > 0;
-      allow update: if (isAdmin() || (isTeacher() && me() in resource.data.teachers))
+      allow update: if (isAdmin()
+                        || (isTeacher()
+                            && me() in resource.data.teachers
+                            && request.resource.data.get('createdBy', null) == resource.data.get('createdBy', null)))
                     && request.resource.data.teachers is list
                     && request.resource.data.teachers.size() > 0;
       allow delete: if isAdmin() || (isTeacher() && me() in resource.data.teachers);
@@ -184,6 +216,12 @@ service cloud.firestore {
        because store.js sends merge-writes that often carry only the
        changed words.
 
+       The name condition: text or nothing (store.js writes the Google
+       display name, or null). The dashboard sorts and prints every
+       student's name, so a number or a map written from the console
+       would break it for the student's teachers. teacher.js also reads
+       it defensively; this keeps the stored record honest.
+
        The class condition: on a student's own write, `classId` and
        `teachers` must come out unchanged, or equal to their own roster
        row's. That is the only way they change from the student's side,
@@ -200,6 +238,8 @@ service cloud.firestore {
                          && request.auth.uid == userId
                          && (!('email' in request.resource.data)
                              || request.resource.data.email == request.auth.token.email)
+                         && (request.resource.data.get('name', null) == null
+                             || request.resource.data.name is string)
                          && ((request.resource.data.get('classId', null)
                                 == (resource == null ? null : resource.data.get('classId', null))
                               && request.resource.data.get('teachers', null)
@@ -230,7 +270,20 @@ service cloud.firestore {
        A create needs a valid stamp. An update also needs the existing doc
        to be the teacher's (holdsDoc) — or, failing that, the student's
        own doc to name them: the case of a student who has just arrived
-       in their class from somewhere they can't see. */
+       in their class from somewhere they can't see.
+
+       What a create does NOT check: that the student is in the stamped
+       class. That would take a get() of each student's own doc, and
+       Firestore allows 20 get()s in a batch: giving a class of thirty its
+       lists (one batch, mostly creates) would be refused. So a teacher
+       who knew the uid of a student with no assignment yet (a co-teacher
+       since removed from the class, say) could make one in their own
+       class, with any lists or sequence. It reads nothing of the
+       student's, but the student would practice what it says, and their
+       own teacher's dashboard can't see it; it is gone once that teacher
+       saves anything for the student (the fallback above lets them).
+       Teachers are admin-approved, so this is left open on purpose. The
+       same holds for notes, which the student never sees. */
     match /assignments/{userId} {
       allow read:   if isSchool() && request.auth.uid == userId;
       allow get:    if isAdmin()
@@ -300,15 +353,19 @@ service cloud.firestore {
                                         || me() in resource.data.teachers));
       allow list:   if isAdmin() || (isTeacher() && me() in resource.data.teachers);
       allow create: if isAdmin() || (isTeacher() && stampOk());
+      // An unowned row (legacy, from before classes) is the one doc with
+      // no class that a teacher may still claim: the import does, and the
+      // rule above already lets them get it to find that out.
       allow update: if isAdmin()
-                    || (isTeacher() && (stampOk() || restampOk()) && holdsDoc());
+                    || (isTeacher() && (stampOk() || restampOk())
+                        && (holdsDoc() || !('teachers' in resource.data)));
       allow delete: if isAdmin() || (isTeacher() && me() in resource.data.get('teachers', []));
     }
 
-    /* Linked co-teachers: two teachers who share every class. One doc per
-       pair, id "<a> <b>" — the two addresses sorted and joined by a space
-       — so a pair can only ever have one. { teachers: [a, b] (sorted),
-       from: who asked, accepted, createdAt }.
+    /* Linked co-teachers: two teachers who share the classes each of them
+       made. One doc per pair, id "<a> <b>" — the two addresses sorted and
+       joined by a space — so a pair can only ever have one.
+       { teachers: [a, b] (sorted), from: who asked, accepted, createdAt }.
 
        A teacher asks, naming themselves as `from` and another teacher on
        the site; only the OTHER teacher can accept, by flipping `accepted`
@@ -317,8 +374,8 @@ service cloud.firestore {
 
        A link grants NOTHING here. No rule above reads links/: each
        dashboard acts on an accepted link with the ordinary class rules,
-       adding the partner to classes it is already on. That keeps the
-       class rules the only thing deciding who sees a student. */
+       adding the partner to classes it made and is already on. That keeps
+       the class rules the only thing deciding who sees a student. */
     function isTeacherAddr(e) {
       // Keep the address in step with isAdmin().
       return e == 'jhoffman@seq.org'

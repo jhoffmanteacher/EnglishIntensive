@@ -7,8 +7,10 @@
    class model rests on — a co-teacher reads their class's students, a
    teacher not on the class can't, removing a co-teacher (once the member
    docs are rewritten) cuts them off, a student can only take the class
-   their roster row names, nobody but the admin adds a teacher, and a
-   link between two teachers is asked by one and accepted only by the other.
+   their roster row names, nobody but the admin adds a teacher, a
+   teacher can't take a record nobody has placed in a class, a student's
+   name is text, a class's maker is fixed, and a link between two
+   teachers is asked by one and accepted only by the other.
 
    Not part of the site and not needed to run it. Two dependencies, kept
    OUT of the repo (there is no package.json here on purpose):
@@ -87,12 +89,18 @@ await env.withSecurityRulesDisabled(async (ctx) => {
   await db.doc("students/s1").set({ email: "101@seq.org", words: {}, ...inX });
   await db.doc("students/s2").set({ email: "202@seq.org", words: {}, classId: "Y", teachers: YT });
   await db.doc("students/s3").set({ email: "303@seq.org", words: {} });
+  await db.doc("students/s8").set({ email: "808@seq.org", words: {} });          // no class, no roster row
   await db.doc("students/s4").set({ email: "404@seq.org", classId: "W", teachers: WT });
   await db.doc("roster/101@seq.org").set({ name: "One", ...inX });
   await db.doc("roster/202@seq.org").set({ name: "Two", classId: "Y", teachers: YT });
   await db.doc("roster/303@seq.org").set({ name: "Three", ...inX });
   await db.doc("roster/404@seq.org").set({ name: "Four", classId: "W", teachers: WT });
   await db.doc("roster/505@seq.org").set({ name: "Legacy", period: "3" });     // no owner
+  // A student in C's class Y whose assignment and note have no owner on them
+  // (legacy, or the admin's from before they had a class).
+  await db.doc("students/s7").set({ email: "707@seq.org", classId: "Y", teachers: YT });
+  await db.doc("assignments/s7").set({ lists: ["old"] });
+  await db.doc("notes/s7").set({ text: "old" });
   await db.doc("assignments/s1").set({ lists: ["x"], ...inX });
   await db.doc("assignments/s2").set({ lists: ["y"], classId: "Y", teachers: YT });
   await db.doc("assignments/s4").set({ lists: [], classId: "W", teachers: WT });
@@ -117,8 +125,15 @@ await ok("the admin removes one", () => admin.doc("teachers/d@seq.org").delete()
 await ok("A lists the classes A teaches", () => tA.collection("classes").where("teachers", "array-contains", A).get());
 await no("A can't list every class", () => tA.collection("classes").get());
 await no("C can't read class X", () => tC.doc("classes/X").get());
-await ok("A creates a class with A on it", () => tA.doc("classes/new1").set({ name: "New", teachers: [A] }));
-await no("A can't create a class without A on it", () => tA.doc("classes/new2").set({ name: "New", teachers: [C] }));
+await ok("A creates a class with A on it, made by A", () => tA.doc("classes/new1").set({ name: "New", teachers: [A], createdBy: A }));
+await no("A can't create a class without A on it", () => tA.doc("classes/new2").set({ name: "New", teachers: [C], createdBy: A }));
+/* createdBy decides which classes a linked co-teacher's dashboard shares
+   (teacher.js shareBody), so it must name the maker and never change. */
+await no("A can't create a class that says someone else made it", () => tA.doc("classes/new4").set({ name: "New", teachers: [A, B], createdBy: B }));
+await no("…or one that says nobody did", () => tA.doc("classes/new5").set({ name: "New", teachers: [A] }));
+await no("a co-teacher can't change who made a class", () => tB.doc("classes/X").update({ createdBy: B }));
+await no("…not even the maker can", () => tA.doc("classes/new1").update({ createdBy: C }));
+await ok("…but a rename keeps the maker and goes through", () => tA.doc("classes/new1").set({ name: "Newer" }, { merge: true }));
 await no("a student can't create a class", () => s1.doc("classes/new3").set({ name: "Mine", teachers: ["101@seq.org"] }));
 await ok("A renames X", () => tA.doc("classes/X").update({ name: "P3 Intensive" }));
 await no("C can't rename X", () => tC.doc("classes/X").update({ name: "Hijacked" }));
@@ -154,10 +169,25 @@ await ok("the admin lists everyone", () => admin.collection("students").get());
 await no("a teacher still can't write a student's practice", () => tA.doc("students/s1").set({ words: { "a|b": 1 } }, { merge: true }));
 
 await ok("a student saves their own doc without touching the class", () => s1.doc("students/s1").set({ words: { "a|b": 1 } }, { merge: true }));
+/* The dashboard sorts and prints every student's name: a number or a map
+   there broke it for the student's teachers (review M7). */
+await ok("a student saves their own name as text", () => s1.doc("students/s1").set({ name: "One Student" }, { merge: true }));
+await ok("…or as nothing, for an account with no display name", () => s1.doc("students/s1").set({ name: null }, { merge: true }));
+await no("…but not as a number", () => s1.doc("students/s1").set({ name: 12345 }, { merge: true }));
+await no("…or a map", () => s1.doc("students/s1").set({ name: { first: "x" } }, { merge: true }));
+await no("…or a list", () => s1.doc("students/s1").set({ name: ["x"] }, { merge: true }));
+await no("…not even on their first save", () => as("s6", "616@seq.org").doc("students/s6").set({ email: "616@seq.org", name: 1 }));
+/* A record with no class on it is the admin's to place, never a teacher's
+   to take: whoever stamped it into their class could then read it. */
+await no("C can't take a student record that has no class into C's class", () => tC.doc("students/s8").update({ classId: "Y", teachers: YT }));
+await no("…nor can A, even into the class the student's roster row names", () => tA.doc("students/s3").update(inX));
 await no("a student can't set a class their roster row doesn't name", () => s1.doc("students/s1").set({ classId: "Y", teachers: YT }, { merge: true }));
 await no("…or pad the teachers list", () => s1.doc("students/s1").set({ classId: "X", teachers: [A, B, C] }, { merge: true }));
 await ok("a student copies their roster row's class", () => s3.doc("students/s3").set({ classId: "X", teachers: XT }, { merge: true }));
 await ok("a brand-new student creates their doc with no class", () => as("s5", "606@seq.org").doc("students/s5").set({ email: "606@seq.org" }));
+await no("a teacher can't take that new record into their class", () => tC.doc("students/s5").update({ classId: "Y", teachers: YT }));
+await ok("…the admin places it", () => admin.doc("students/s5").update({ classId: "Y", teachers: YT }));
+await ok("…after which C, on that class, holds it", () => tC.doc("students/s5").update({ classId: "Y", teachers: YT }));
 
 await ok("A moves a student between two classes A teaches (X → Z)", () => tA.doc("students/s1").update({ classId: "Z", teachers: ZT }));
 await no("…but not into a class A isn't on", () => tA.doc("students/s1").update({ classId: "Y", teachers: YT }));
@@ -194,6 +224,8 @@ for(const col of ["assignments", "notes"]){
   await ok("B writes " + col + " for X's student", () => tB.doc(col + "/s1").set({ updatedAt: 1, ...inX }, { merge: true }));
   await no("C can't write " + col + " for X's student, even stamping Y", () => tC.doc(col + "/s1").set({ classId: "Y", teachers: YT }, { merge: true }));
   await no("A can't create " + col + " stamped for a class A isn't on", () => tA.doc(col + "/fresh").set({ classId: "Y", teachers: YT }));
+  await no("A can't take an unowned " + col + " doc of a student in C's class", () => tA.doc(col + "/s7").set({ updatedAt: 2, ...inX }, { merge: true }));
+  await ok("…C, on the student's class, can stamp it", () => tC.doc(col + "/s7").set({ updatedAt: 2, classId: "Y", teachers: YT }, { merge: true }));
   await ok("the admin writes any " + col, () => admin.doc(col + "/s2").set({ y: 1 }, { merge: true }));
 }
 await ok("a student reads their own assignment", () => s1.doc("assignments/s1").get());

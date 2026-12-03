@@ -3883,11 +3883,26 @@
        JSON.stringify(T.linkedPartners([
          { partner: B, accepted: true }, { partner: "c@seq.org", accepted: true }, { partner: "d@seq.org", accepted: false }
        ], known)), JSON.stringify([B]));
-    var shareMap = { a: { teachers: [ME] }, b: { teachers: [ME, B] }, c: { teachers: [B] }, d: { teachers: ["c@seq.org", ME] } };
-    eq("sharing adds the partner to every class I'm on that lacks them",
-       JSON.stringify(T.shareBody(shareMap, ME, [B])), JSON.stringify([{ id: "a", teachers: [ME, B] }, { id: "d", teachers: ["c@seq.org", ME, B] }]));
-    eq("…never to a class I'm not on (even the admin's view of all of them)", T.shareBody(shareMap, "c@seq.org", ["e@seq.org"]).map(function(x){ return x.id; }).join(), "d");
-    eq("…and with nothing missing, writes nothing — safe on every load", T.shareBody({ b: { teachers: [ME, B] } }, ME, [B]).length, 0);
+    var C3 = "c@seq.org";
+    var shareMap = {
+      a: { teachers: [ME], createdBy: ME },          // mine, partner missing
+      b: { teachers: [ME, B], createdBy: ME },       // mine, already shared
+      c: { teachers: [B], createdBy: B },            // the partner's own
+      d: { teachers: [C3, ME], createdBy: C3 },      // C made it and added me
+      e: { teachers: [ME], createdBy: C3 },          // C made it, then left it to me
+      f: { teachers: [C3], createdBy: ME },          // I made it, then left it
+      g: { teachers: [ME] }                          // no maker on record
+    };
+    eq("sharing adds the partner to every class I made and am on that lacks them",
+       JSON.stringify(T.shareBody(shareMap, ME, [B])), JSON.stringify([{ id: "a", teachers: [ME, B] }]));
+    eq("…not to a class another teacher made and added me to (theirs to share)",
+       T.shareBody(shareMap, ME, [B]).some(function(x){ return x.id === "d"; }), false);
+    eq("…nor one another teacher made and then left", T.shareBody(shareMap, ME, [B]).some(function(x){ return x.id === "e"; }), false);
+    eq("…nor one with no maker on record", T.shareBody(shareMap, ME, [B]).some(function(x){ return x.id === "g"; }), false);
+    eq("…never to a class I'm not on, even one I made (or the admin's view of all of them)",
+       T.shareBody(shareMap, C3, ["e@seq.org"]).map(function(x){ return x.id; }).join(), "d");
+    eq("…whatever the case of the maker's address", T.shareBody({ a: { teachers: [ME], createdBy: ME.toUpperCase() } }, ME, [B]).length, 1);
+    eq("…and with nothing missing, writes nothing — safe on every load", T.shareBody({ b: { teachers: [ME, B], createdBy: ME } }, ME, [B]).length, 0);
 
     // ---- moving students, and changing a class's teachers ----
     T.feed({ me: ME, classes: CLASSES(), students: [kid("u1", "1@seq.org", { classId: "x" })],
