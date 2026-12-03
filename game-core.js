@@ -1404,9 +1404,19 @@ window.GameCore = (function(){
     return s ? s + "@seq.org" : "";
   }
 
+  /* Header names as normHeader() leaves them: lowercase, and "#", "No."
+     and "Num" all read as "number", so "Student ID #", "ID No." and "ID
+     Number" arrive here as "student id number", "id number", "id number".
+     A State ID (SSID) is a different number from the one students sign in
+     with, so it is deliberately not here: a file with only that column is
+     told it has no ID rather than matched to the wrong accounts. */
   var ROSTER_HEADERS = {
     id:     ["id","student id","studentid","student number","perm id","permid",
-             "local id","permanent id","sis id","sisid","number","student #","id #"],
+             "local id","permanent id","sis id","sisid","number","id number",
+             "student id number","studentid number","perm id number","perm number",
+             "permanent id number","local id number","local number","sis id number",
+             "sis number","stu id","stu id number","stu number","district id",
+             "district id number","school id","school id number"],
     name:   ["name","student","student name","full name"],
     last:   ["last name","last","surname"],
     first:  ["first name","first","given name"],
@@ -1430,11 +1440,32 @@ window.GameCore = (function(){
 
   /* A whole file into rows of cells. Written as one pass rather than
      split("\n").map(split(delim)) because a quoted field may contain the
-     delimiter, a newline, or a doubled quote, and all three turn up in
-     real exports (a name like "O'Brien, Jr." does it on its own). */
+     delimiter or a doubled quote, and both turn up in real exports (a
+     name like "O'Brien, Jr." does it on its own).
+
+     A quote only opens a quoted field at the start of a cell; one in the
+     middle (Ana "Annie" Ruiz, or a stray O"Brien) is just a character. And
+     a quote that isn't closed on its own line no longer swallows the rest
+     of the file into one name: that line comes back as a row marked `bad`,
+     with no cells, and reading starts again on the next line. A quoted
+     cell is not allowed to hold a newline. Nothing in a roster needs one,
+     and allowing it is what let one stray quote eat the file. */
   function parseDelimited(text, delim){
-    var s = String(text == null ? "" : text).replace(/^﻿/, "").replace(/\r\n?/g, "\n");
-    var rows = [], row = [], cell = "", inQ = false, i = 0;
+    var s = String(text == null ? "" : text).replace(/^\ufeff/, "").replace(/\r\n?/g, "\n");
+    // Trailing blank lines are not rows. A bad row is kept as it is.
+    return readRows(s, delim)
+      .filter(function(r){ return r.bad || r.some(function(c){ return String(c).trim(); }); })
+      .map(function(r){ return r.bad ? r : r.map(function(c){ return String(c).trim(); }); });
+  }
+  function readRows(s, delim){
+    var rows = [], row = [], cell = "", inQ = false, i = 0, rowStart = 0;
+    function badLine(end){
+      var bad = [];
+      bad.bad = "quote";
+      bad.text = s.slice(rowStart, end).trim();
+      rows.push(bad);
+      row = []; cell = ""; inQ = false;
+    }
     while(i < s.length){
       var ch = s.charAt(i);
       if(inQ){
@@ -1442,21 +1473,29 @@ window.GameCore = (function(){
           if(s.charAt(i+1) === '"'){ cell += '"'; i += 2; continue; }
           inQ = false; i++; continue;
         }
+        // No cell in a roster runs onto a second line, so a line that ends
+        // inside a quote has a stray one. Only that line is lost.
+        if(ch === "\n"){ badLine(i); i++; rowStart = i; continue; }
         cell += ch; i++; continue;
       }
-      if(ch === '"'){ inQ = true; i++; continue; }
+      if(ch === '"' && !cell.trim()){ cell = ""; inQ = true; i++; continue; }
       if(ch === delim){ row.push(cell); cell = ""; i++; continue; }
-      if(ch === "\n"){ row.push(cell); rows.push(row); row = []; cell = ""; i++; continue; }
+      if(ch === "\n"){ row.push(cell); rows.push(row); row = []; cell = ""; i++; rowStart = i; continue; }
       cell += ch; i++;
     }
-    row.push(cell);
-    rows.push(row);
-    // Trailing blank lines are not rows.
-    return rows.filter(function(r){ return r.some(function(c){ return String(c).trim(); }); })
-               .map(function(r){ return r.map(function(c){ return String(c).trim(); }); });
+    if(inQ) badLine(s.length);
+    else { row.push(cell); rows.push(row); }
+    return rows;
   }
 
-  function normHeader(s){ return String(s || "").toLowerCase().replace(/[_.]/g, " ").replace(/\s+/g, " ").trim(); }
+  function normHeader(s){
+    return String(s || "").toLowerCase()
+      .replace(/#/g, " number ")
+      .replace(/[_.:]/g, " ")
+      .replace(/\s+/g, " ").trim()
+      .replace(/ (no|num)$/, " number")
+      .replace(/ number number$/, " number");
+  }
 
   /* Which column is which. Header cells are walked left to right and the
      first one that names a column it hasn't found yet claims it, so a file
@@ -1495,7 +1534,12 @@ window.GameCore = (function(){
     var found = mapColumns(row);
     // An ID and something else. One lone match is as likely to be a name
     // that happens to read like a header ("Class" is a surname).
-    return has(found, "id") && Object.keys(found).length > 1;
+    if(has(found, "id") && Object.keys(found).length > 1) return true;
+    // Two known headers and not one number in the row is a header too,
+    // just one whose ID column has a name we don't know. Read as a header
+    // it gets one clear "no ID column" message, where read as data every
+    // row came back "No ID number".
+    return Object.keys(found).length > 1 && !row.some(function(c){ return /\d/.test(c); });
   }
 
   /* No header row is common enough to handle: a paste out of a
@@ -1509,7 +1553,7 @@ window.GameCore = (function(){
     var out = {}, c, i, vals;
     for(c=0;c<width;c++){
       vals = [];
-      for(i=0;i<rows.length;i++) if(rows[i][c]) vals.push(rows[i][c]);
+      for(i=0;i<rows.length;i++) if(!rows[i].bad && rows[i][c]) vals.push(rows[i][c]);
       if(!vals.length) continue;
       var allDigits = vals.every(function(v){ return /^\d+$/.test(v); });
       var short = vals.every(function(v){ return /^\d{1,2}$/.test(v); });
@@ -1522,13 +1566,18 @@ window.GameCore = (function(){
     return out;
   }
 
-  // "Period 3", "P3", "3rd", " 03 " → "3". Anything with no digits in it
-  // keeps its own text, because a period called "A" is a real thing.
+  /* "Period 3", "P3", "Per. 3", "3rd", " 03 " → "3", and "2A", "Period 2b"
+     → "2A". Only a value that is a period and nothing else is shortened.
+     Anything else keeps its own text: a period called "A" is a real
+     thing, and a course title in a Class column ("English 9 Intensive")
+     is not period 9. Pulling the first number out of whatever was there
+     did both of those wrong, and made 2A and 2B one class. */
+  var PERIOD_SHAPE = /^(?:period|per|pd|p|block|blk)?[\s.#:-]*0*(\d{1,2})(?:st|nd|rd|th)?\s*([a-z])?$/i;
   function normalizePeriod(v){
-    var s = String(v == null ? "" : v).trim();
+    var s = String(v == null ? "" : v).replace(/\s+/g, " ").trim();
     if(!s) return "";
-    var m = /\d+/.exec(s);
-    return m ? String(parseInt(m[0], 10)) : s;
+    var m = PERIOD_SHAPE.exec(s);
+    return m ? String(parseInt(m[1], 10)) + (m[2] ? m[2].toUpperCase() : "") : s;
   }
 
   function cellAt(row, cols, key){
@@ -1560,10 +1609,19 @@ window.GameCore = (function(){
       out.errors.push({ line: 1, message: "Couldn't find an ID column or a name column. Check the header row." });
       return out;
     }
+    if(out.hadHeader && !has(cols, "id")){
+      out.errors.push({ line: 1, message: "Couldn't find the ID number column. Name it Student ID in the header row." });
+      return out;
+    }
 
     var seen = {};
     body.forEach(function(r, i){
       var line = i + (out.hadHeader ? 2 : 1);
+      if(r.bad){
+        out.errors.push({ line: line, name: r.text.length > 40 ? r.text.slice(0, 40) + "…" : r.text,
+          message: "A quote mark (\") on this line is never closed. Fix it and import again." });
+        return;
+      }
       var id = cellAt(r, cols, "id").replace(/\s+/g, "");
       var name = cellAt(r, cols, "name");
       if(!name && (has(cols, "last") || has(cols, "first"))){
