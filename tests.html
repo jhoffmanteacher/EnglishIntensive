@@ -160,10 +160,10 @@
   var STARTWORDS = ["blip","crop","clam","grab","flub","grin","glad","prop","plop","trip",
     "plum","trot","sled","bled","slug","fled","scam","glen","skip","spin",
     "snip","spot","stem","drum","bran","drag","crab","frog"];
-  var NONSENSEWORDS = ["pab","baz","wib","gan","vab","sab","raz","taf",
-    "sem","tep","bem","heg","peb","yed","leb","ren",
-    "lif","mip","pid","jix","rit","sig","lim","zid",
-    "vop","pon","cov","fod","hom","rof","jom","loz",
+  var NONSENSEWORDS = ["pab","baz","wat","gan","vab","sab","raz","taf",
+    "sem","ted","bem","heg","peb","yed","leb","ren",
+    "lif","vip","pid","tix","rit","sig","lim","zid",
+    "vop","pon","com","fod","hom","rof","jom","loz",
     "bup","rup","sug","lun","sud","hux","gud","muv"];
   var OIOYWORDS = ["annoy","appoint","avoid","boyish","broil","choice","cloying","coil","coin",
     "convoy","coy","decoy","deploy","destroy","devoid","droid","employ","enjoy",
@@ -2914,18 +2914,18 @@
          window.BlendGame._internals.isMatch("sig", "sug", 1, true, 0, ["sug","vab","pab"], null, null), true);
       /* By sound means the whole transcript, once — not any word in it.
          Every one of these was a correct first-try reading for a while. */
-      [["hmm","hom"],["i give up","rup"],["i'm done","lim"],["it","rit"],["on","pon"],["id","zid"],["ed","yed"],
-       ["um","wib"],["what is it","rit"],["come on","pon"],["oh my god","gud"],["say it again","rit"]].forEach(function(p){
+      [["hmm","hom"],["i give up","rup"],["i'm done","lim"],["it","rit"],["on","pon"],["id","zid"],["ed","ted"],
+       ["what is it","wat"],["come on","com"],["oh my god","gud"],["say it again","rit"]].forEach(function(p){
         eq("\"" + p[0] + "\" is not a reading of " + p[1], say(p[0], p[1], 1), false);
       });
       eq("a filler in front of the attempt costs nothing", say("um verb", "vab", 1), true);
       eq("the word itself inside a phrase still counts", say("i think vab", "vab", 1), true);
       // x is two sounds. As one token, the only real word a recogniser
-      // can return for an x word ("jinx" for "jix") would be 2.5 away from it.
-      eq("jinx passes for jix", say("jinx", "jix", 1), true);
-      eq("…in the one-minute run and Blend it too", window.GameCore.spokenMatch("jinx", "jix", { phonetic:true }), true);
+      // can return for "tix" was 2.5 away from it.
+      eq("ticks passes for tix", say("ticks", "tix", 1), true);
+      eq("…in the one-minute run and Blend it too", window.GameCore.spokenMatch("ticks", "tix", { phonetic:true }), true);
       eq("hucks passes for hux", window.GameCore.spokenMatch("hucks", "hux", { phonetic:true }), true);
-      eq("a real word is never judged that way", window.GameCore.spokenMatch("jinx", "jix", {}), false);
+      eq("a real word is never judged that way", window.GameCore.spokenMatch("ticks", "tix", {}), false);
     })();
     eq("every other family's cards still speak", W.byId("red-1-cards").config.speak, undefined);
 

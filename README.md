@@ -343,18 +343,11 @@ page, a sequence's tiles list their Play rows in this order too, so a way that
 opens only ever adds a row at the bottom. Lists given without a sequence are
 not affected: their rows stay in the family's `modes` order, every way at once.
 
-The 40 **nonsense words** must not be real words or sound exactly like one:
-a student who reads *ted* or *wat* is reading a name or "what", not
-decoding. *wat*, *ted*, *vip*, *com* and *tix* were swapped for *wib*,
-*tep*, *mip*, *cov* and *jix* on 3 December 2026. Check a new one against a
-dictionary, slang included, before adding it. The five new words are each
-more than one sound from every other word on the list, because Say it's
-guard refuses a reading that lands on a list-mate; the older words already
-hold several such pairs (*sig* and *sug*, *pab* and *vab*).
-The list's id stays `nonsense`; only its words changed. A student's stats
-on the five old words are never drawn again, but they stay in
-`students/{uid}`, and `Adaptive.listSolid` still counts any of them that are
-solid toward the list (the October review's "22 of 20").
+The 40 **nonsense words** are the teacher's own list. Don't swap words in
+it, or in any word list the teacher supplied, even ones a review flags as
+real words or soundalikes (*ted*, *wat*, *lim*). On 3 December 2026 five
+were swapped for review reasons and put back the same day for that reason.
+Raise a doubtful word with the teacher instead.
 
 Some gaps are deliberate. **Nonsense words** have no Match It: that game
 *says* a word and asks the student to find it, and a synthesiser handed
@@ -1010,7 +1003,7 @@ of the word. Say It, One minute and Blend It set it for the nonsense words
 and nothing else (the cards' Listen gets the same rule from `speak: false`).
 Say It and One minute went without the switch for a while and marked correct
 readings wrong. `x` and `qu` are opened out into two sounds for this
-comparison, or "hucks" could never match *hux*.
+comparison, or "ticks" could never match *tix*.
 
 In Say It, "by sound" is fenced three ways, because one sound is a wide
 margin on a three-sound word:
@@ -1019,7 +1012,7 @@ margin on a three-sound word:
   of it, the way an exact match is. "it" is one sound from *rit*, "on" from
   *pon*, "hmm" from *hom*; asked of every word, "I give up" was a correct
   reading of *rup*.
-- **No pure deletions.** "ed" is one sound from *yed* and is not it.
+- **No pure deletions.** "ed" is one sound from *ted* and is not it.
 - **Not closer to another word on the list**, so "sig" never passes for
   *sug*. "The list" is all 40: `practice.js` passes `allWords` beside the
   18-word round, because judged against the round alone the twin was
