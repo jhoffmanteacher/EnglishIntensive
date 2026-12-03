@@ -75,6 +75,21 @@ window.CardGame = (function(){
   var SPEED_MIN = 8;
   var SPEED_FLIP_MS = 2000;
 
+  /* ---- which flips are timed ----
+     A flip's time goes into the word's running average, and a word whose
+     average is over adaptive.js's SLOW_MS (2.5 s) doesn't count toward
+     finishing a list. One long pause can hold a word over that line for
+     several more right answers. So a flip that took longer than
+     UNTIMED_MS, or one where the student left the tab while the card was
+     face down, carries no time at all: that clock measured a student who
+     looked away, not their reading. The answer still counts. */
+  var UNTIMED_MS = 8000;
+  function timedMs(ms, wasAway){
+    ms = Math.round(Number(ms) || 0);
+    if(wasAway || ms <= 0 || ms > UNTIMED_MS) return 0;
+    return ms;
+  }
+
   /* ---- words in context ----
      Once a word is solid on its own, the next thing worth asking is
      whether it survives a sentence — which is where a word actually gets
@@ -570,6 +585,11 @@ window.CardGame = (function(){
        what that came to, and it rides along with the rating rather than
        being reported on its own — one answer, one report. */
     var shownAt = 0, flipMs = 0, fastCount = 0;
+    // The student left the tab while this card was face down: no time for it.
+    var awayThisCard = false;
+    document.addEventListener("visibilitychange", function(){
+      if(document.hidden && !flipped) awayThisCard = true;
+    });
     var speedRound = false, speedTimer = null;
     // The mic, if the student turned it on. heardText is whatever was said
     // while the card was face up; it is cleared with every new card.
@@ -851,6 +871,7 @@ window.CardGame = (function(){
       // not while the rest of the HUD is still being written.
       shownAt = now();
       flipMs = 0;
+      awayThisCard = !!document.hidden;
       /* A new card, a new answer: whatever was said about the last one is
          forgotten before the mic comes back. hold() rather than a plain
          start() so the previous card's read-aloud has stopped coming out
@@ -905,7 +926,7 @@ window.CardGame = (function(){
       if(busy || flipped) return;
       if(SPLIT){ checkSplit(); return; }
       if(speedTimer){ clearTimeout(speedTimer); speedTimer = null; }
-      flipMs = shownAt ? Math.max(0, Math.round(now() - shownAt)) : 0;
+      flipMs = timedMs(shownAt ? now() - shownAt : 0, awayThisCard);
       flipped = true;
       renderFace();
       if(flipMs && flipMs < FAST_MS){ fastCount++; $("uiFast").hidden = false; }
@@ -1423,6 +1444,8 @@ window.CardGame = (function(){
       contextMarkup: contextMarkup,
       boundariesOf: boundariesOf,
       sameSplit: sameSplit,
+      timedMs: timedMs,
+      untimedMs: UNTIMED_MS,
       dedupeWords: Core.dedupeWords,
       sampleWords: Core.sampleWords,
       comboMultiplier: Core.comboMultiplier,

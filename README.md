@@ -1867,6 +1867,14 @@ don't pass it. (The one-minute run measures speed differently: correct words
 per minute across the run, kept in its own `fluency` record, not as a
 per-word `lat`.)
 
+Not every flip is timed. One long pause on a word read in a second used to
+hold its average over the line for five more right answers, and a slow word
+never counts toward finishing a list in a sequence. So a flip over
+`UNTIMED_MS` (8 s, `card-game.js`), or one where the tab was hidden while the
+card was face down (`visibilitychange`), passes no time at all (`timedMs()`):
+that clock measured a student who looked away, not their reading. The answer
+still counts; only `lat` ignores it.
+
 The stat gains `lat`, a running average of how long a **correct** answer took.
 Wrong answers aren't timed: that clock measures how long a student stared at
 a word they didn't know. Over `SLOW_MS` (2.5 s) a word counts as slow and the
@@ -2504,6 +2512,8 @@ after an edit stays in the section it happened in. One Save bar serves both.
 function — `draftMove`, `draftRemove`, `draftWays`, `draftAdd`, `draftBar`,
 `draftMoveOn`, `draftGoBack`, `draftReplaceLater` — pinned in `tests.html`). A bar
 at the bottom says *"Changes not saved yet"* with **Discard** and **Save**.
+Discard asks first (both sections go at one click), and a no leaves the
+editor as it was.
 Save is one merge-write of both fields, `lists`, the time and the class stamp,
 to `assignments/{uid}` or to `roster/{email}` for a student who has not signed
 in (`saveBody` → `seqBody`, *Writing it*, above). A sequence whose draft changed
@@ -2598,7 +2608,8 @@ scrolling at 1366px.
 
 **The flag line** is the first of `Adaptive.nextSteps`' rules that fires, or
 nothing (*The flag line*, below). **The four cards** are *Students*, *Practiced
-this week*, *Moved to a new list this week* (the student's own mark, if it is
+this week* (answered any word in the last seven days, by the stats' own clock;
+not a finished round, and its caption says so), *Moved to a new list this week* (the student's own mark, if it is
 this plan's and a move forward; `lastMove()`) and *No lists yet*, all counts of
 students and `summaryCounts()` pure and tested. The *"N students have no lists
 yet"* callout has a **Select them** button that ticks exactly those rows.
@@ -2762,9 +2773,15 @@ next action.
 
 `Adaptive.nextSteps` is pure and takes the first rule that fires:
 
-1. **Stuck on cards** — 30+ answers on a card list under 40 % solid. That
+1. **Stuck on cards** — enough answers on a card list (two per word, at
+   least 30), under 40 % solid **and** under 60 % right over all of them. That
    student is being shown a word, saying "not yet", and being shown it
-   again; the answer is almost never more cards, so the line says to try Say It
+   again. The accuracy half is what keeps it honest: a word needs several right
+   answers in a row to reach the top box, so a student who is right every time
+   is still under 40 % solid two or three rounds into a new list. Before the
+   accuracy check, a perfect student on a 20-word list was flagged after rounds
+   2, 3 and 4. For a student who really is stuck, the answer is almost never
+   more cards, so the line says to try Say It
    on the same words (or Match It where the family has no Say It). Not inside a
    sequence: there the ways open one at a time in the site's order, so the line
    says only that they are stuck (*"Stuck on Red Words · List 1 — 20% solid after
@@ -2810,6 +2827,8 @@ grouped by it, following the class filter like the first.
 "Shaky" in that table counts **students**, not words: a student struggling
 with six words of one pattern counts once, because the table answers how
 many people to reteach.
+The *N words* beside each pattern counts each word once, however many
+students met it: three students on one 20-word list is 20 words, not 60.
 
 It is also a slightly **looser** line than the one on the Students table.
 `adaptive.js` calls a word shaky when it is not solid and first-try accuracy
@@ -2850,6 +2869,15 @@ read about themselves.
 "Teacher" means every teacher on the student's class, and the admin: a note
 is shared by co-teachers. The panel says so (it used to say "Only you can
 read this", which was never true on a co-taught class).
+
+The box saves itself when it loses focus with the text changed (its `change`
+event), as well as on **Save note**. The blur comes before the click on
+whatever took the focus, so a teacher who types a note and then presses Save,
+Move on now, Refresh or another student keeps it, although each of those
+redraws the panel. A write already on its way is not sent twice
+(`noteSaving`). Typed text that is not saved yet lives in `noteDrafts`, so a
+failed write leaves it in the box on the next redraw instead of the old note,
+and closing the tab asks first (`noteUnsaved()` in the `beforeunload` guard).
 
 ### Export
 

@@ -743,7 +743,7 @@ window.Adaptive = (function(){
      teacher.js assembles it out of what it has already loaded.
 
        nextSteps({
-         lists: [{ id, title, mode, family, attempts, share, accuracy,
+         lists: [{ id, title, mode, family, words, attempts, share, accuracy,
                    hasSay, hasMatch, sayId, cardsId, cardsShare }],
          lastRound,        // epoch ms of their last finished round
          now,
@@ -768,8 +768,10 @@ window.Adaptive = (function(){
      `addId` is the list a one-click fix would add, where there is one; a
      line about a student who has finished everything or stopped
      practising has nothing to add and says so by leaving it out. */
-  var STUCK_ATTEMPTS = 30;
+  var STUCK_ATTEMPTS = 30;     // the least, whatever the list's size
+  var STUCK_PER_WORD = 2;      // …or two answers per word, if that is more
   var STUCK_SHARE    = 0.4;
+  var STUCK_ACC      = 0.6;    // and under 60 % right over all of them
   var MATCH_ACC      = 0.5;
   var CARDS_READY    = 0.6;
   var COASTING       = 0.9;
@@ -799,14 +801,23 @@ window.Adaptive = (function(){
     var lists = info.lists || [];
     var now = num(info.now, 0);
 
-    /* 1. Stuck on cards. Thirty attempts and under 40 % solid is a
-          student who is being shown a word, saying "not yet", and being
-          shown it again — for as long as anyone leaves them there. The
-          answer is almost never more cards. */
+    /* 1. Stuck on cards. Plenty of answers, under 40 % solid AND mostly
+          wrong is a student who is being shown a word, saying "not yet",
+          and being shown it again — for as long as anyone leaves them
+          there. The answer is almost never more cards.
+          "Mostly wrong" is not optional: a word needs several right
+          answers in a row to reach the top box, so a student who is right
+          every time is still under 40 % solid two or three rounds into a
+          new list. That is a student doing fine, not a stuck one. And
+          "plenty" grows with the list: thirty answers is a round and a
+          half of a 20-word list but barely one look at each word of a
+          long one. */
     for(var i=0;i<lists.length;i++){
       var l = lists[i];
       if(l.mode !== "cards") continue;
-      if(l.attempts < STUCK_ATTEMPTS || l.share >= STUCK_SHARE) continue;
+      var enough = Math.max(STUCK_ATTEMPTS, STUCK_PER_WORD * Math.max(0, num(l.words, 0)));
+      if(l.attempts < enough || l.share >= STUCK_SHARE) continue;
+      if(l.accuracy == null || l.accuracy >= STUCK_ACC) continue;
       /* Inside a sequence the ways of a list open one at a time in the site's
          order, so "try Say It" or "Match It first" is advice the teacher
          cannot take: the plain line only. */
@@ -953,7 +964,7 @@ window.Adaptive = (function(){
       REST_FLOOR: REST_FLOOR, MASTERED_DAMP: MASTERED_DAMP,
       MASTERED_ACC: MASTERED_ACC, DAY: DAY,
       SLOW_MS: SLOW_MS, SLOW_BOOST: SLOW_BOOST, LAT_ALPHA: LAT_ALPHA, MAX_LAT_MS: MAX_LAT_MS,
-      STUCK_ATTEMPTS: STUCK_ATTEMPTS, STUCK_SHARE: STUCK_SHARE,
+      STUCK_ATTEMPTS: STUCK_ATTEMPTS, STUCK_PER_WORD: STUCK_PER_WORD, STUCK_SHARE: STUCK_SHARE, STUCK_ACC: STUCK_ACC,
       MATCH_ACC: MATCH_ACC, CARDS_READY: CARDS_READY,
       COASTING: COASTING, QUIET_DAYS: QUIET_DAYS
     }

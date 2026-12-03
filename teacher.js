@@ -2204,7 +2204,7 @@
     return true;
   }
   window.addEventListener("beforeunload", function(e){
-    if(seqDirty()){ e.preventDefault(); e.returnValue = ""; }
+    if(seqDirty() || noteUnsaved()){ e.preventDefault(); e.returnValue = ""; }
   });
 
   // ---- the editor ----
@@ -2649,6 +2649,10 @@
     var uid = detailUid, s = studentByUid(uid);
     if(!s || seqSaving) return;
     var which = whichOf(el), ui = seqUIs[which];
+    // Discard throws away every edit in both sections at one click: ask
+    // first, and a no leaves the editor exactly as it was.
+    if(act === "discard" && seqDirty() &&
+       !window.confirm("Throw away your changes to " + stuName(s) + "’s word lists?")) return;
     // Selectors for focus, inside this editor.
     var box = '[data-which="' + which + '"] ';
     function F(sel){ return box + sel; }
@@ -3118,7 +3122,21 @@
       });
     });
     if($("tSaveA")) $("tSaveA").addEventListener("click", function(){ saveStudentAssignment(s.uid); });
-    if(!s.pending) $("tNoteSave").addEventListener("click", function(){ saveNote(s.uid, $("tNote").value); });
+    if(!s.pending){
+      var noteBox = $("tNote");
+      noteBox.addEventListener("input", function(){
+        noteDrafts[s.uid] = noteBox.value;
+        var nn = $("tNoteNote");
+        if(nn){ nn.className = "saveNote"; nn.textContent = "Not saved yet."; }
+      });
+      // Fires when the box loses focus with the text changed: before the
+      // click on whatever took the focus, so nothing that redraws the page
+      // can throw the note away.
+      noteBox.addEventListener("change", function(){
+        if(noteBox.value !== noteOf(s.uid)) saveNote(s.uid, noteBox.value);
+      });
+      $("tNoteSave").addEventListener("click", function(){ saveNote(s.uid, noteBox.value); });
+    }
     wireTestPanel();
     bindPickers();
   }
@@ -3135,6 +3153,17 @@
      a student can read is a note written for the student, and that is a
      different document with a different use. */
   var NOTE_MAX = 1000;
+  /* What is typed in a note box and not saved yet, per student. The box
+     saves itself when it loses focus (its change event), so a teacher who
+     types a note and then presses Save, Move on now, Refresh or another
+     student keeps it: the blur comes before the click. If that save fails
+     the text stays here, so the next drawing of the page shows it again
+     instead of the old note, and leaving the tab asks first. */
+  var noteDrafts = {};        // uid → text typed and not yet saved
+  var noteSaving = {};        // uid → text being written now
+  function noteUnsaved(){
+    return Object.keys(noteDrafts).some(function(uid){ return noteDrafts[uid] !== noteOf(uid); });
+  }
 
   function noteOf(uid){
     var n = notes[uid];
@@ -3153,15 +3182,26 @@
     var note = $("tNoteNote");
     var before = notes[uid] ? JSON.parse(JSON.stringify(notes[uid])) : null;
     text = String(text || "").slice(0, NOTE_MAX);
+    // The same text already on its way (the box's own save on blur, then
+    // the button's click a moment later): one write is enough.
+    if(noteSaving[uid] === text) return;
+    noteSaving[uid] = text;
     var body = withStamp({ text: text, updatedAt: Date.now() }, uid);
     notes[uid] = body;
     if(note){ note.className = "saveNote"; note.textContent = "Saving…"; }
+    function settled(){ if(noteSaving[uid] === text) delete noteSaving[uid]; }
     db.collection("notes").doc(uid).set(body, { merge:true })
       .then(function(){
+        settled();
+        if(noteDrafts[uid] === text) delete noteDrafts[uid];
         if(note){ note.className = "saveNote ok"; note.textContent = text ? "Saved." : "Cleared."; }
       })
       .catch(function(){
-        if(before) notes[uid] = before; else delete notes[uid];
+        settled();
+        // Roll back only if nothing newer has been written over it since.
+        if(notes[uid] === body){ if(before) notes[uid] = before; else delete notes[uid]; }
+        // Keep what was typed: the next drawing of the page shows it, not the old note.
+        if(!Object.prototype.hasOwnProperty.call(noteDrafts, uid)) noteDrafts[uid] = text;
         if(note){ note.className = "saveNote err"; note.textContent = "Didn't save — check the network and try again."; }
       });
   }
@@ -3173,7 +3213,7 @@
       "Every teacher on this class can, and so can the site admin.</p>" +
       '<textarea class="txt noteBox" id="tNote" rows="4" maxlength="' + NOTE_MAX +
         '" placeholder="e.g. Reads well, freezes when timed. Sounds words out under his breath — let him.">' +
-        esc(noteOf(uid)) + "</textarea>" +
+        esc(Object.prototype.hasOwnProperty.call(noteDrafts, uid) ? noteDrafts[uid] : noteOf(uid)) + "</textarea>" +
       '<div class="rowActions">' +
         '<button class="btn sm" id="tNoteSave">Save note</button>' +
         '<span class="saveNote" id="tNoteNote">' +
@@ -3915,6 +3955,7 @@
         title: l.listTitle,
         mode: l.mode,
         family: l.family,
+        words: listTotal(id),
         attempts: sum.attempts,
         share: listProgress(s.stats, id).share,
         accuracy: sum.accuracy,
@@ -4066,7 +4107,7 @@
     $("tBody").innerHTML =
       '<div class="sumCards">' +
         sumCard("Students", cards.students, classFilter() ? "in this class" : (admin ? "on the site" : "in your classes")) +
-        sumCard("Practiced this week", cards.week, "a round in the last 7 days") +
+        sumCard("Practiced this week", cards.week, "answered words in the last 7 days") +
         sumCard("Moved to a new list this week", cards.moved, "by finishing one") +
         sumCard("No lists yet", cards.none, "home page is empty", cards.none ? "warn" : "") +
       "</div>" +
@@ -4572,8 +4613,11 @@
         var parsed = Adaptive.parseKey(key);
         var pat = WordLists.patternOf(parsed.listId);
         if(!pat) continue;
-        var row = byPattern[pat] || (byPattern[pat] = { pattern: pat, words: 0, attempts: 0, right: 0, shaky: 0, students: {}, kinds: {} });
-        row.words++; row.attempts += st.n; row.right += st.r;
+        var row = byPattern[pat] || (byPattern[pat] = { pattern: pat, words: {}, attempts: 0, right: 0, shaky: 0, students: {}, kinds: {} });
+        // Each word once, however many students (or ways of playing) met it:
+        // three students on one 20-word list is 20 words, not 60.
+        row.words[parsed.word] = true;
+        row.attempts += st.n; row.right += st.r;
         row.students[s.uid] = true;
         // A student counts once per pattern however many of its words
         // they are struggling with — the question is how many PEOPLE.
@@ -4588,7 +4632,7 @@
       var r = byPattern[p];
       return {
         pattern: r.pattern,
-        words: r.words,
+        words: Object.keys(r.words).length,
         attempts: r.attempts,
         accuracy: r.attempts ? r.right / r.attempts : null,
         shaky: r.shaky,
@@ -5063,6 +5107,7 @@
       },
       effectiveLists: effectiveLists,
       noteOf: noteOf,
+      noteUnsaved: noteUnsaved,
       studentClass: studentClass,
       csvCell: csvCell,
       csvRows: csvRows,
@@ -5103,7 +5148,7 @@
       switchView: switchView, render: render,
       getDraft: function(k){ return drafts[k ? 1 : 0]; },
       getDraft2: function(){ return drafts[1]; },
-      reset: function(){ drafts = [null, null]; seqSaving = false; resetSeqUI(); detailTab = "lists"; lastDetailUid = null; detailUid = null; view = "roster"; picked = {}; closeGive(); svEditing = null; nameBusy = false; },
+      reset: function(){ noteDrafts = {}; noteSaving = {}; drafts = [null, null]; seqSaving = false; resetSeqUI(); detailTab = "lists"; lastDetailUid = null; detailUid = null; view = "roster"; picked = {}; closeGive(); svEditing = null; nameBusy = false; },
       open: function(uid){ view = "roster"; detailUid = uid; },
       setDb: function(d){ db = d; }
     }

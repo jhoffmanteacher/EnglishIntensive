@@ -1239,6 +1239,25 @@
        window.WordLists.byId("oi-oy-spell").config.boxes, true);
   })();
 
+  /* ---- Cards: which flips carry a time ---- */
+  (function(){
+    var TM = window.CardGame._internals.timedMs, CAP = window.CardGame._internals.untimedMs;
+    eq("an ordinary flip is timed", TM(1800, false), 1800);
+    eq("a slow but real read is still timed", TM(4000, false), 4000);
+    eq("…right up to the cap", TM(CAP, false), CAP);
+    eq("a flip over the cap carries no time", TM(CAP + 1, false), 0);
+    eq("…nor one that took a minute", TM(60000, false), 0);
+    eq("leaving the tab while the card was down: no time", TM(1800, true), 0);
+    eq("no clock, no time", TM(0, false), 0);
+    eq("the cap is well above the slow line", CAP > window.Adaptive._constants.SLOW_MS * 2, true);
+    // Why it matters: one 30-second pause on a 1.2-second word kept it
+    // "slow" for five more right answers; capped, it never goes slow.
+    var A = window.Adaptive, s = null, t = 1750000000000;
+    s = A.updateStat(s, true, t, 1200);
+    s = A.updateStat(s, true, t + 1, TM(30000, false));
+    eq("a long pause leaves a fast word fast", A.isSlow(s), false);
+  })();
+
   /* ---- Split it: where a long word comes apart ---- */
   (function(){
     var B = window.CardGame._internals.boundariesOf;
@@ -2044,7 +2063,7 @@
     eq("a student struggling with two words of one pattern counts once",
        row("final blend").shaky, 2, JSON.stringify(rows));
     eq("…out of the students who have touched it", row("final blend").students, 2);
-    eq("the words are counted too", row("final blend").words, 3);
+    eq("the words are counted once each, however many students met them (gasp, wisp)", row("final blend").words, 2);
     eq("the commonest error rolls up across students", row("final blend").top.kind, "blend");
     eq("…summed", row("final blend").top.n, 8);
     eq("a pattern nobody struggles with still shows, with zero",
@@ -2273,6 +2292,37 @@
       eq("in a sequence, stuck is still said, with no advice the site's order would not let the teacher take",
          inSeq.rule + " | " + inSeq.text + " | " + inSeq.addId, "stuck | Stuck on Red Words · List 1 — 20% solid after 40 answers. | undefined");
       eq("…nor Match It instead", A2.nextSteps(info([card({ hasSay:false, sayId:null })], { plan: { finished: false, movedAt: 0 } })).text, "Stuck on Red Words · List 1 — 20% solid after 40 answers.");
+
+      // Under 40% solid is not enough on its own: a student who is right
+      // every time is still climbing the boxes two rounds into a new list.
+      eq("right every time is not stuck, however few words are solid yet",
+         A2.nextSteps(info([card({ attempts:72, share:0.1, accuracy:1 })])), null);
+      eq("…nor at the 60% line", A2.nextSteps(info([card({ accuracy:0.6 })])), null);
+      eq("…just under it is", A2.nextSteps(info([card({ accuracy:0.59 })])).rule, "stuck");
+      eq("no accuracy at all says nothing", A2.nextSteps(info([card({ accuracy:null })])), null);
+      // The answer count scales with the list: two answers per word, at least thirty.
+      eq("a 28-word list is not stuck at 40 answers", A2.nextSteps(info([card({ words:28 })])), null);
+      eq("…it is at 56", A2.nextSteps(info([card({ words:28, attempts:56 })])).rule, "stuck");
+      eq("a short list still needs thirty", A2.nextSteps(info([card({ words:6, attempts:29 })])), null);
+      eq("…and thirty is enough there", A2.nextSteps(info([card({ words:6, attempts:30 })])).rule, "stuck");
+
+      // The case the review ran: real stats, a perfect student, a 20-word
+      // Cards list, 18 words a round. Never flagged, round after round.
+      (function(){
+        var words = [], st = {}, t = NOW - 10 * 86400000, flagged = [];
+        for(var w=0; w<20; w++) words.push("w" + w);
+        for(var round=1; round<=6; round++){
+          for(var j=0; j<18; j++){
+            var wd = words[(round * 18 + j) % 20], key = "red-1-cards|" + wd;
+            st[key] = A2.updateStat(st[key], true, t + round * 3600000 + j, 1200);
+          }
+          var sum = A2.summarize(A2.statsForList(st, "red-1-cards"));
+          var share = A2.listShare(st, "red-1-cards", function(){ return 20; });
+          var line = A2.nextSteps(info([card({ words:20, attempts:sum.attempts, share:share, accuracy:sum.accuracy })]));
+          if(line && line.rule === "stuck") flagged.push(round);
+        }
+        eq("a perfect student on a 20-word list is never called stuck", flagged.join(","), "");
+      })();
     })();
 
     // 2. the two in the wrong order
@@ -4654,6 +4704,11 @@
       eq("…saying so", body.querySelector(".seqCount").textContent, "Changes not saved yet");
       eq("…with Discard and Save", !!body.querySelector('[data-seq="discard"]') && !!body.querySelector('[data-seq="save"]'), true);
       eq("the draft is dirty", T.seqDirty(), true);
+      asked.length = 0; answer = false;
+      body.querySelector('[data-seq="discard"]').click();
+      eq("Discard asks first", asked.length + " " + /Throw away your changes to .*’s word lists\?/.test(asked[0] || ""), "1 true");
+      eq("…and a no keeps every edit", body.querySelector("#seqPct").textContent + " " + T.seqDirty(), "85% true");
+      answer = true;
       body.querySelector('[data-seq="discard"]').click();
       eq("Discard puts it back", body.querySelector("#seqPct").textContent + " " + body.querySelector("#seqSave").hidden, "90% true");
       eq("…and the draft is gone", T.getDraft(), null);
@@ -5930,6 +5985,44 @@
       };
       return db;
     }
+
+    /* A typed note is saved when the box loses focus, so the click that
+       took the focus (Save, Move on now, Refresh, another student) can
+       redraw the page without losing it. */
+    guardAsync("a typed note saves itself on blur and survives a redraw", function(){
+      feed(fixture()); var db = fakeDb(); T.setDb(db);
+      T.open("u1"); T.renderDetail();
+      var box = body.querySelector("#tNote");
+      box.value = "Freezes when timed.";
+      box.dispatchEvent(new Event("input"));
+      eq("typing says it isn't saved yet", body.querySelector("#tNoteNote").textContent, "Not saved yet.");
+      eq("…and leaving the tab would ask", T.noteUnsaved(), true);
+      box.dispatchEvent(new Event("change"));
+      body.querySelector("#tNoteSave").click();
+      T.renderDetail();
+      eq("after a redraw the box still holds it", body.querySelector("#tNote").value, "Freezes when timed.");
+      return Promise.resolve().then(function(){}).then(function(){
+        var w = db.log.filter(function(x){ return x.col === "notes"; });
+        eq("one write, not two (blur, then the button)", w.length, 1);
+        eq("…to the student's note", w[0] && (w[0].id + ": " + w[0].data.text), "u1: Freezes when timed.");
+        eq("…and nothing is left unsaved", T.noteUnsaved(), false);
+        eq("the dashboard's copy has it", T.noteOf("u1"), "Freezes when timed.");
+      });
+    });
+    guardAsync("a note that didn't save stays in the box", function(){
+      feed(fixture()); var db = fakeDb(true); T.setDb(db);
+      T.open("u1"); T.renderDetail();
+      var box = body.querySelector("#tNote");
+      box.value = "Out three weeks in March.";
+      box.dispatchEvent(new Event("input"));
+      box.dispatchEvent(new Event("change"));
+      return Promise.resolve().then(function(){}).then(function(){}).then(function(){
+        eq("the failed write is rolled back", T.noteOf("u1"), "");
+        T.renderDetail();
+        eq("…but a redraw shows what was typed, not the old note", body.querySelector("#tNote").value, "Out three weeks in March.");
+        eq("…and leaving the tab would ask", T.noteUnsaved(), true);
+      });
+    });
 
     guardAsync("Save writes the right document", function(){
       feed(fixture()); var db = fakeDb(); T.setDb(db);
