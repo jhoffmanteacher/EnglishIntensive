@@ -96,9 +96,34 @@ resource.data.teachers` is provable from `where('teachers',
 `teacher.js` (`mine()`). The admin's queries have none. A teacher's write
 must stamp a class's *own* teachers array (one `get()` of that class doc —
 the same doc for a whole class's batch, which Firestore counts once) with
-them in it; an update must also be to a doc that already names them, is
-unowned legacy, or belongs to a class they teach. `withStamp()`/`stampFor()`
-add the stamp to every write.
+them in it; an update must also be to a doc that already names them or
+belongs to a class they teach. `withStamp()`/`stampFor()` add the stamp to
+every write.
+
+**A record with no class is the admin's to place.** A student who signs in
+before any import has a `students/{uid}` with no `teachers`; if any teacher
+could stamp it into their own class, any teacher with the student's id could
+then read their practice. So only the admin moves a doc that has no class
+(the admin's migration puts those students in *No class yet*), and the
+student's own roster row places them on their next sign-in. An unowned
+roster row (legacy, from before classes) is the one exception: the import
+may still claim it, as below. What a **create** of an assignment or note
+does *not* check is that the student is in the stamped class: that takes a
+`get()` of each student's own doc, Firestore allows 20 per batch, and giving
+a class of thirty its lists is one batch of mostly creates. So a teacher who
+had the id of a student with no assignment yet could make one in their own
+class. It reads nothing (its stamp names only them), the student's own
+teacher overwrites it on their next save, and teachers are admin-approved.
+`tools/rules-test.mjs` pins all of this.
+
+**A student's own fields are read as text.** The student's browser writes
+`name`, `email` and `photo` on their own record, so a student with the
+console could write a number or a map there. The dashboard sorts and prints
+every name, and one such name used to stop it loading for every teacher of
+the class (review M7, December 2026). The rules now take only text or null
+for `name` (`email` was already pinned to the sign-in address), and
+`loadAll()` reads all three through `asText()` anyway, for a record written
+before the rule.
 
 When a class's co-teachers change, `setClassTeachers()` writes the class doc
 and then rewrites the copy on every member's docs (`restampBody()`, batches
@@ -111,7 +136,8 @@ their own doc, then their assignment). A teacher can remove themselves; the
 rules let someone who *was* on a doc restamp it to the same class's current
 list, never move it elsewhere.
 
-**Linked co-teachers** share every class, not one at a time. A link is
+**Linked co-teachers** share the classes each of them *made*, not one at a
+time. A link is
 `links/{"<a> <b>"}` — the two addresses sorted and joined by a space, so a
 pair has exactly one doc — `{teachers: [a, b], from, accepted, createdAt}`.
 One teacher asks (Classes → *Linked co-teachers*), only the other can
@@ -119,16 +145,30 @@ accept (the rules let them flip `accepted` and nothing else), and either
 can end it. **A link grants nothing in `firestore.rules`**: no other rule
 reads `links/`. Each dashboard acts on an accepted link with the ordinary
 class rules: the last step of `maintain()` (`shareWithLinked()`) runs
-`shareBody()` — the classes this teacher is *on* that are missing a
-partner — and `setClassTeachers()` adds them, and `createClass()` starts a
-class with the partners on it. So a teacher only ever shares classes they
-are already on: accepting shares the accepter's at once, and the asker's
-are shared the next time they open the dashboard. The admin's own classes
-are shared, never every class the admin can see. A partner the admin has
-removed from the site is ignored (and removing a teacher deletes their
-links). While linked, neither can take the other off a class (no ×): the
-next load would only put them back. Unlinking deletes the doc and changes
-no class. The Classes nav item counts unanswered asks.
+`shareBody()` — the classes this teacher *made* (`createdBy`) and is still
+*on* that are missing a partner — and `setClassTeachers()` adds them, and
+`createClass()` starts a class with the partners on it. So a teacher only
+ever shares classes they made and are on: accepting shares the accepter's
+at once, and the asker's are shared the next time they open the dashboard.
+The admin's own classes (the migration's included: the admin made them)
+are shared, never every class the admin can see.
+
+*Made*, not just *on* (review M10, December 2026, Jonathan's call): before,
+if A and B were linked and C added A to C's class, A's dashboard added B
+too, and put B back on every load after C took B off. A class someone else
+made is theirs to share; to share one with a partner, add them by hand,
+and it stays. A class whose maker has left it is not passed on either.
+`createdBy` is set to the maker on create and can't change afterwards
+(`firestore.rules`), so one teacher can't steer another's dashboard into
+sharing a class it never made; it grants nothing in the rules either way.
+All classes have it: it came in with classes.
+
+A partner the admin has removed from the site is ignored (and removing a
+teacher deletes their links). While linked, on a class either of them made,
+neither can take the other (or themselves) off it (no ×): the next load
+would only put them back. On a class another teacher made, the × is there
+and a removal sticks. Unlinking deletes the doc and changes no class. The
+Classes nav item counts unanswered asks.
 
 **Membership starts at the roster row.** An import writes each row with the
 chosen class's stamp; `store.js` copies the row's `classId`/`teachers` onto
@@ -1179,7 +1219,7 @@ controls and reads the result back another way.
 |---|---|---|
 | `tools/emu/signin.loop.mjs` | school, outside, look-alike and unverified accounts | the sign-in screen, and separately what the rules let each one read and write |
 | `tools/emu/progress.loop.mjs` | flash cards rated with the real buttons, counted by the loop | the stored record, after a reload, after sign-out and in, on a second computer; the next student on the same computer |
-| `tools/emu/teacher.loop.mjs` | dashboard actions: class, add, games, note, co-teacher, linked co-teachers, move, remove, archive, sequence, Student view, test student | the student's home page, the stored documents, and who else can read them |
+| `tools/emu/teacher.loop.mjs` | dashboard actions: class, add, games, note, co-teacher, linked co-teachers (and a class another teacher made, which the link must not pass on), move, remove, archive, sequence, Student view, test student; a stored name that isn't text | the student's home page, the stored documents, and who else can read them |
 | `tools/emu/downloads.loop.mjs` | known class data | the two spreadsheets and the backup, read back |
 
 **It runs on GitHub only** (`.github/workflows/emulator.yml`, every push), so

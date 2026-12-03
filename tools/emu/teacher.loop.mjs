@@ -123,7 +123,7 @@ export const loops = [
     },
   },
   {
-    name: "teacher to teacher: linked co-teachers share every class, only once accepted",
+    name: "teacher to teacher: linked co-teachers share the classes they made, only once accepted",
     async run(t) {
       const b = t.backend;
       await seedTeachers(b, TEACHER, CO, OTHER);
@@ -166,6 +166,25 @@ export const loops = [
       }, "the asker's classes to be shared on their next load");
       assert(await b.canRead(co, `roster/${ANA.email}`), "the linked teacher cannot read the asker's student");
       assert(!(await one.eval(`!!document.querySelector('#tBody [data-unco="${p3}|${CO.email}"]')`)), "a linked co-teacher can be taken off one class");
+
+      /* A class another teacher made and added me to is theirs to share: my link does not pass it on to my partner
+         (review M10). A class of mine missing my partner, seeded with an id that sorts after any auto id, shows when
+         my load's sharing has run to the end. */
+      const three = await t.computer("other teacher");
+      await openDashboard(three, OTHER);
+      const p8 = await createClass(three, b, "P8");
+      await view(three, "groups");
+      await three.set(`#tBody [data-co-pick="${p8}"]`, TEACHER.email);
+      await until(async () => (await b.stored(`classes/${p8}`)).teachers.includes(TEACHER.email), "the other teacher to add me to their class");
+      await b.seed("classes/~mine", { name: "P9", teachers: [TEACHER.email], archived: {}, createdAt: 1, createdBy: TEACHER.email });
+      await reloadDashboard(one);
+      await until(async () => (await b.stored("classes/~mine")).teachers.includes(CO.email), "a class I made to be shared on my next load");
+      await sleep(1500);
+      same((await b.stored(`classes/${p8}`)).teachers.slice().sort(), [OTHER.email, TEACHER.email].sort(), "a class another teacher made, after my load");
+      assert(!(await b.canRead(co, `classes/${p8}`)), "my linked partner can read a class another teacher made");
+      await view(one, "groups");
+      assert(await one.eval(`!!document.querySelector('#tBody [data-unco="${p8}|${TEACHER.email}"]')`), "the link locks me onto a class another teacher made");
+      noRefusals(three);
 
       const p6 = await createClass(one, b, "P6");
       same((await b.stored(`classes/${p6}`)).teachers.slice().sort(), [TEACHER.email, CO.email].sort(), "a new class's teachers while linked");
@@ -228,6 +247,30 @@ export const loops = [
            first list. The other opens when that one reaches the bar. */
         same(await homeLists(kid), [steps[0][0]], `${a.name}'s home page`);
       }
+      noRefusals(dash);
+    },
+  },
+  {
+    name: "teacher to student: a record with a name that isn't text still opens the dashboard",
+    async run(t) {
+      const b = t.backend;
+      await seedTeachers(b, TEACHER);
+      const [ana, ben] = await seedClass(b, "p3", [TEACHER], [ANA, BEN], ["red-1-cards"]);
+      /* The student's own browser writes `name`. Seeded past the rules here, as a doc from before they checked it would
+         be: a number and a map. Either one threw in the dashboard's sort and stopped it loading (review M7). */
+      await b.seed(`students/${ana.uid}`, { email: ANA.email, name: 12345, classId: "p3", teachers: [TEACHER.email] });
+      await b.seed(`students/${ben.uid}`, { email: BEN.email, name: { first: "Ben" }, classId: "p3", teachers: [TEACHER.email] });
+      const dash = await t.computer("teacher");
+      await openDashboard(dash, TEACHER);
+      await view(dash, "roster");
+      for (const a of [ana, ben]) await dash.wait(`!!document.querySelector('#tBody tr.clickable[data-uid="${a.uid}"]')`, `${a.email} in the table`);
+      await openStudent(dash, ana.uid);
+      same(await dash.eval(`document.querySelector("#stuHead") ? document.querySelector("#stuHead").textContent.indexOf("12345") : -2`), -1,
+        "the number in the student's heading (a name that isn't text should read as no name)");
+      /* …and the rules no longer let a student write one. */
+      assert(!(await b.canWrite(ana, `students/${ana.uid}`, { name: 678 })), "a student can write a name that is a number");
+      assert(!(await b.canWrite(ana, `students/${ana.uid}`, { name: { first: "x" } })), "a student can write a name that is a map");
+      assert(await b.canWrite(ana, `students/${ana.uid}`, { name: ANA.name }), "a student cannot write their name as text");
       noRefusals(dash);
     },
   },
