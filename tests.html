@@ -93,6 +93,15 @@
       detail: detail || (JSON.stringify(actual) + (actual===expected ? "" : " (expected " + JSON.stringify(expected) + ")")) });
   }
 
+  /* The i-th word a fixture seeds stats for under a list id: the list's own
+     i-th word where the library has the list (only words on a list count
+     toward it), else "w0", "w1", … for made-up ids like "a". Past the end
+     of a real list it is a word not on the list. */
+  function seedWord(listId, i){
+    var ws = window.WordLists && window.WordLists.exists(listId) ? window.WordLists.wordsOf(listId) : [];
+    return i < ws.length ? ws[i] : "w" + i;
+  }
+
   /* The dashboard's fixtures below were written when students had a
      free-text PERIOD. Classes replaced periods; rather than rewrite every
      fixture, the dashboard's feed() is wrapped once here so an old-style
@@ -2396,7 +2405,7 @@
     function solid(listId, n){
       // n words of that list, each mastered and at pace.
       var out = {}, i;
-      for(i=0;i<n;i++) out[listId + "|w" + i] = A2.sanitizeStat({ n:12, r:12, box:5, last:1, lat:900 });
+      for(i=0;i<n;i++) out[listId + "|" + seedWord(listId, i)] = A2.sanitizeStat({ n:12, r:12, box:5, last:1, lat:900 });
       return out;
     }
     var TOT = function(id){ return ({ a:10 })[id] || 0; };
@@ -4079,7 +4088,7 @@
     var A3 = window.Adaptive, W3 = window.WordLists, S3 = window.EIStore._internals;
     function solid(listId, n, lat){
       var out = {}, i;
-      for(i=0;i<n;i++) out[listId + "|w" + i] = A3.sanitizeStat({ n:12, r:12, box:5, last:1, lat: lat == null ? 900 : lat });
+      for(i=0;i<n;i++) out[listId + "|" + seedWord(listId, i)] = A3.sanitizeStat({ n:12, r:12, box:5, last:1, lat: lat == null ? 900 : lat });
       return out;
     }
     function merge(){
@@ -4146,6 +4155,50 @@
     eq("…not another list's", A3.listSolid(solid("b", 7), "a"), 0);
     eq("…and not a slow word", A3.listSolid(solid("a", 7, 9000), "a"), 0);
     eq("listShare is listSolid over the total", A3.listShare(solid("a", 7), "a", TOT20), 7 / 20);
+
+    /* ---- a word taken off a list stops counting toward it ----
+       The site hands Adaptive each list's words (an array) instead of its
+       size. Stats for a word no longer on the list stay stored, but count
+       nowhere: not toward the bar, not on the tile, and a list can never
+       read "22 of 20". Here list "a" is w0..w19 now, and the student has
+       solid stats for w0..w21 (two words that were taken off). */
+    (function(){
+      var WORDS20 = []; for(var i=0;i<20;i++) WORDS20.push("w" + i);
+      var WORDS = function(id){ return id === "a" ? WORDS20.slice() : id === "b" ? WORDS20.slice(0, 18) : []; };
+      var gone2 = solid("a", 22);
+      eq("listSolid with the list's words counts only those", A3.listSolid(gone2, "a", WORDS20), 20);
+      eq("…without them, every word ever answered (the old count)", A3.listSolid(gone2, "a"), 22);
+      eq("…a word on the list with no stats is simply not solid", A3.listSolid(solid("a", 5), "a", WORDS20), 5);
+      eq("…and a slow word still does not count", A3.listSolid(solid("a", 20, 9000), "a", WORDS20), 0);
+      eq("listShare never goes over 1", A3.listShare(gone2, "a", WORDS), 1);
+      // 16 words on the list solid, plus the two taken off: 18 by the old count, 16 now.
+      var sixteen = {}, k;
+      for(k in gone2) if(!/\|w1[6-9]$/.test(k)) sixteen[k] = gone2[k];
+      eq("…the old count would have finished it", A3.listSolid(sixteen, "a"), 18);
+      eq("a step is not finished by words taken off the list", A3.planState(plan([["a"]]), sixteen, WORDS).finished, false);
+      eq("…so the walk stays on it", A3.planState(plan([["a"], ["b"]]), sixteen, WORDS).index, 0);
+      eq("…two more words on the list and it is", A3.planState(plan([["a"], ["b"]]), gone2, WORDS).index, 1);
+      eq("the next way does not open on words taken off the list",
+         A3.openIds({ ids: ["a", "b"] }, 0.9, sixteen, WORDS).join(","), "a");
+      eq("…and opens once the list's own words reach the bar",
+         A3.openIds({ ids: ["a", "b"] }, 0.9, gone2, WORDS).join(","), "a,b");
+      eq("a list the library doesn't have (no words) is skipped, as before",
+         A3.planState(plan([["gone"], ["a"]]), {}, WORDS).index, 1);
+      eq("a list cut to 18 words needs 17 of those 18 (91 %)",
+         A3.planState(plan([["b"], ["a"]]), solid("b", 17), WORDS).index, 1);
+      eq("statsForList with the list's words leaves out words taken off",
+         Object.keys(A3.statsForList(gone2, "a", WORDS20)).length, 20);
+      eq("…without them it keeps every one", Object.keys(A3.statsForList(gone2, "a")).length, 22);
+      eq("…so the tile's count matches the bar's",
+         A3.summarize(A3.statsForList(gone2, "a", WORDS20)).mastered, A3.listSolid(gone2, "a", WORDS20));
+      // The bar counts a list's words one by one and the tile by stat, so a word listed twice would make them differ.
+      var dupes = [];
+      W3.all.forEach(function(l){
+        var seen = {};
+        W3.wordsOf(l.id).forEach(function(w){ if(seen[w]) dupes.push(l.id + ":" + w); seen[w] = true; });
+      });
+      eq("no list has the same word twice", dupes.length, 0, dupes.join(", "));
+    })();
 
     /* ---- planState ---- */
     var P = plan([["a"], ["b"], ["c"]]);
@@ -4305,7 +4358,7 @@
     (function(){
       var P3 = { steps: [{ ids: ["red-1-say", "red-1-cards"] }, { ids: ["red-2-say", "red-2-cards"] }, { ids: ["red-3-say"] }],
                  bar: 0.9, at: 0, hold: false, setAt: 5 };
-      function tot(id){ return W3.exists(id) ? W3.wordsOf(id).length : 0; }
+      var tot = window.EIStore._internals.totalOf;   // the student's page's own: the list's words
       var r0 = S3.resolve({ plan: P3 }, null, {}, null, tot);
       eq("on step 1 you have step 1's first way: the others open one at a time", r0.ids.join(","), "red-1-say");
       eq("…and the position names the whole step", r0.positions[0].step.join(","), "red-1-say,red-1-cards");
@@ -4665,12 +4718,18 @@
     }
     function solid(listId, n, lat){
       var out = {}, i;
-      for(i=0;i<n;i++) out[listId + "|w" + i] = A4.sanitizeStat({ n:12, r:12, box:5, last:1, lat: lat == null ? 900 : lat });
+      for(i=0;i<n;i++) out[listId + "|" + seedWord(listId, i)] = A4.sanitizeStat({ n:12, r:12, box:5, last:1, lat: lat == null ? 900 : lat });
       return out;
     }
     function merge(){
       var out = {}, i, k;
       for(i=0;i<arguments.length;i++) for(k in arguments[i]) out[k] = arguments[i][k];
+      return out;
+    }
+    // n of the list's own words solid, and `gone` words that are not on the list (taken off it) solid too.
+    function offList(listId, n, gone, goneLat){
+      var out = solid(listId, n), i;
+      for(i=0;i<gone;i++) out[listId + "|gone" + i] = A4.sanitizeStat({ n:12, r:12, box:5, last:1, lat: goneLat == null ? 900 : goneLat });
       return out;
     }
     var ME = "t@seq.org", SETAT = 1000;
@@ -4712,7 +4771,7 @@
 
     /* ---- the dashboard and the student's page agree ---- */
     guard("the same index on both sides", function(){
-      function tot(id){ return W4.exists(id) ? W4.wordsOf(id).length : 0; }
+      var tot = window.EIStore._internals.totalOf;   // the student's page's own: the list's words
       var cases = [
         { stats: {}, seq: null, plan: planDoc() },
         { stats: merge(solid("red-1-say", 18), solid("red-1-cards", 18)), seq: null, plan: planDoc() },
@@ -4721,7 +4780,9 @@
         { stats: {}, seq: { at: 2, of: SETAT + 1, when: 1 }, plan: planDoc() },
         { stats: merge(solid("red-1-say", 20), solid("red-1-cards", 20)), seq: null, plan: planDoc({ hold: true }) },
         { stats: merge(solid("red-1-say", 14), solid("red-1-cards", 14)), seq: null, plan: planDoc({ bar: 0.7 }) },
-        { stats: merge(solid("red-1-say", 20), solid("red-1-cards", 20), solid("red-2-say", 20), solid("red-2-cards", 20), solid("red-3-say", 20)), seq: null, plan: planDoc() }
+        { stats: merge(solid("red-1-say", 20), solid("red-1-cards", 20), solid("red-2-say", 20), solid("red-2-cards", 20), solid("red-3-say", 20)), seq: null, plan: planDoc() },
+        // 17 of the list's own words and three taken off it: 20 by the old count, 17 by the list's words, on both sides.
+        { stats: merge(offList("red-1-say", 17, 3), offList("red-1-cards", 17, 3)), seq: null, plan: planDoc() }
       ];
       var same = 0, ids = 0;
       cases.forEach(function(c){
@@ -4733,13 +4794,41 @@
       });
       eq("the teacher's page and the student's code agree on the position in all " + cases.length + " cases", same, cases.length);
       eq("…and on which lists the student can play", ids, cases.length);
+      eq("…words taken off a list finish it on neither side",
+         ST4.resolve({ plan: planDoc() }, null, cases[cases.length - 1].stats, [null, null], tot).positions[0].state.index, 0);
       feed({ students: [kid("u1", "Ana")], roster: { "u1@seq.org": { name: "Ana", plan: planDoc(), classId: "c3", teachers: [ME] } } });
       eq("a roster row's plan is the plan for a student who has not signed in", T.planFor("u1") && T.planFor("u1").setAt, SETAT);
     });
 
+    /* ---- words taken off a list count on no screen ---- */
+    guard("words taken off a list", function(){
+      // The student's own tile: EIStore.statsFor is what practice.js counts "N of 20 solid" from.
+      ST4._feed({ stats: offList("red-1-say", 20, 2) });
+      eq("the student's tile counts only the list's words", Object.keys(window.EIStore.statsFor("red-1-say")).length, 20);
+      eq("…so it reads 20 of 20, never 22", A4.summarize(window.EIStore.statsFor("red-1-say")).mastered, 20);
+      ST4._feed({});
+      // The dashboard: the student's By list row, and the Now row's line and slow count.
+      feed({ students: [kid("u1", "Ana", { stats: merge(offList("red-1-say", 20, 2), offList("red-1-cards", 14, 3, 9000)) })],
+             assignments: { u1: merge({ plan: { steps: [{ ids: ["red-1-say", "red-1-cards"] }, { ids: ["red-2-say"] }], bar: 0.9, at: 0, hold: false, setAt: SETAT } }, stamp) } });
+      T.open("u1"); T.renderDetail();
+      eq("the way line counts the list's words: 14 of 20, and no slow word taken off the list",
+         body.querySelectorAll(".seqRow.now .seqLine")[1].textContent, "Cards: 14 of 20 solid. 4 more to finish (18 of 20).");
+      body.querySelectorAll('[role="tab"]')[1].click();
+      function solidCell(title){
+        var rows = body.querySelectorAll("#stuPanel-data tr");
+        for(var i=0;i<rows.length;i++){
+          var tds = rows[i].querySelectorAll("td");
+          if(tds.length >= 4 && tds[0].textContent.indexOf(title) !== -1) return tds[3].textContent;
+        }
+        return null;
+      }
+      eq("By list reads 20 / 20, not 22 / 20", solidCell("List 1 · Say it"), "20 / 20");
+      eq("…and 14 / 20, with no slow count for slow words taken off the list", solidCell("List 1 · Cards"), "14 / 20");
+    });
+
     /* ---- one way at a time: the dashboard and the student's page agree ---- */
     guard("one way at a time, on both sides", function(){
-      function tot(id){ return W4.exists(id) ? W4.wordsOf(id).length : 0; }
+      var tot = window.EIStore._internals.totalOf;   // the student's page's own: the list's words
       var RP = { steps: [{ ids: ["red-1-match", "red-1-cards", "red-1-say"] }, { ids: ["red-2-cards", "red-2-say"] }], bar: 0.9, at: 0, hold: false, setAt: SETAT };
       var played = { "red-1-say|said": A4.sanitizeStat({ n: 1, r: 0, box: 0, last: 1 }) };
       var cases = [
@@ -5285,13 +5374,22 @@
     guard("the flag line", function(){
       var NOWT = Date.now(), DAYMS = 86400000;
       var stuck = {};
-      function recentSolid(n){ var o = {}; for(var j=0;j<n;j++) o["red-1-say|w" + j] = A4.sanitizeStat({ n:12, r:12, box:5, last: NOWT - 1000, lat: 900 }); return o; }
-      for(var i=0;i<10;i++) stuck["red-1-cards|w" + i] = A4.sanitizeStat({ n:6, r:1, w:5, box:0, last: NOWT - 1000 });
+      function recentSolid(n){ var o = {}; for(var j=0;j<n;j++) o["red-1-say|" + seedWord("red-1-say", j)] = A4.sanitizeStat({ n:12, r:12, box:5, last: NOWT - 1000, lat: 900 }); return o; }
+      for(var i=0;i<10;i++) stuck["red-1-cards|" + seedWord("red-1-cards", i)] = A4.sanitizeStat({ n:6, r:1, w:5, box:0, last: NOWT - 1000 });
       feed({ students: [kid("u1", "Ana", { stats: stuck, lastSeen: NOWT }), kid("u2", "Ben", { stats: stuck, lastSeen: NOWT })],
              assignments: { u1: merge({ plan: planDoc({ steps: [{ ids: ["red-1-say", "red-1-cards"] }, { ids: ["red-2-say"] }] }) }, stamp),
                             u2: merge({ lists: ["red-1-cards"] }, stamp) } });
       eq("a sequence student stuck on the cards they are on is flagged", (T.flagFor(T.studentByUid("u1")) || {}).rule, "stuck");
       eq("…the same as a student with a plain set", (T.flagFor(T.studentByUid("u2")) || {}).rule, "stuck");
+      // Words taken off the list, all right, must not lift the list's accuracy over the Stuck line.
+      var withGone = merge(stuck), g;
+      // 400 right answers on them: counted, the list would read 89 % right and not be stuck by either rule.
+      for(g=0;g<10;g++) withGone["red-1-cards|gone" + g] = A4.sanitizeStat({ n:40, r:40, box:5, last: NOWT - 1000 });
+      feed({ students: [kid("u3", "Cy", { stats: withGone, lastSeen: NOWT })], assignments: { u3: merge({ lists: ["red-1-cards"] }, stamp) } });
+      eq("…and words taken off the list don't hide it", (T.flagFor(T.studentByUid("u3")) || {}).rule, "stuck");
+      feed({ students: [kid("u1", "Ana", { stats: stuck, lastSeen: NOWT }), kid("u2", "Ben", { stats: stuck, lastSeen: NOWT })],
+             assignments: { u1: merge({ plan: planDoc({ steps: [{ ids: ["red-1-say", "red-1-cards"] }, { ids: ["red-2-say"] }] }) }, stamp),
+                            u2: merge({ lists: ["red-1-cards"] }, stamp) } });
       eq("…but only a plain set is told to try Say It: in a sequence the site's order decides",
          [/Try Say It/.test((T.flagFor(T.studentByUid("u1")) || {}).text), /Try Say It/.test((T.flagFor(T.studentByUid("u2")) || {}).text)].join(","), "false,true");
       eq("a sequence student is judged on the current step only: the info carries its ways and nothing finished",
@@ -5453,7 +5551,7 @@
       body.hidden = true;
     });
     guard("what giving a sequence writes, per student", function(){
-      function tot(id){ return W4.exists(id) ? W4.wordsOf(id).length : 0; }
+      var tot = window.EIStore._internals.totalOf;   // the student's page's own: the list's words
       feed({ students: [
           kid("u1", "Ana", { stats: merge(solid("red-1-say", 19), solid("red-1-cards", 18)) }),
           kid("u2", "Ben", { stats: merge(solid("red-1-say", 20), solid("red-1-cards", 20), solid("red-2-say", 18), solid("red-2-cards", 19)) }),
@@ -5506,7 +5604,7 @@
     function tags(root){ return Array.prototype.map.call(root.querySelectorAll(".seqTag"), function(t){ return t.textContent; }).join(","); }
 
     guard("two sequences: the dashboard and the student's code agree", function(){
-      function tot(id){ return W4.exists(id) ? W4.wordsOf(id).length : 0; }
+      var tot = window.EIStore._internals.totalOf;   // the student's page's own: the list's words
       var cases = [
         { stats: {}, seq: null, seq2: null, p2: plan2Doc() },
         { stats: solid(TB1, 28), seq: null, seq2: null, p2: plan2Doc() },
@@ -5811,7 +5909,7 @@
       eq("both finished: Finished every list", T.flagFor(T.studentByUid("u1")).text, "Finished every list. Add the next ones.");
 
       var stuck = {};
-      for(var i=0;i<10;i++) stuck[TB1C + "|w" + i] = A4.sanitizeStat({ n:6, r:1, w:5, box:0, last: NOWT - 1000 });
+      for(var i=0;i<10;i++) stuck[TB1C + "|" + seedWord(TB1C, i)] = A4.sanitizeStat({ n:6, r:1, w:5, box:0, last: NOWT - 1000 });
       feed({ students: [kid("u1", "Ana", { stats: stuck, lastSeen: NOWT })],
              assignments: { u1: merge({ plan: planDoc(), plan2: plan2Doc({ steps: [{ ids: [TB1, TB1C] }] }) }, stamp) } });
       var fl = T.flagFor(T.studentByUid("u1")) || {};
@@ -5889,7 +5987,7 @@
       return out;
     }
     guard("a write about one sequence keeps the other, when the plans live on the roster row", function(){
-      function tot(id){ return W4.exists(id) ? W4.wordsOf(id).length : 0; }
+      var tot = window.EIStore._internals.totalOf;   // the student's page's own: the list's words
       var snd = T.readyMadeSteps("sounding"), NOWT = 1795563000000, EM = "u1@seq.org";
       var marks = { seq: { at: 1, of: SETAT, when: 1 }, seq2: { at: 1, of: SETAT2, when: 1 } };
       function stu(){ return kid("u1", "Ana", merge({ stats: solid(TB1, 28) }, marks)); }
@@ -6915,7 +7013,7 @@
     }
     function solid(listId, n){
       var out = {}, i;
-      for(i=0;i<n;i++) out[listId + "|w" + i] = A5.sanitizeStat({ n:12, r:12, box:5, last:1, lat:900 });
+      for(i=0;i<n;i++) out[listId + "|" + seedWord(listId, i)] = A5.sanitizeStat({ n:12, r:12, box:5, last:1, lat:900 });
       return out;
     }
     function guardS(name, fn){

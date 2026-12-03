@@ -1266,7 +1266,9 @@ student:
   of them misses and comes back with two right, not solid, or three, solid),
   and half the time the one-sequence opening finishes its first way that way,
   without the slip back, so the way is at the bar and the opening still tests
-  S10.
+  S10. And *ghost* (words that are not on a list made solid under its id,
+  enough to reach the bar if they counted; they must count nowhere), which the
+  one-sequence opening also plays first half the time.
 
 Seven families (`--list`) play seeded schedules: one-sequence, two-sequences,
 teacher-steps-in, re-plan, bulk, roster-first and stop. A student given Other
@@ -1305,11 +1307,11 @@ and Google API address, and a loop fails if a page asks for one.
 `node tools/plant-faults.mjs` plants one mistake at a time in a scratch copy
 and requires the loop that should notice to go red; GitHub runs it beside the
 loops. `--list` (no emulator needed) checks that each planted line still
-exists. A new loop should come with a planted mistake. Three of them are the
+exists. A new loop should come with a planted mistake. Four of them are the
 sequence loop's (S10: a played way closing again, and steps written out of
-teaching order; and *Solid* that never forgives an old miss); they need only a
-Chrome, so
-`node tools/plant-faults.mjs --only=played-way-closes,ways-out-of-order,solid-never-forgives`
+teaching order; *Solid* that never forgives an old miss; and words taken off a
+list still counting toward it); they need only a Chrome, so
+`node tools/plant-faults.mjs --only=played-way-closes,ways-out-of-order,solid-never-forgives,removed-words-count`
 runs them anywhere.
 
 `node tools/live-check.mjs` compares every published file with the repo.
@@ -2535,6 +2537,26 @@ words, never two fractions compared, so the number a teacher is shown ("18 of
 20") is the number that was measured, and a float cannot decide it. "Every
 way the teacher ticked" means a student ticked for Say it *and* Cards has to
 get both to the bar. An id the library no longer has is skipped, not waited on.
+
+**Only words on the list now count** (2026-12-03). A word taken off a list keeps
+its stats under that list's id (nothing deletes a student's history), so
+counting every stat under the id let a student finish a list on words it no
+longer has, and let a tile read "22 of 20". Now `store.js` (`totalOf`) and the
+dashboard (`listWords`) hand Adaptive each list's **words**, not its size, and
+`listSolid`, `listShare`, `stepFinished`, `openIds` and `planState` count only
+those words (`listMeasure` takes either; a bare number, the older form, still
+counts every word under the id, and only tests pass one). `EIStore.statsFor`
+and the dashboard's per-list counts filter the same way
+(`Adaptive.statsForList(stats, id, words)`), so the student's tile, the
+dashboard and the bar count the same words (a test checks that no list holds a
+word twice, which would make the two differ). A word put back on a list counts
+again with the history it had. One rule still reads every stat under the id:
+`openIds`' "played", since a way the student has played must not close when
+its words are taken off. Whole-student totals (answers, accuracy, the
+hardest words, the downloads) still include every word ever answered: they are
+history, not progress through a list. The sequence loop's *ghost* practice
+makes words that are not on a list solid under its id, and they must count
+nowhere.
 This is the same measure the site uses everywhere (`isMastered` and not
 `isSlow`); the bar changed from four-in-five to 90 % by default and settable
 per student, and on 2026-12-03 solid itself started forgiving old misses (see
@@ -3059,8 +3081,9 @@ next action.
    is right every time is still under 40 % solid two or three rounds into a new
    list. Before the accuracy check, a perfect student on a 20-word list was
    flagged after rounds 2, 3 and 4. The second, later line is there because a
-   word is solid only at 90 % over its whole history: a student at 75 % never
-   gets there, and five answers per word is when a perfect student would have. For a student who really is stuck, the answer is almost never
+   word is solid only in the top box with its last three right (or 90 %
+   overall, see *Solid*): a student at 75 % rarely gets there, and five answers
+   per word is when a perfect student would have. For a student who really is stuck, the answer is almost never
    more cards, so the line says to try Say It
    on the same words (or Match It where the family has no Say It). Not inside a
    sequence: there the ways open one at a time in the site's order, so the line

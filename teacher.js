@@ -1977,7 +1977,7 @@
   function positionOf(uid, which){
     var s = studentByUid(uid), plan = planFor(uid, which);
     if(!s || !plan) return null;
-    return Adaptive.planPosition(plan, s.stats, listTotal, markOf(s, which));
+    return Adaptive.planPosition(plan, s.stats, listWords, markOf(s, which));
   }
   // Both: [Red Words' or null, Other lists' or null].
   function positionsOf(uid){ return [positionOf(uid, 0), positionOf(uid, 1)]; }
@@ -2078,7 +2078,7 @@
     }
     var s = studentByUid(d.uid);
     var st = Adaptive.planState({ steps: d.steps, bar: d.bar, at: draftStart(d), hold: d.hold, setAt: 0 },
-                                s ? s.stats : {}, listTotal, null);
+                                s ? s.stats : {}, listWords, null);
     return st ? st.index : 0;
   }
 
@@ -2299,7 +2299,7 @@
   /* One way of playing a list, against the bar, in whole words:
      "Say it: 14 of 20 solid. 4 more to finish (18 of 20)." */
   function wayLine(stats, id, bar){
-    var total = listTotal(id), solid = Adaptive.listSolid(stats, id), need = Adaptive.stepNeed(bar, total);
+    var total = listTotal(id), solid = Adaptive.listSolid(stats, id, listWords(id)), need = Adaptive.stepNeed(bar, total);
     var slow = listProgress(stats, id).slow;
     var t = modeTitleOf(id) + ": " + solid + " of " + total + " solid. " +
       (solid >= need ? "Finished (" + need + " of " + total + ")."
@@ -2396,7 +2396,7 @@
       btns = '<button type="button" class="btn ghost sm" data-seq="goback" data-i="' + i + '" aria-label="Go back to ' + t + '">Go back to this list</button>';
     } else if(kind === "now"){
       // One way at a time: which are open to the student now (Adaptive.openIds, as their own page works it out).
-      if(step.ids.length > 1) body += '<div class="muted tiny seqOpen">' + esc(openText(step, Adaptive.openIds(step, d.bar, stats, listTotal))) + "</div>";
+      if(step.ids.length > 1) body += '<div class="muted tiny seqOpen">' + esc(openText(step, Adaptive.openIds(step, d.bar, stats, listWords))) + "</div>";
       body += step.ids.map(function(id){
         var w = wayLine(stats, id, d.bar);
         return '<div class="seqWay"><div class="seqLine">' + esc(w.text) + "</div>" + seqMeter(w) + "</div>";
@@ -3073,7 +3073,7 @@
     // shaky to spell, and telling those apart is the point of keying stats
     // by list in the first place.
     var perList = WordLists.all.map(function(l){
-      var st = Adaptive.statsForList(s.stats, l.id);
+      var st = Adaptive.statsForList(s.stats, l.id, listWords(l.id));
       var ls = Adaptive.summarize(st);
       if(!ls.attempts) return "";
       var total = WordLists.wordsOf(l.id).length;
@@ -4155,7 +4155,7 @@
      can move on from. `share` is Adaptive.listShare, the same arithmetic
      a sequence's bar is measured with. */
   function listProgress(stats, listId){
-    var sum = Adaptive.summarize(Adaptive.statsForList(stats, listId));
+    var sum = Adaptive.summarize(Adaptive.statsForList(stats, listId, listWords(listId)));
     var total = WordLists.wordsOf(listId).length;
     var fluent = Math.max(0, sum.mastered - sum.slow);
     return {
@@ -4165,11 +4165,15 @@
       total: total,
       // No total means an id that isn't in the registry any more; treat
       // that as "no evidence" rather than as finished.
-      share: Adaptive.listShare(stats, listId, listTotal)
+      share: Adaptive.listShare(stats, listId, listWords)
     };
   }
 
   function listTotal(listId){ return WordLists.wordsOf(listId).length; }
+  /* The list's words now. Handed to Adaptive wherever it counts solid words
+     (listMeasure), so a word taken off a list stops counting toward it here
+     exactly as on the student's own page (store.js totalOf). */
+  function listWords(listId){ return WordLists.wordsOf(listId); }
 
   /* ---------------- the flag line ----------------
      At most one sentence per student, under their name, or none.
@@ -4189,7 +4193,7 @@
       // A retired list the student still holds is not part of the plan: an
       // untouched one would stop "everything is solid" from ever firing.
       if(!l || l.retired) return null;
-      var st = Adaptive.statsForList(s.stats, id);
+      var st = Adaptive.statsForList(s.stats, id, listWords(id));
       var sum = Adaptive.summarize(st);
       var cardsId = WordLists.idFor(l.family, l.listNum, "cards");
       return {
@@ -4464,7 +4468,7 @@
      replaced. */
   function givePlan(s, steps, bar, now){
     var plan = { steps: steps.map(function(st){ return { ids: WordLists.inTeachingOrder(st.ids) }; }), bar: bar, at: 0, hold: false, setAt: now };
-    var st = Adaptive.planState(plan, s.stats, listTotal, null);
+    var st = Adaptive.planState(plan, s.stats, listWords, null);
     var at = Math.max(0, Math.min(st ? st.index : 0, steps.length - 1));
     return { plan: plan, lists: plan.steps[at].ids.slice() };
   }

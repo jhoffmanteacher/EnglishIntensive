@@ -580,6 +580,13 @@
     return { index: i, hold: false, finished: i >= n };
   }
   function cloneSteps(steps){ return steps.map(function(s){ return { ids: s.ids.slice() }; }); }
+  /* Words that were on a list once and are not now ("ghost" practice): the five made-up words taken off in December
+     2026, then made-up ones, enough for the longest list. Plain lowercase letters, as a stat key's word is. */
+  var GHOSTS = ["wat", "ted", "vip", "com", "tix"].concat((function(){
+    var out = [], a = "bcdfghjklmnpqrstvwxz", i;
+    for(i = 0; i < 60; i++) out.push("zo" + a.charAt(i % a.length) + a.charAt(Math.floor(i / a.length)) + "eb");
+    return out;
+  })());
   function clonePlan(p){ return p ? { steps: cloneSteps(p.steps), bar: p.bar, at: p.at, hold: p.hold, setAt: p.setAt } : null; }
   function stepKeysOf(steps){ return steps.map(function(s){ return listKey(s.ids[0]); }); }
 
@@ -1344,6 +1351,18 @@
       });
       if(!forgiven.length) return "nothing to forgive";
       said = "fresh: " + forgiven.join("; ") + " (" + SECTION_NAME[k] + " step " + (pos.index + 1) + ")";
+    } else if(kind === "ghost"){
+      /* Words taken off a list (README "Sequences": only the words on a list now count toward it). On an open way of
+         the list they are on below the bar, words NOT on the list get five right each, as a word learned and then
+         taken off the list leaves its stats behind: enough of them that the way would be at the bar if they counted.
+         They count nowhere: the key's solidCount reads only the list's own words. */
+      if(!p || pos.finished) return "nothing to haunt";
+      var gids = p.steps[pos.index].ids.filter(function(id){ return shown.indexOf(id) !== -1 && total(id) > 0 && solidCount(s.stats, id) < needOf(p.bar, total(id)); });
+      if(!gids.length) return "nothing to haunt";
+      var gid = r.pick(gids), on = words(gid), gshort = needOf(p.bar, total(gid)) - solidCount(s.stats, gid);
+      var ghosts = GHOSTS.filter(function(w){ return on.indexOf(w) === -1; }).slice(0, gshort + r.int(0, 2));
+      ghosts.forEach(function(w){ for(var y = 0; y < 5; y++) record(c, s, gid, w, true); });
+      said = "ghost: " + ghosts.length + " words not on " + gid + " made solid (" + SECTION_NAME[k] + " step " + (pos.index + 1) + ")";
     } else if(kind === "touch"){
       // A few right answers on every open way of the list they are on that is below the bar: played, not finished.
       if(!p || pos.finished) return "nothing to touch";
@@ -1814,7 +1833,7 @@
   function practiceAction(c, s){
     var r = c.rng, ks = s.plans.map(function(p, k){ return p ? k : -1; }).filter(function(k){ return k >= 0; });
     var k = ks.length ? r.pick(ks) : 0;
-    var kind = r.pick(["finish", "finish", "edge", "fresh", "replay", "noise", "touch", "slip"]);
+    var kind = r.pick(["finish", "finish", "edge", "fresh", "ghost", "replay", "noise", "touch", "slip"]);
     return { kind: "practise", s: s, what: kind, k: k };
   }
   function teacherEditAction(c, s, flavours){
@@ -1858,11 +1877,13 @@
   function scriptFor(c){
     var r = c.rng, s0 = c.students[0], live = function(){ return !s0.pending; };
     var withPlan = function(k){ return function(){ return live() && !!s0.plans[k]; }; };
-    /* One way at a time: Red Words (Cards, then Say it) given, the first way finished (half the time by words that
-       had a miss first, which only a forgiving "solid" counts: "fresh-exact", which leaves it at the bar), the next
-       one opens and is played, then the first slips below the bar — the way they played must stay. */
+    /* One way at a time: Red Words (Cards, then Say it) given; half the time, words not on the first way's list made
+       solid under it (they must not count); the first way finished (half the time by words that had a miss first,
+       which only a forgiving "solid" counts: "fresh-exact", which leaves it at the bar), the next one opens and is
+       played, then the first slips below the bar — the way they played must stay. */
     if(c.fam === "one-sequence" && r.chance(0.7)) return [
       function(){ return live() && !s0.plans[0] ? { kind: "edit", s: s0, edits: [{ k: 0, op: "give-red" }], label: "Give Red Words to " + s0.letter + ", Save" } : null; },
+      function(){ return withPlan(0)() && r.chance(0.5) ? { kind: "practise", s: s0, what: "ghost", k: 0 } : null; },
       function(){ return withPlan(0)() ? { kind: "practise", s: s0, what: r.chance(0.5) ? "fresh-exact" : "finish", k: 0 } : null; },
       function(){ return withPlan(0)() ? { kind: "practise", s: s0, what: "touch", k: 0 } : null; },
       function(){ return withPlan(0)() ? { kind: "practise", s: s0, what: "slip", k: 0 } : null; }
