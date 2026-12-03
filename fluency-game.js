@@ -325,9 +325,23 @@ window.FluencyGame = (function(){
     var bestBefore = Number(cfg.best) || 0;
     var lastBefore = Number(cfg.last) || 0;
 
-    function report(word, correct){
+    /* Per-word results wait for the end of the run. A run the mic wasn't
+       there for is not saved (finish() explains), and "not saved" has to
+       mean nothing from it reached the scheduler. A stat write can't be
+       taken back, and the connection that drops at second 45 drops after
+       forty words were already sent. So report() only queues, and
+       finish() hands the queue over with the rate, or throws it away
+       with the rate. A run left before it ends (Home, a closed tab) keeps
+       nothing either, the same as its rate. */
+    var pending = [];
+    function report(word, correct){ pending.push({ word: word, ok: !!correct }); }
+    function handOver(){
+      var list = pending;
+      pending = [];
       if(!onResult) return;
-      try{ onResult(word, !!correct, correct ? 0 : 1); }catch(e){}
+      list.forEach(function(r){
+        try{ onResult(r.word, r.ok, r.ok ? 0 : 1); }catch(e){}
+      });
     }
 
     /* ---------------- state ---------------- */
@@ -390,7 +404,7 @@ window.FluencyGame = (function(){
     /* ---------------- the run ---------------- */
     function begin(){
       queue = deckFor();
-      pointer = 0; okCount = 0; noCount = 0; missed = []; seen = {}; snap = null;
+      pointer = 0; okCount = 0; noCount = 0; missed = []; seen = {}; snap = null; pending = [];
       heardAny = false; micTrouble = false; micBlocked = false; net.ok();
       startedAt = 0; endsAt = 0; running = true;
       show("s-play");
@@ -450,7 +464,8 @@ window.FluencyGame = (function(){
        Interims are for the screen and the counters only. Nothing reaches
        the scheduler until the result goes final, because a stat write
        cannot be rolled back and reporting a word wrong on a guess Chrome
-       is about to withdraw is worse than reporting it a second late. */
+       is about to withdraw is worse than reporting it a second late. Even
+       then it is only queued until the run ends: see report(). */
     function heardResult(index, text, isFinal){
       if(!running) return;
 
@@ -628,7 +643,10 @@ window.FluencyGame = (function(){
 
       if(stars >= 2) Core.confettiBurst($("s-end").querySelector(".card"), stars >= 3 ? 26 : 16);
       snd.win();
-      if(!unsaved){
+      if(unsaved){
+        pending = [];
+      } else {
+        handOver();
         if(onFluency){ try{ onFluency({ cwpm: rate, errors: noCount, n: total, ms: ms }); }catch(e){} }
         if(onFinish){ try{ onFinish({ right: okCount, total: total || 1 }); }catch(e){} }
       }

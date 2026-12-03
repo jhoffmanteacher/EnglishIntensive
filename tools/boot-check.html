@@ -71,6 +71,99 @@
       } };
   }
   function must(cond, msg){ if(!cond) throw new Error(msg); }
+  // Polls until cond() is true, or fails with `what` after `ms`.
+  function until(cond, ms, what){
+    var t0 = Date.now();
+    return new Promise(function(resolve, reject){
+      (function poll(){
+        if(cond()) return resolve();
+        if(Date.now() - t0 > ms) return reject(new Error(what));
+        setTimeout(poll, 25);
+      })();
+    });
+  }
+  /* Say it on the multisyllable list: End game on a one-word round, then
+     Play Again onto `again`, and two misses on it. The reveal has to
+     split the word into its syllables, whichever round it came from. */
+  function sayAgainChunks(again, tweak){
+    return { engine: "BlendGame", list: "multisyllable", fake: true,
+      cfg: function(c){
+        c.words = ["nap·kin"];
+        c.nextRound = function(){ return [again]; };
+        tweak(c);
+      },
+      drive: function(q, click, wait){
+        click(q("#btnStart"));
+        q("#btnPlay").disabled = false;
+        click(q("#btnPlay"));
+        var first;
+        return wait(400).then(function(){
+          first = window.FakeSR.last;
+          click(q("#btnQuit"));
+          click(q("#btnAgain"));
+          return until(function(){ var r = window.FakeSR.last; return r && r !== first && r.onresult; },
+                       1500, "Play Again never listened");
+        }).then(function(){
+          var rec = window.FakeSR.last;
+          rec.emit(0, "fan", true);
+          return wait(1000).then(function(){ rec.emit(1, "fan", true); });
+        }).then(function(){
+          var mic = q("#uiMic");
+          must(mic.textContent.indexOf("The word is") !== -1, "no reveal after two misses: " + mic.textContent);
+          must(mic.querySelector(".chunkword"), "the reveal lost the syllables: " + mic.textContent);
+          must(mic.textContent.indexOf("fan·tas·tic") !== -1, "the reveal split it as " + mic.textContent);
+        });
+      } };
+  }
+  /* Blend it with sounds that finish at once, so a round's pauses are its
+     own timers and nothing else. `play` is one game's moves on a one-word
+     round (w); it ends with End game and Play Again onto two words, and
+     whatever the first round left running must not move the second. */
+  function blendItAgain(play){
+    return { engine: "BlendItGame", list: "nonsense-1-blendit", fake: true,
+      cfg: function(c){
+        var w = c.words.map(function(e){ return window.GameCore.parseEntry(e).word; });
+        window.__w = w;
+        c.words = [w[0]];
+        c.nextRound = function(){ return [w[0], w[1]]; };
+        window.GameCore.phonemeAudio = function(){
+          var gen = 0;
+          return Promise.resolve({
+            estimate: function(){ return 30; },
+            has: function(){ return true; },
+            tokens: [],
+            cancel: function(){ gen++; },
+            play: function(){
+              var mine = ++gen;
+              return new Promise(function(r){ setTimeout(function(){ r(mine === gen); }, 30); });
+            }
+          });
+        };
+      },
+      drive: function(q, click, wait){
+        function listening(){
+          var rec = window.FakeSR.last;
+          return /Say the word/.test(q("#uiHint").textContent) && rec && rec.onresult;
+        }
+        return until(function(){ return !q("#btnStart").disabled; }, 500, "Start never came on").then(function(){
+          click(q("#btnStart"));
+          q("#btnPlay").disabled = false;
+          click(q("#btnPlay"));
+          return until(listening, 1200, "the first round never listened");
+        }).then(function(){
+          return play(q, click, wait, listening);
+        }).then(function(){
+          must(q("#s-end").classList.contains("on"), "End game didn't end the round");
+          click(q("#btnAgain"));
+          must(q("#uiCount").textContent === "1/2", "Play Again started at " + q("#uiCount").textContent);
+          return wait(1700);
+        }).then(function(){
+          must(q("#s-play").classList.contains("on"), "the new round ended by itself");
+          must(q("#uiCount").textContent === "1/2",
+            "the old round's timer moved the new one on: " + q("#uiCount").textContent);
+        });
+      } };
+  }
   // Two misses on a one-word round of red words 1, then `then` on the say-back.
   function sayBack(word, then){
     return { engine: "BlendGame", list: "red-1-say", fake: true,
@@ -572,9 +665,14 @@
       } },
     /* A run the connection dropped out of is shown but not saved: a
        reading rate the mic wasn't there for would put a cliff in the
-       teacher's trend line. */
+       teacher's trend line. "Not saved" covers the words too: the one
+       read before the drop must not reach the scheduler either. */
     "fluency-net": { engine: "FluencyGame", list: "blends-end-1-fluency",
-      fake: true, cfg: function(c){ c.onFluency = function(){ window.__savedRun = true; }; },
+      fake: true, cfg: function(c){
+        c.onFluency = function(){ window.__savedRun = true; };
+        window.__words = [];
+        c.onResult = function(w, ok){ window.__words.push(w + (ok ? "+" : "-")); };
+      },
       drive: function(q, click){
         click(q("#btnStart"));
         q("#btnPlay").disabled = false;
@@ -587,17 +685,27 @@
         click(q("#btnDone"));
         if(window.__savedRun) throw new Error("a run with a dropped connection was saved");
         if(q("#uiSummary").textContent.indexOf("wasn't saved") === -1) throw new Error("the student wasn't told");
+        must(!window.__words.length, "an unsaved run still sent its words: " + window.__words.join(" "));
       } },
-    // …and one where the mic heard nothing at all.
+    // …and one where the mic heard nothing at all, so Space gave up on
+    // two words. Those two are not misses to keep.
     "fluency-silent": { engine: "FluencyGame", list: "blends-end-1-fluency",
-      fake: true, cfg: function(c){ c.onFluency = function(){ window.__savedRun = true; }; },
+      fake: true, cfg: function(c){
+        c.onFluency = function(){ window.__savedRun = true; };
+        window.__words = [];
+        c.onResult = function(w, ok){ window.__words.push(w + (ok ? "+" : "-")); };
+      },
       drive: function(q, click){
         click(q("#btnStart"));
         q("#btnPlay").disabled = false;
         click(q("#btnPlay"));
+        document.dispatchEvent(new KeyboardEvent("keydown", { key:" " }));
+        document.dispatchEvent(new KeyboardEvent("keydown", { key:" " }));
+        must(q("#uiWrong").textContent === "2", "Space didn't skip: missed = " + q("#uiWrong").textContent);
         click(q("#btnDone"));
         if(window.__savedRun) throw new Error("a run with nothing heard was saved");
         if(q("#uiSummary").textContent.indexOf("didn't hear") === -1) throw new Error("the student wasn't told");
+        must(!window.__words.length, "an unsaved run still sent its words: " + window.__words.join(" "));
       } },
     // The missed words on a list the computer can't say are shown, not
     // offered as buttons that would read them out.
@@ -617,18 +725,55 @@
         });
         must(q("#uiMissHint").style.display === "none", "the results still say \"Click one to hear it\"");
       } },
-    // A normal run is still saved.
+    // A normal run is still saved, words and all, and the words go
+    // before the rate (the rate's save is the one that commits).
     "fluency-saved": { engine: "FluencyGame", list: "blends-end-1-fluency",
-      fake: true, cfg: function(c){ c.onFluency = function(){ window.__savedRun = true; }; },
+      fake: true, cfg: function(c){
+        window.__words = [];
+        c.onFluency = function(){ window.__savedRun = true; window.__wordsAtRate = window.__words.length; };
+        c.onResult = function(w, ok){ window.__words.push(w + (ok ? "+" : "-")); };
+      },
       drive: function(q, click){
         click(q("#btnStart"));
         q("#btnPlay").disabled = false;
         click(q("#btnPlay"));
-        window.FakeSR.last.emit(0, q("#wg0").textContent + " " + q("#wg1").textContent, true);
+        var w = [q("#wg0").textContent, q("#wg1").textContent, q("#wg2").textContent];
+        window.FakeSR.last.emit(0, w[0] + " " + w[1], true);
+        document.dispatchEvent(new KeyboardEvent("keydown", { key:" " }));
         click(q("#btnDone"));
         if(!window.__savedRun) throw new Error("a good run wasn't saved");
+        var want = [w[0] + "+", w[1] + "+", w[2] + "-"].join(" ");
+        must(window.__words.join(" ") === want, "the run sent " + (window.__words.join(" ") || "no words") + ", wanted " + want);
+        must(window.__wordsAtRate === 3, "the rate was saved before its words");
       } },
-    "blendit":    { engine: "BlendItGame", list: "nonsense-1-blendit" }
+    "blendit":    { engine: "BlendItGame", list: "nonsense-1-blendit" },
+
+    /* Say it, Play Again: a word that was not in the first draw keeps its
+       syllables. Once through the new draw itself (no whole list given),
+       and once through the whole list with the draw as plain words, the
+       way the comeback deck hands them over. */
+    "say-again-chunks": sayAgainChunks("fan·tas·tic", function(c){ delete c.allWords; }),
+    "say-again-chunks-all": sayAgainChunks("fantastic", function(){}),
+
+    /* Blend it, End game inside the pause after an answer, then Play
+       Again: the old round's timer used to fire into the new round and
+       move it on a word. Once after a right answer… */
+    "blendit-again": blendItAgain(function(q, click){
+      window.FakeSR.last.emit(0, window.__w[0], true);
+      must(/correct/.test(q("#wordCard").className), "the right answer wasn't taken");
+      click(q("#btnQuit"));
+    }),
+    // …and once during the reveal after two misses.
+    "blendit-again-reveal": blendItAgain(function(q, click, wait, listening){
+      window.FakeSR.last.emit(0, "zzz", true);
+      return wait(1150).then(function(){
+        return until(listening, 1200, "no second try after the first miss");
+      }).then(function(){
+        window.FakeSR.last.emit(0, "zzz", true);
+        must(/The word was/.test(q("#uiHint").textContent), "no reveal after two misses");
+        click(q("#btnQuit"));
+      });
+    })
   };
 
   /* Stands in for Chrome's SpeechRecognition. Only what the engine

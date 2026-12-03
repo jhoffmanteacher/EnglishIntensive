@@ -439,6 +439,13 @@ Cards shows the chunked form on the **back**, after the cold read of the
 front; Match It strips the dots, since a dotted tile would give the split
 away and mark itself out from its distractors.
 
+An engine has to keep the chunks for **every** entry it is handed, not just
+the first draw: Play Again brings a fresh draw, and the comeback deck brings
+plain words from earlier days. Say It reads the chunks off the whole list
+(`cfg.allWords`) at the start and off each new draw, so the syllable reveal
+survives both (`say-again-chunks` and `say-again-chunks-all` in
+`tools/boot-check.html`).
+
 ### Pages
 
 `cards-game.html`, `match-game.html`, `say-game.html`,
@@ -1665,7 +1672,9 @@ result is scored from a snapshot of the run taken before it was first seen,
 and a revision rolls back to that snapshot and rescores from scratch. Nothing
 reaches the scheduler until the result goes final: a stat write can't be
 rolled back, and reporting a word wrong on a guess about to be withdrawn is
-worse than reporting it a moment late.
+worse than reporting it a moment late. A final result is still only queued:
+the words go to the scheduler when the run ends, and only if it is kept (see
+*What gets stored*).
 
 That path is the one mic behaviour that *can* be tested headlessly, and
 `tools/boot-check.sh` does: a fake recogniser emits a bad interim and then
@@ -1697,8 +1706,17 @@ is changing.
 at any point in the minute, or the recogniser heard nothing at all, the end
 screen shows what happened and says the run wasn't saved — no rate, no
 round, no "since last time". A dropped connection isn't a slower reader,
-and saving it would put a cliff in the trend line. Driven in
-`tools/boot-check.html` (`fluency-net`, `fluency-silent`, `fluency-saved`).
+and saving it would put a cliff in the trend line.
+
+"Not saved" includes the **words**. Every per-word result waits in a queue
+until the run ends, and `finish()` hands the queue over just before the rate
+(whose save is the one that commits) or drops it with the rate. Sending each
+word as it went final, the way the other modes do, meant a connection that
+dropped at second 45 dropped after forty words had already reached the
+scheduler, and a silent run's Space presses still counted as misses. A run
+left before it ends (Home, a closed tab) keeps nothing either, the same as
+its rate. Driven in `tools/boot-check.html` (`fluency-net`, `fluency-silent`,
+`fluency-saved`).
 
 The student page draws one inline-SVG sparkline per fluency list (no
 library, no axes, no labels — the question is "is this going up", and the
@@ -1751,6 +1769,13 @@ letters light up with them**, in order, using `phonemeSpans` — *that* sound
 is spelled by *those* letters, the join the whole game exists to make. Then
 the whole word, spoken; nothing for the nonsense list, where a synthesiser
 handed "vab" says "verb".
+
+Every pause after an answer is a timer (1.2 s after a right answer, the
+reveal after a second miss), and each one notes the **round** it was made
+in. End game then Play Again inside that pause used to let the old round's
+timer move the new round on a word, or put the old word's letters on the new
+card; `playingNow()` couldn't tell the two rounds apart, and the round number
+can (`blendit-again`, `blendit-again-reveal` in `tools/boot-check.html`).
 
 Offered on the nonsense words only (retired on the two blends families;
 see *Retired modes*). `blend-it-game.js` + `blend-it-game.html`.

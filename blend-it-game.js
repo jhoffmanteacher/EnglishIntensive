@@ -203,6 +203,14 @@ window.BlendItGame = (function(){
     var queue = [], idx = 0, score = 0, streak = 0, best = 0, right = 0;
     var missed = [], tries = 0, busy = true, playing = false;
     var answered = false;   // this word already counted (right, or revealed): End game must keep it
+    /* Which round this is. Every pause after an answer is a timer, and
+       End game then Play Again inside that pause used to let the old
+       round's timer move the NEW round on a word (or say the old word
+       over it). playingNow() can't tell the two rounds apart; this can.
+       A callback notes the round it was made in and does nothing if a
+       new one has started since. */
+    var round = 0;
+    function sameRound(r){ return r === round && playingNow(); }
     var audio = null;                 // the clip player, or null
     var snd = Core.sounds({ onPlay: function(ms){ holdMic(ms + 120); } });
 
@@ -244,10 +252,14 @@ window.BlendItGame = (function(){
       if(!audio) return Promise.resolve(false);
       var spans = spansOf(word);
       var tokens = spans.map(function(s){ return s.ph; });
+      // A run cut off by End game can still be ticking when Play Again
+      // has drawn the next round's dots; it must not light them, or put
+      // the old word's letters on a card that is meant to be blank.
+      var r = round;
       litDot(-1, "reset");
       var step = 0;
       var timer = setInterval(function(){
-        if(step >= spans.length){ clearInterval(timer); litDot(-1); return; }
+        if(r !== round || step >= spans.length){ clearInterval(timer); if(r === round) litDot(-1); return; }
         litDot(step);
         if(showLetters) litLetters(word, spans, step);
         step++;
@@ -258,6 +270,7 @@ window.BlendItGame = (function(){
       holdMic(audio.estimate(tokens, gap));
       return audio.play(tokens, gap).then(function(ok){
         clearInterval(timer);
+        if(r !== round) return false;
         litDot(-1);
         if(showLetters) litLetters(word, spans, -1);
         holdMic(MIC_SETTLE);
@@ -323,6 +336,7 @@ window.BlendItGame = (function(){
     }
 
     function startGame(list){
+      round++;
       queue = shuffled(list.map(function(e){ return Core.parseEntry(e).word; }));
       idx = 0; score = 0; streak = 0; best = 0; right = 0; missed = []; tries = 0;
       prog.reset();
@@ -368,7 +382,8 @@ window.BlendItGame = (function(){
         Core.popup($("popup"), "✓ +" + pts, "#3ddc97");
         snd.good();
       }
-      setTimeout(function(){ busy = false; next(); }, 1200);
+      var r = round;
+      setTimeout(function(){ if(!sameRound(r)) return; busy = false; next(); }, 1200);
     }
 
     function handleWrong(heardText){
@@ -378,6 +393,7 @@ window.BlendItGame = (function(){
       renderCombo();
       tries++;
       var word = queue[idx];
+      var r = round;
       var said = Core.normalize(heardText);
       reportHeard(word, said);
       $("wordCard").className = "wordcard wrong";
@@ -388,7 +404,7 @@ window.BlendItGame = (function(){
         $("uiMic").innerHTML = "Not that one — listen again." +
           (said ? '<br><span class="heard">I heard: ' + Core.escapeHtml(said) + "</span>" : "");
         setTimeout(function(){
-          if(!playingNow()) return;
+          if(!sameRound(r)) return;
           $("wordCard").className = "wordcard";
           promptWord();
         }, 1100);
@@ -405,12 +421,12 @@ window.BlendItGame = (function(){
       $("uiMic").innerHTML = (said ? '<span class="heard">I heard: ' + Core.escapeHtml(said) + "</span>" : "") ;
       $("uiWord").className = "revealword shown";
       playSounds(word, SLOW_GAP, true).then(function(){
-        if(!playingNow()) return;
+        if(!sameRound(r)) return;
         $("uiWord").textContent = word;
         // Nothing to say for a made-up word: a synthesiser handed "vab"
         // guesses, and it guesses "verb".
         if(SPEAK) say(word, 0.85);
-        setTimeout(function(){ busy = false; next(); }, SPEAK ? 1500 : 900);
+        setTimeout(function(){ if(!sameRound(r)) return; busy = false; next(); }, SPEAK ? 1500 : 900);
       });
     }
 
