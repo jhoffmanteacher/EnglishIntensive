@@ -1157,7 +1157,9 @@ student:
   *fresh* (words that had a miss first, then five right: solid only because
   *Solid* forgives old misses, up to exactly the bar; then, half the time, one
   of them misses and comes back with two right, not solid, or three, solid),
-  and half the time the one-sequence opening finishes its first way that way.
+  and half the time the one-sequence opening finishes its first way that way,
+  without the slip back, so the way is at the bar and the opening still tests
+  S10.
 
 Seven families (`--list`) play seeded schedules: one-sequence, two-sequences,
 teacher-steps-in, re-plan, bulk, roster-first and stop. A student given Other
@@ -1897,8 +1899,10 @@ With the run, rounds to finish one way of a 20-word list (median, and 10th to
 
 What still makes solid mean something: the top box takes at least five
 first-try rights to reach, each miss moves a word down one box, and the next
-miss takes a solid word out of the top box, so it must be read right three
-times in a row again to come back. The lifetime half
+miss takes a solid word out of the top box. One right puts it back in the
+top box; it is solid again once three in a row are right, or sooner if it is
+still at 90 % overall. Several misses in a row move it down several boxes,
+and then it takes more rights to climb back. The lifetime half
 is kept so the new rule only ever says yes more often than the old one: no
 word that was solid stops being solid, and nobody's count went down the day it
 changed (a test in `tests.html` checks this over thousands of random histories).
@@ -2888,9 +2892,11 @@ students met it: three students on one 20-word list is 20 words, not 60.
 It is also a slightly **looser** line than the one on the Students table.
 `adaptive.js` calls a word shaky when it is not solid and first-try accuracy
 is under 60 %; `patternRows()` in `teacher.js` counts a word as one to
-reteach at under 70 %. The two were never unified, so a word at 65 % is
-uncounted in a student's "shaky" total and counted in the by-pattern
-table. `overview.html` tells teachers the same thing in one sentence; if you
+reteach when it is not solid and under 70 %. The two were never unified, so a
+word at 65 % is uncounted in a student's "shaky" total and counted in the
+by-pattern table. Both skip a solid word: since solid forgives old misses
+(see *Solid*), a word can be solid at 63 % lifetime, and the Trouble spots
+word table skips it too. `overview.html` tells teachers the same thing in one sentence; if you
 ever move one threshold, move both and update both documents.
 
 The **Most common error** column comes from the seven kinds `diagnose()` can

@@ -2120,6 +2120,11 @@
        row("initial blend").shaky, 1);
     eq("a pattern nobody has practised isn't invented", row("multisyllable"), null);
     eq("no students, no rows", T2.patternRows([]).length, 0);
+    // Solid forgives old misses, and so does the reteach count: 5 of 8, top box, five in a row.
+    eq("a solid word with old misses is not one to reteach",
+       T2.patternRows([{ uid:"c", stats: { "final-blends|gasp": st({n:8,r:5,w:3,s:5,box:5}) } }])[0].shaky, 0);
+    eq("…the same word one right short of solid is",
+       T2.patternRows([{ uid:"c", stats: { "final-blends|gasp": st({n:7,r:4,w:3,s:2,box:5}) } }])[0].shaky, 1);
 
     eq("the kinds read as a teacher would write them", T2.kindText("missing"), "dropped a sound");
     eq("an unknown kind passes through rather than blanking a cell", T2.kindText("zzz"), "zzz");

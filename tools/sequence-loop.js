@@ -1317,11 +1317,12 @@
         });
       });
       said = kind + " " + SECTION_NAME[k] + " step " + (pos.index + 1) + " (" + step.ids.join(", ") + ")";
-    } else if(kind === "fresh"){
+    } else if(kind === "fresh" || kind === "fresh-exact"){
       /* Old misses forgiven (README "Solid"). On every open way of the list they are on below the bar, words that are
          not solid get a miss and then five right — top box, five in a row, 5 of 6 or worse lifetime: solid now, never
-         under the old lifetime-only rule — until the way is exactly at the bar. Then, half the time, one of those words
-         slips (a miss) and comes back with two right (top box, but only two in a row: not solid) or three (solid). */
+         under the old lifetime-only rule — until the way is exactly at the bar. Then, for "fresh" half the time, one of
+         those words slips (a miss) and comes back with two right (top box, but only two in a row: not solid) or three
+         (solid). "fresh-exact" never slips, so the way is left at the bar (the one-sequence opening). */
       if(!p || pos.finished) return "nothing to forgive";
       var fstep = p.steps[pos.index], forgiven = [];
       fstep.ids.filter(function(id){ return shown.indexOf(id) !== -1 && total(id) > 0 && solidCount(s.stats, id) < needOf(p.bar, total(id)); }).forEach(function(id){
@@ -1333,7 +1334,7 @@
           fw.push(w); fcount++;
         });
         var back = "";
-        if(fw.length && r.chance(0.5)){
+        if(kind === "fresh" && fw.length && r.chance(0.5)){
           var sw = r.pick(fw), times = r.chance(0.5) ? 2 : 3;
           record(c, s, id, sw, false);
           for(var z = 0; z < times; z++) record(c, s, id, sw, true);
@@ -1858,11 +1859,11 @@
     var r = c.rng, s0 = c.students[0], live = function(){ return !s0.pending; };
     var withPlan = function(k){ return function(){ return live() && !!s0.plans[k]; }; };
     /* One way at a time: Red Words (Cards, then Say it) given, the first way finished (half the time by words that
-       had a miss first, which only a forgiving "solid" counts), the next one opens and is played, then the first
-       slips below the bar — the way they played must stay. */
+       had a miss first, which only a forgiving "solid" counts: "fresh-exact", which leaves it at the bar), the next
+       one opens and is played, then the first slips below the bar — the way they played must stay. */
     if(c.fam === "one-sequence" && r.chance(0.7)) return [
       function(){ return live() && !s0.plans[0] ? { kind: "edit", s: s0, edits: [{ k: 0, op: "give-red" }], label: "Give Red Words to " + s0.letter + ", Save" } : null; },
-      function(){ return withPlan(0)() ? { kind: "practise", s: s0, what: r.chance(0.5) ? "fresh" : "finish", k: 0 } : null; },
+      function(){ return withPlan(0)() ? { kind: "practise", s: s0, what: r.chance(0.5) ? "fresh-exact" : "finish", k: 0 } : null; },
       function(){ return withPlan(0)() ? { kind: "practise", s: s0, what: "touch", k: 0 } : null; },
       function(){ return withPlan(0)() ? { kind: "practise", s: s0, what: "slip", k: 0 } : null; }
     ];
