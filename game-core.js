@@ -1452,9 +1452,9 @@ window.GameCore = (function(){
      one name. Now the line it opened on comes back as a row marked `bad`,
      with no cells, and reading starts again on the next line. That
      happens when the file ends inside the quote, or when the next line
-     inside it starts like a new student (a number, then the delimiter):
-     a real line break in a Notes cell doesn't, and a stray quote just
-     before the next student's row does.
+     inside it is a whole row of its own (as many delimiters as the first
+     row has): a real line break in a Notes cell isn't, and the next
+     student's row after a stray quote is.
 
      Each row carries `line`, its line in the file, for the error list. */
   function parseDelimited(text, delim){
@@ -1471,8 +1471,7 @@ window.GameCore = (function(){
   }
   function readRows(s, delim){
     var rows = [], row = [], cell = "", inQ = false, i = 0, rowStart = 0, qAt = 0;
-    var d = delim.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    var newRow = new RegExp('^[ \\t]*"?\\d+"?[ \\t]*' + d);
+    var width = 0;   // cells in the first row: the header, as a rule
     // Line numbers, counted forward from the last one asked for.
     var cPos = 0, cLine = 1;
     function lineAt(pos){
@@ -1480,7 +1479,26 @@ window.GameCore = (function(){
       for(; cPos < pos; cPos++) if(s.charAt(cPos) === "\n") cLine++;
       return cLine;
     }
-    function push(r){ r.line = lineAt(rowStart); rows.push(r); }
+    function push(r){ r.line = lineAt(rowStart); if(!width && r.some(function(c){ return String(c).trim(); })) width = r.length; rows.push(r); }
+    // Does the line starting at `at` look like a whole row of its own:
+    // as many delimiters, outside quotes, as the first row has? A line
+    // break inside a Notes cell ("Meds:\n2, daily") has fewer.
+    function looksLikeRow(at){
+      if(width < 2) return true;
+      var n = 0, q = false, empty = true, j, c;
+      for(j = at; j < s.length; j++){
+        c = s.charAt(j);
+        if(q){
+          if(c === '"'){ if(s.charAt(j+1) === '"') j++; else q = false; }
+          continue;
+        }
+        if(c === "\n") break;
+        if(c === '"' && empty){ q = true; continue; }
+        if(c === delim){ n++; empty = true; continue; }
+        if(c !== " " && c !== "\t") empty = false;
+      }
+      return n >= width - 1;
+    }
     // The row whose quote opened at qAt is bad: keep its first line as
     // text, and go on from the line after the one the quote opened on.
     function bad(){
@@ -1500,7 +1518,7 @@ window.GameCore = (function(){
           if(s.charAt(i+1) === '"'){ cell += '"'; i += 2; continue; }
           inQ = false; i++; continue;
         }
-        if(ch === "\n" && newRow.test(s.slice(i + 1, i + 64))){ bad(); continue; }
+        if(ch === "\n" && looksLikeRow(i + 1)){ bad(); continue; }
         cell += ch; i++; continue;
       }
       if(ch === '"' && !cell.trim()){ cell = ""; inQ = true; qAt = i; i++; continue; }

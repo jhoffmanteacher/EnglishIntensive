@@ -2801,9 +2801,11 @@ only ever picks a class (see above) and is not stored. Any other column is
 ignored: which games a student gets is chosen on the dashboard, not in the
 export.
 
-A value shaped like a period is read as one (`Period 3`, `Per. 03`, `3rd`,
-`1st Period` → `3`… `2b` → `2B`, `P1(A)` → `1A`, `1(A-E)` → `1`), so 2A and 2B
-stay two classes. Anything else depends on the column (`normalizePeriod(v,
+A value shaped like a period is read as one (`Period 3`, `Per. 03` and `3rd`
+are 3, `1st Period` is 1, `2b` is 2B, `P1(A)` is 1A and `1(A-E)` is 1), so 2A
+and 2B stay two classes when the teacher has a class for each. A period like
+2A that matches no class goes to the teacher's *Period 2* before a new class
+is made. Anything else depends on the column (`normalizePeriod(v,
 weak)`). From a real *Period* column the first number is still the period
 (*Period 1 - Room 104* is 1). From a *Class*, *Section* or *Block* column it is
 a course title (*English 9 Intensive*), not period 9, so the row has no period
@@ -2822,8 +2824,8 @@ A quote opens a quoted cell only at the start of a cell; in the middle of a
 name it is just a character. A quoted cell may hold a line break (Excel
 quotes a Notes cell that has one), but a quote that never closes used to
 swallow the rest of the file into one name. Now, when the file ends inside a
-quote, or the next line inside it starts like a new student (a number, then
-the delimiter), the line the quote opened on is listed as *a quote mark is
+quote, or the next line inside it is a whole row of its own (as many
+delimiters as the first row has), the line the quote opened on is listed as *a quote mark is
 never closed* and left out, and reading carries on at the next line. A stray
 quote in the header row stops the import with one message, since the
 columns can't be trusted. Error lines are lines in the file, blank ones

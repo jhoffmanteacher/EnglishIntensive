@@ -1479,6 +1479,17 @@
       var r = P('Student ID,Name,Period,Notes\n102345,Ana Ruiz,3,"IEP\nSee file"\n102346,Sam Lee,4,');
       eq("a Notes cell with a line break keeps its student", r.rows.map(function(x){ return x.id; }).join(","), "102345,102346");
       eq("…and adds no error", r.errors.length, 0);
+      // Its second line starting with a number is still part of the note.
+      var meds = P('Student ID,Name,Period,Notes\n102345,Ana Ruiz,3,"Meds:\n2, daily"\n102346,Sam Lee,4,');
+      eq("…even after a blank first line",
+         P('\nStudent ID,Name,Period,Notes\n102345,Ana Ruiz,3,"IEP\nSee file"\n102346,Sam Lee,4,').rows.length, 2);
+      eq("a note line that starts with a number is not a student",
+         meds.rows.map(function(x){ return x.id; }).join(",") + "/" + meds.errors.length, "102345,102346/0");
+      // Name first: the next row after a stray quote is still a row.
+      var nf = P('Name,Student ID,Period\n"Ruiz Ana,102345,3\nLee Sam,102346,4\n"Kim Bo,102347,5\nZed A,102349,6');
+      eq("in a name-first file a stray quote loses only its own lines",
+         nf.rows.map(function(x){ return x.id; }).join(","), "102346,102349");
+      eq("…and both are listed", nf.errors.map(function(e){ return e.line; }).join(","), "2,4");
     })();
     eq("a quote in the middle of a name is just a quote",
        P('id,name,period\n1,O"Brien Sam,3\n2,Kim Bo,4').rows.map(function(x){ return x.name; }).join("|"), 'O"Brien Sam|Kim Bo');
@@ -3729,6 +3740,8 @@
        T.importTargets([{ id:"1", name:"One", email:"1@seq.org", period:"5" }], "", "", mine).target["1@seq.org"], "z");
     eq("choosing a class still moves a row with no period",
        T.importTargets([{ id:"1", name:"One", email:"1@seq.org", period:"" }], "z", "", mine).target["1@seq.org"], "z");
+    eq("a period like 1A goes to Period 1 when there is no 1A class",
+       T.importTargets([{ id:"9", name:"Nine", email:"9@seq.org", period:"5A" }], "", "", mine).target["9@seq.org"], "z");
     eq("a period like 2A makes a class called Period 2A",
        T.importTargets([{ id:"9", name:"Nine", email:"9@seq.org", period:"2A" }], "", "", mine).target["9@seq.org"], "new:Period 2A");
     eq("…and a course title is its own class name",

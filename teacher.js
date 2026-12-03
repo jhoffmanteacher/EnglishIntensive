@@ -762,9 +762,16 @@
         var cur = currentClassOf(r.email);
         if(cur && ids.indexOf(cur) !== -1){ out.target[r.email] = cur; return; }
       }
-      var hit = ids.filter(function(id){
-        return r.period ? nameMatchesPeriod(className(id), r.period) : low(className(id)) === low(NO_CLASS_NAME);
-      })[0];
+      function match(p){
+        return ids.filter(function(id){
+          return p ? nameMatchesPeriod(className(id), p) : low(className(id)) === low(NO_CLASS_NAME);
+        })[0];
+      }
+      var hit = match(r.period);
+      // "1A" (PowerSchool's 1(A), or an A-day section) goes to a class
+      // made for it when there is one, else to the teacher's "Period 1"
+      // rather than a new class away from the one they already have.
+      if(!hit && /^\d+[A-Z]$/.test(r.period)) hit = match(r.period.slice(0, -1));
       out.target[r.email] = hit || fresh(r.period ? newClassNameFor(r.period) : NO_CLASS_NAME);
     });
     return out;
