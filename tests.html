@@ -1382,10 +1382,10 @@
       eq("a real Period column beats a Class column", both.rows[0].period, "3");
       eq("…whichever order they come in",
          P("Student ID,Name,Period,Class\n1,Ana Ruiz,3,English 9 Intensive").rows[0].period, "3");
-      // A lone Class column still picks the class, but a course title is
-      // kept whole: it used to come out as period 9.
-      eq("a lone Class column keeps a course title whole",
-         P("Student ID,Name,Class\n1,Ana Ruiz,English 9 Intensive").rows[0].period, "English 9 Intensive");
+      // A lone Class column still picks the class when it holds periods,
+      // but a course title is no period at all: it used to come out as 9.
+      eq("a course title in a lone Class column is not period 9",
+         P("Student ID,Name,Class\n1,Ana Ruiz,English 9 Intensive").rows[0].period, "");
       eq("…and a lone Class column of periods is still read as periods",
          P("Student ID,Name,Class\n1,Ana Ruiz,Period 4").rows[0].period, "4");
       eq("…and Section loses to Period too",
@@ -1429,6 +1429,16 @@
     eq("Student No counts", P("Student No,Name\n7,A B").rows[0].id, "7");
     eq("Perm # counts", P("Perm #,Name\n7,A B").rows[0].id, "7");
     eq("District ID counts", P("District ID,Student Name\n7,A B").rows[0].id, "7");
+    eq("…but loses to a Student ID column",
+       P("District ID,Student ID,Name\n99,7,A B").rows[0].id, "7");
+    eq("a row-number # column is not the ID",
+       P("#,Student ID,Name,Period\n1,102345,Ana Ruiz,3\n2,102346,Sam Lee,4").rows.map(function(x){ return x.id; }).join(","), "102345,102346");
+    eq("…and with no other ID column, nothing is guessed",
+       P("#,Name,Period\n1,Ana Ruiz,3").rows.length, 0);
+    eq("a plain Number column loses to Student ID",
+       P("Number,Student ID,Name\n1,102345,Ana").rows[0].id, "102345");
+    eq("School ID is the school's code, not the student's",
+       P("School ID,Student ID,Student Name,Period\n42,102345,Ana Ruiz,3\n42,102346,Sam Lee,4").rows.map(function(x){ return x.id; }).join(","), "102345,102346");
     eq("…and a header with those has no errors", P("ID Number,Name,Period\n102345,Ana Ruiz,3").errors.length, 0);
     (function(){
       // State ID is a different number from the one students sign in
@@ -1436,7 +1446,7 @@
       var r = P("State ID,Name,Period\n5,Ana Ruiz,3\n6,Sam Lee,4");
       eq("a State ID is not the sign-in ID", r.rows.length, 0);
       eq("…and it is one clear message, not one per row", r.errors.length, 1);
-      eq("…that names the missing column", /ID number column/.test(r.errors[0].message), true);
+      eq("…that names the missing column", /student ID column/.test(r.errors[0].message), true);
       eq("…and knows the first line was a header", r.hadHeader, true);
     })();
 
@@ -1454,6 +1464,21 @@
       var mid = P('id,name,period\n1,"bad,3\n2,"Ruiz, Ana",4\n3,Kim Bo,5');
       eq("a stray quote doesn't pair up with the next line's quotes",
          mid.rows.map(function(x){ return x.id + ":" + x.name; }).join("|"), "2:Ruiz, Ana|3:Kim Bo");
+      var head = P('Student ID,"Last Name,First Name,Grade,Period\n102345,Ruiz,Ana,9,3\n102346,Lee,Sam,10,4');
+      eq("a stray quote in the header row imports nothing", head.rows.length, 0);
+      eq("…and says so once", head.errors.length + ":" + /first line/.test(head.errors[0].message), "1:true");
+      var tabs = P('id\tname\tperiod\n1\t"A B\t3\n2\tC D\t4');
+      eq("…in a tab file too", tabs.rows.map(function(x){ return x.id; }).join(",") + "/" + tabs.errors.length, "2/1");
+      var gaps = P('id,name\n\n1,A B\n\n2,"C D');
+      eq("error lines are lines in the file, blank ones counted", gaps.errors[0].line, 5);
+      eq("…and so are the rows'", gaps.rows[0].line, 3);
+    })();
+    (function(){
+      // Excel quotes a cell with a line break in it. That is a real cell,
+      // not a stray quote.
+      var r = P('Student ID,Name,Period,Notes\n102345,Ana Ruiz,3,"IEP\nSee file"\n102346,Sam Lee,4,');
+      eq("a Notes cell with a line break keeps its student", r.rows.map(function(x){ return x.id; }).join(","), "102345,102346");
+      eq("…and adds no error", r.errors.length, 0);
     })();
     eq("a quote in the middle of a name is just a quote",
        P('id,name,period\n1,O"Brien Sam,3\n2,Kim Bo,4').rows.map(function(x){ return x.name; }).join("|"), 'O"Brien Sam|Kim Bo');
@@ -1502,9 +1527,18 @@
     eq("“2A” stays 2A", C.normalizePeriod("2A"), "2A");
     eq("…so 2A and 2B are two classes", C.normalizePeriod("2B"), "2B");
     eq("“Period 2b” is 2B", C.normalizePeriod("Period 2b"), "2B");
-    eq("a course title is not a period number", C.normalizePeriod("English 9 Intensive"), "English 9 Intensive");
-    eq("“3 - English” is kept as written", C.normalizePeriod("3 - English"), "3 - English");
-    eq("a three-digit room number is not a period", C.normalizePeriod("104"), "104");
+    eq("“1st Period” is 1", C.normalizePeriod("1st Period"), "1");
+    eq("“3rd Per” is 3", C.normalizePeriod("3rd Per"), "3");
+    eq("“2nd Pd” is 2", C.normalizePeriod("2nd Pd"), "2");
+    eq("“Mod 3” is 3", C.normalizePeriod("Mod 3"), "3");
+    eq("“P1(A)” is 1A", C.normalizePeriod("P1(A)"), "1A");
+    eq("“1(A-E)”, every day, is 1", C.normalizePeriod("1(A-E)"), "1");
+    eq("in a Period column the first number still counts", C.normalizePeriod("Period 1 - Room 104"), "1");
+    eq("in a Class column a course title is no period", C.normalizePeriod("English 9 Intensive", true), "");
+    eq("…but a period there is still a period", C.normalizePeriod("Period 3", true), "3");
+    eq("…and a period called A is still A", C.normalizePeriod("A", true), "A");
+    eq("“1st Period” in a file is period 1",
+       P("Student ID,Name,Period\n102345,Ana Ruiz,1st Period").rows[0].period, "1");
   })();
 
   /* ══════════════════════════════════════════════════════════════════

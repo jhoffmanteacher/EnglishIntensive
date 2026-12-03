@@ -137,10 +137,11 @@ change the rules let a student make to those fields), and from then on the
 class's list queries find them. The import asks which class: by default it
 matches the file's period column to a class name of the teacher's ("3" ↔
 *3*, *Period 3*, *P3*, *P3 Intensive*), creating *Period 3* if nothing
-matches; a row with no period stays in the class it is already in when that
-is one of the importer's, and otherwise goes to *No class yet* (a file with no
-period column used to move a whole class out of its real one, and away from
-a co-teacher); or one chosen class; or a new one. One student, one class: the import first `get()`s every address
+matches. Or it puts everyone in one chosen class, or in a new one. With the
+default, a row with no period stays in the class it is already in when that
+is one of the importer's, and otherwise goes to *No class yet*. (A file with
+no period column used to move a whole class out of its real one, and away
+from a co-teacher.) One student, one class: the import first `get()`s every address
 not already on the teacher's roster, and the rules answer a get of a row in
 somebody else's class with *permission-denied* — that refusal is the
 answer. Those rows are skipped and reported ("already in another class —
@@ -2791,29 +2792,42 @@ first sign-in agree about.
 an SIS export is never the same twice: comma, tab or semicolon (sniffed);
 quoted fields with commas inside names; a BOM; Windows line endings; `Perm
 ID` or `Local ID` or `Student Number` or `ID Number` or `Student ID #`
-(`normHeader` reads `#`, `No.` and `Num` as *number*); one *Name* column or
-*Last* plus *First*; `Period 3` or `P3` or `3rd` or `2A`. With no header row
+(`normHeader` reads `#`, `No.` and `Num` after a word as *number*); one
+*Name* column or *Last* plus *First*; `Period 3`, `P3`, `3rd`, `1st Period`,
+`Mod 3`, `P1(A)` or `2A`. With no header row
 at all it reads the columns by shape — the all-digits column is the ID, the
 wordy one is the name, the one- or two-digit one is the period. The period
 only ever picks a class (see above) and is not stored. Any other column is
 ignored: which games a student gets is chosen on the dashboard, not in the
 export.
 
-`normalizePeriod` shortens a value only when it is a period and nothing
-else (`Period 3`, `Per. 03`, `3rd` → `3`; `2b` → `2B`). Anything else is
-kept as written, so a Class column holding *English 9 Intensive* names a
-class of that name instead of becoming period 9, and 2A and 2B stay two
-classes. *State ID* is not an ID alias: it is a different number from the
-one students sign in with. A header row whose ID column has a name the
-parser doesn't know (two known headers, no digits) is still read as a
-header, so it gets one "no ID column" message rather than every row coming
-back *No ID number*.
+A value shaped like a period is read as one (`Period 3`, `Per. 03`, `3rd`,
+`1st Period` → `3`… `2b` → `2B`, `P1(A)` → `1A`, `1(A-E)` → `1`), so 2A and 2B
+stay two classes. Anything else depends on the column (`normalizePeriod(v,
+weak)`). From a real *Period* column the first number is still the period
+(*Period 1 - Room 104* is 1). From a *Class*, *Section* or *Block* column it is
+a course title (*English 9 Intensive*), not period 9, so the row has no period
+and stays in the class it is already in.
 
-A quote opens a quoted cell only at the start of a cell, and a quoted cell
-may not run onto the next line. A line that ends inside a quote is listed
-as *a quote mark is never closed* and left out, and reading carries on at
-the next line. Allowing newlines inside quotes is what let one stray quote
-swallow the rest of a file into a single name.
+Generic ID names (*Number*, *District ID*) are weak, like *Class* for the
+period: a *Student ID* anywhere in the row takes the column from them. A bare
+`#` is a row-number column and never the ID. *State ID* and *School ID* are
+not ID aliases at all: one is a different number from the one students sign
+in with, the other is usually the school's own code. A header row whose ID
+column has a name the parser doesn't know (two known headers, no digits) is
+still read as a header, so it gets one "no student ID column" message rather
+than every row coming back *No ID number*.
+
+A quote opens a quoted cell only at the start of a cell; in the middle of a
+name it is just a character. A quoted cell may hold a line break (Excel
+quotes a Notes cell that has one), but a quote that never closes used to
+swallow the rest of the file into one name. Now, when the file ends inside a
+quote, or the next line inside it starts like a new student (a number, then
+the delimiter), the line the quote opened on is listed as *a quote mark is
+never closed* and left out, and reading carries on at the next line. A stray
+quote in the header row stops the import with one message, since the
+columns can't be trusted. Error lines are lines in the file, blank ones
+counted.
 
 It will **not** guess an ID. A row without one, or with a non-numeric or
 duplicate one, is listed and left out — a guessed ID is a student matched to
