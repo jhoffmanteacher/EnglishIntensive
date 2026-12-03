@@ -1099,7 +1099,7 @@ The fake checks itself before every batch (T1–T10), and
 
 The **answer key** is the README written again — it never calls
 `adaptive.js`: a ledger of every answer (a word is solid in the top box with
-90 % right), whole-word bars, the walk, the high-water mark, one way at a time
+its last three right or 90 % right, see *Solid*), whole-word bars, the walk, the high-water mark, one way at a time
 and the teaching order (the table under *Families and modes*, typed in again),
 and each dashboard control as this README words it. After every step, for every
 student:
@@ -1153,7 +1153,11 @@ student:
   answers on each open way below the bar: played, not finished) and *slip* (a
   way at the bar, with a played way after it, drops one word below), and the
   one-sequence family usually opens with Red Words given, its first way
-  finished, the next touched, then the first slipping.
+  finished, the next touched, then the first slipping. It also includes
+  *fresh* (words that had a miss first, then five right: solid only because
+  *Solid* forgives old misses, up to exactly the bar; then, half the time, one
+  of them misses and comes back with two right, not solid, or three, solid),
+  and half the time the one-sequence opening finishes its first way that way.
 
 Seven families (`--list`) play seeded schedules: one-sequence, two-sequences,
 teacher-steps-in, re-plan, bulk, roster-first and stop. A student given Other
@@ -1192,11 +1196,12 @@ and Google API address, and a loop fails if a page asks for one.
 `node tools/plant-faults.mjs` plants one mistake at a time in a scratch copy
 and requires the loop that should notice to go red; GitHub runs it beside the
 loops. `--list` (no emulator needed) checks that each planted line still
-exists. A new loop should come with a planted mistake. Two of them are the
+exists. A new loop should come with a planted mistake. Three of them are the
 sequence loop's (S10: a played way closing again, and steps written out of
-teaching order); they need only a Chrome, so
-`node tools/plant-faults.mjs --only=played-way-closes,ways-out-of-order` runs
-them anywhere.
+teaching order; and *Solid* that never forgives an old miss); they need only a
+Chrome, so
+`node tools/plant-faults.mjs --only=played-way-closes,ways-out-of-order,solid-never-forgives`
+runs them anywhere.
 
 `node tools/live-check.mjs` compares every published file with the repo.
 `.github/workflows/live.yml` runs it after each push to `main`.
@@ -1870,6 +1875,36 @@ isn't knowing it — the rule the comeback deck already used. A miss drops a
 word one box rather than resetting it: resetting is the textbook Leitner
 move and turns one fumble into a week of seeing that word every session.
 
+### Solid
+
+A word is **solid** (`Adaptive.isMastered`) when it is in the top box (5)
+**and** either its last three answers were right on the first try (the stat's
+`s`, the current run) **or** it is right on 90 % of every first try it has ever
+had. Solid is what the student's tile counts ("12 of 20 solid"), what damps a
+word in the draw, what unlocks the speed round, and, with *at pace*, what a
+sequence's bar counts (`listSolid`).
+
+Until 2026-12-03 it was the top box and 90 % lifetime, with no run. Lifetime
+accuracy never forgets: a word missed once needs nine rights to pay it off, so
+in a simulation on the real code a student reading 90 % of words right on the
+first try (or one the mic misheard a few times) never got 18 of a 20-word list
+solid in 300 rounds, and their sequence never moved on. The review of that
+date found it; the teacher chose *"forgive old misses. every time is fresh"*.
+With the run, rounds to finish one way of a 20-word list (median, and 10th to
+90th percentile, 300 simulated students each): 100 % first try 6; 97 % 7
+(6–9); 95 % 8 (7–11); 90 % 14 (10–29); 85 % 78 (16–263); 80 % mostly not in
+300. Lowering a sequence's bar did not fix the old rule; the run does.
+
+What still makes solid mean something: the top box takes at least five
+first-try rights to reach, each miss moves a word down one box, and the next
+miss takes a solid word out of the top box, so it must be read right three
+times in a row again to come back. The lifetime half
+is kept so the new rule only ever says yes more often than the old one: no
+word that was solid stops being solid, and nobody's count went down the day it
+changed (a test in `tests.html` checks this over thousands of random histories).
+`sanitizeStat` holds `s` to at most `r`, since a run is made of rights and it
+now decides solid.
+
 ### Speed
 
 A word decoded in three seconds is not a sight word, however reliably it
@@ -2319,9 +2354,10 @@ words, never two fractions compared, so the number a teacher is shown ("18 of
 20") is the number that was measured, and a float cannot decide it. "Every
 way the teacher ticked" means a student ticked for Say it *and* Cards has to
 get both to the bar. An id the library no longer has is skipped, not waited on.
-This is the same measure the site has always used (`isMastered` and not
-`isSlow`); only the bar changed, from four-in-five to 90 % by default and
-settable per student.
+This is the same measure the site uses everywhere (`isMastered` and not
+`isSlow`); the bar changed from four-in-five to 90 % by default and settable
+per student, and on 2026-12-03 solid itself started forgiving old misses (see
+*Solid* under *Adaptive practice*).
 
 **Say it is on by default in every step** (the teacher, 2026-11-25: *"say it must be
 in every step sequence"*; then 2026-11-30: *"let's make it so the teacher can

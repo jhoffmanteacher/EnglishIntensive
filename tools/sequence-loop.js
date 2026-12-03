@@ -49,8 +49,8 @@
        (eiStats:<uid>, ei.plan.seen:<uid>, ei.plan.seen2:<uid>), and the case clears it before it starts.
 
    THE ANSWER KEY. Written again here from the README, never by calling adaptive.js, store.js or teacher.js: a ledger
-   of every answer (a word is solid when it is in the top box, 5, and right on at least 90 % of first tries; a right
-   answer moves it up a box, a miss down one); "finished" a step when every way in it has at least
+   of every answer (a word is solid when it is in the top box, 5, and either its last 3 first tries were right or it is
+   right on at least 90 % of all of them; a right answer moves it up a box, a miss down one); "finished" a step when every way in it has at least
    ceil(bar × words) solid words; one way at a time (the first way of the step is open, the next when every way
    before it is finished so, or once it has been played) and the teaching order of each family; the walk (start at `at`; if the student's own mark is this plan's and further on,
    start there; if held, stop; else walk on while finished); the high-water mark (written by the student's own page
@@ -530,13 +530,15 @@
   /* ════════════════════════════════════════════════════════════════════
      THE ANSWER KEY — the README's rules, written again
      ════════════════════════════════════════════════════════════════════ */
-  var TOP_BOX = 5, SOLID_ACC = 0.9;
+  var TOP_BOX = 5, SOLID_ACC = 0.9, SOLID_RUN = 3;
+  // `run`: right first tries in a row, back to 0 on a miss.
   function answerStat(st, right){
-    st = st || { n: 0, r: 0, box: 0 };
-    st = { n: st.n + 1, r: st.r + (right ? 1 : 0), box: right ? Math.min(TOP_BOX, st.box + 1) : Math.max(0, st.box - 1) };
+    st = st || { n: 0, r: 0, run: 0, box: 0 };
+    st = { n: st.n + 1, r: st.r + (right ? 1 : 0), run: right ? st.run + 1 : 0,
+           box: right ? Math.min(TOP_BOX, st.box + 1) : Math.max(0, st.box - 1) };
     return st;
   }
-  function solid(st){ return !!st && st.box >= TOP_BOX && st.n > 0 && st.r / st.n >= SOLID_ACC; }
+  function solid(st){ return !!st && st.box >= TOP_BOX && st.n > 0 && (st.run >= SOLID_RUN || st.r / st.n >= SOLID_ACC); }
   function solidCount(stats, id){ return words(id).filter(function(w){ return solid(stats[id + "|" + w]); }).length; }
   // ceil(bar × total) in whole words; bar is a whole number of percent, so this is exact.
   function needOf(bar, tot){ var pct = Math.round(bar * 100); return Math.floor((pct * tot + 99) / 100); }
@@ -925,7 +927,7 @@
         var solidLists = spec.solid ? r.int(0, spec.solid) : 0;
         r.shuffle(LISTS).slice(0, solidLists).forEach(function(L){
           r.shuffle(L.ids).slice(0, r.int(1, L.ids.length)).forEach(function(id){
-            words(id).forEach(function(w){ wordsDoc[id + "|" + w] = solidStat(); s.stats[id + "|" + w] = { n: 5, r: 5, box: 5 }; });
+            words(id).forEach(function(w){ wordsDoc[id + "|" + w] = solidStat(); s.stats[id + "|" + w] = { n: 5, r: 5, run: 5, box: 5 }; });
           });
         });
         SV.docs["students/" + s.uid] = Object.assign({ name: s.name, email: s.email, photo: null, words: wordsDoc,
@@ -1315,6 +1317,32 @@
         });
       });
       said = kind + " " + SECTION_NAME[k] + " step " + (pos.index + 1) + " (" + step.ids.join(", ") + ")";
+    } else if(kind === "fresh"){
+      /* Old misses forgiven (README "Solid"). On every open way of the list they are on below the bar, words that are
+         not solid get a miss and then five right — top box, five in a row, 5 of 6 or worse lifetime: solid now, never
+         under the old lifetime-only rule — until the way is exactly at the bar. Then, half the time, one of those words
+         slips (a miss) and comes back with two right (top box, but only two in a row: not solid) or three (solid). */
+      if(!p || pos.finished) return "nothing to forgive";
+      var fstep = p.steps[pos.index], forgiven = [];
+      fstep.ids.filter(function(id){ return shown.indexOf(id) !== -1 && total(id) > 0 && solidCount(s.stats, id) < needOf(p.bar, total(id)); }).forEach(function(id){
+        var fneed = needOf(p.bar, total(id)), fcount = solidCount(s.stats, id), fw = [];
+        r.shuffle(words(id)).forEach(function(w){
+          if(fcount >= fneed || solid(s.stats[id + "|" + w])) return;
+          record(c, s, id, w, false);
+          for(var y = 0; y < 5; y++) record(c, s, id, w, true);
+          fw.push(w); fcount++;
+        });
+        var back = "";
+        if(fw.length && r.chance(0.5)){
+          var sw = r.pick(fw), times = r.chance(0.5) ? 2 : 3;
+          record(c, s, id, sw, false);
+          for(var z = 0; z < times; z++) record(c, s, id, sw, true);
+          back = ", " + sw + " slipped and came back with " + times + " right";
+        }
+        forgiven.push(id + " (" + fw.length + " words" + back + ")");
+      });
+      if(!forgiven.length) return "nothing to forgive";
+      said = "fresh: " + forgiven.join("; ") + " (" + SECTION_NAME[k] + " step " + (pos.index + 1) + ")";
     } else if(kind === "touch"){
       // A few right answers on every open way of the list they are on that is below the bar: played, not finished.
       if(!p || pos.finished) return "nothing to touch";
@@ -1785,7 +1813,7 @@
   function practiceAction(c, s){
     var r = c.rng, ks = s.plans.map(function(p, k){ return p ? k : -1; }).filter(function(k){ return k >= 0; });
     var k = ks.length ? r.pick(ks) : 0;
-    var kind = r.pick(["finish", "finish", "edge", "replay", "noise", "touch", "slip"]);
+    var kind = r.pick(["finish", "finish", "edge", "fresh", "replay", "noise", "touch", "slip"]);
     return { kind: "practise", s: s, what: kind, k: k };
   }
   function teacherEditAction(c, s, flavours){
@@ -1829,11 +1857,12 @@
   function scriptFor(c){
     var r = c.rng, s0 = c.students[0], live = function(){ return !s0.pending; };
     var withPlan = function(k){ return function(){ return live() && !!s0.plans[k]; }; };
-    /* One way at a time: Red Words (Cards, then Say it) given, the first way finished, the next one opens and is
-       played, then the first slips below the bar — the way they played must stay. */
+    /* One way at a time: Red Words (Cards, then Say it) given, the first way finished (half the time by words that
+       had a miss first, which only a forgiving "solid" counts), the next one opens and is played, then the first
+       slips below the bar — the way they played must stay. */
     if(c.fam === "one-sequence" && r.chance(0.7)) return [
       function(){ return live() && !s0.plans[0] ? { kind: "edit", s: s0, edits: [{ k: 0, op: "give-red" }], label: "Give Red Words to " + s0.letter + ", Save" } : null; },
-      function(){ return withPlan(0)() ? { kind: "practise", s: s0, what: "finish", k: 0 } : null; },
+      function(){ return withPlan(0)() ? { kind: "practise", s: s0, what: r.chance(0.5) ? "fresh" : "finish", k: 0 } : null; },
       function(){ return withPlan(0)() ? { kind: "practise", s: s0, what: "touch", k: 0 } : null; },
       function(){ return withPlan(0)() ? { kind: "practise", s: s0, what: "slip", k: 0 } : null; }
     ];

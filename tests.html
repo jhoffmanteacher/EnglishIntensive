@@ -763,6 +763,51 @@
   eq("top box with poor accuracy is not mastered", A.isMastered(stat({n:12,r:6,w:6,box:5,last:T0})), false);
   eq("high accuracy in a low box is not yet mastered", A.isMastered(stat({n:4,r:4,box:2,last:T0})), false);
 
+  /* ---- solid forgives old misses (the teacher, 2026-12-03) ----
+     Top box AND (the last three first tries right, OR 90 % lifetime).
+     Lifetime alone never forgot a miss: one miss cost nine rights. */
+  (function(){
+    function play(seq){
+      var st = A.emptyStat();
+      for(var i=0;i<seq.length;i++) st = A.updateStat(st, seq.charAt(i) === "R", T0 + i);
+      return st;
+    }
+    eq("the run that makes a word solid is 3", A._constants.MASTERED_RUN, 3);
+    eq("top box, poor lifetime accuracy, 3 right in a row: solid",
+       A.isMastered(stat({n:12,r:6,w:6,s:3,box:5,last:T0})), true);
+    eq("…2 in a row is not enough", A.isMastered(stat({n:12,r:6,w:6,s:2,box:5,last:T0})), false);
+    eq("a long run below the top box is not solid", A.isMastered(stat({n:12,r:8,w:4,s:4,box:4,last:T0})), false);
+    eq("an early miss is forgiven: W then 5 right is solid (83 % lifetime)", A.isMastered(play("WRRRRR")), true);
+    eq("…and was not under the old lifetime-only rule", A.rawAccuracy(play("WRRRRR")) < A._constants.MASTERED_ACC, true);
+    eq("a miss takes a solid word out", A.isMastered(play("RRRRRW")), false);
+    eq("…one right after it puts it back in the top box but not solid (6 of 7)", A.isMastered(play("RRRRRWR")), false);
+    eq("…two rights: still not", A.isMastered(play("RRRRRWRR")), false);
+    eq("…three rights in a row: solid again", A.isMastered(play("RRRRRWRRR")), true);
+    eq("90 % lifetime still counts with a short run", A.isMastered(play("RRRRRRRRRRRRRRRRRRRRWR")), true);
+    eq("a mic that mishears now and then cannot hold a word back for good",
+       A.isMastered(play("RRWRRWRRWRRRWRRR")), true);
+    eq("nothing answered is never solid, whatever the box says", A.isMastered(stat({n:0,s:5,box:5})), false);
+    eq("sanitizeStat holds the run to the rights it is made of", A.sanitizeStat({n:10,r:2,w:8,s:7,box:5}).s, 2);
+    eq("…so a hand-edited run cannot make a word solid", A.isMastered({n:10,r:2,w:8,s:7,box:5}), false);
+    eq("sanitizeStat keeps an ordinary run", A.sanitizeStat({n:10,r:9,w:1,s:6,box:5}).s, 6);
+
+    /* The student's own "12 of 20 solid" must never drop because the rule
+       changed: every stat the old rule called solid, the new one does too. */
+    var seed = 7, worse = 0, gained = 0, tried = 0;
+    function rnd(){ seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+    for(var t=0;t<4000;t++){
+      var st = A.emptyStat(), p = 0.5 + rnd() * 0.5, len = 1 + Math.floor(rnd() * 40);
+      for(var i=0;i<len;i++) st = A.updateStat(st, rnd() < p, T0 + i);
+      var old = st.box >= A._constants.MAX_BOX && st.n > 0 && st.r / st.n >= A._constants.MASTERED_ACC;
+      tried++;
+      if(old && !A.isMastered(st)) worse++;
+      if(!old && A.isMastered(st)) gained++;
+    }
+    results.push({ pass: worse === 0 && gained > 0,
+      desc: "every word solid under the old rule is still solid (and some more are)",
+      detail: worse + " lost, " + gained + " gained, of " + tried });
+  })();
+
   /* ---- speed: right, but not yet a sight word ----
      A word decoded in three seconds is not a sight word. The flash cards
      time the flip; nothing else can. The rule that matters most here is

@@ -43,6 +43,12 @@
    "solid" and "shaky" — new material keeps flowing without crowding out
    the words that are actually failing.
 
+   ── Solid ─────────────────────────────────────────────────────────────
+   A word is solid (isMastered) in the top box, once its last three
+   answers were right on the first try OR it is right on 90 % of every
+   first try it has had. Old misses are forgiven by a fresh run of three;
+   the next miss takes the word out of the top box again.
+
    ── Speed ─────────────────────────────────────────────────────────────
    A word decoded in three seconds is not a sight word. Where a mode can
    time an answer (the flash cards can; the mic and typing modes can't),
@@ -65,10 +71,13 @@ window.Adaptive = (function(){
   var BOX_DAYS     = [0, 1, 2, 4, 8, 16];
   // How far a not-yet-due word is damped, at its floor (just practiced).
   var REST_FLOOR   = 0.22;
-  // A word that has graduated (top box, high accuracy) gets damped again
+  // A word that has graduated (solid: see isMastered) gets damped again
   // on top of that — it has earned the right to stop taking up slots.
   var MASTERED_DAMP = 0.35;
   var MASTERED_ACC  = 0.9;
+  // First-try rights in a row that make a top-box word solid whatever its
+  // old misses were. See isMastered().
+  var MASTERED_RUN  = 3;
   /* How long a word may take before it stops counting as read and starts
      counting as worked out. 2.5 s is generous for a one-syllable word on a
      flash card and still well short of what sounding out takes. A slow
@@ -104,7 +113,9 @@ window.Adaptive = (function(){
     var w = clamp(Math.floor(num(raw.w, 0)), 0, n);
     return {
       n: n, r: r, w: w,
-      s: Math.max(0, Math.floor(num(raw.s, 0))),
+      // The current run is part of r, so it can't be longer than r. It
+      // decides solid (isMastered), so a hand-edited run is held to that.
+      s: clamp(Math.floor(num(raw.s, 0)), 0, r),
       box: clamp(Math.floor(num(raw.box, 0)), 0, MAX_BOX),
       last: Math.max(0, Math.floor(num(raw.last, 0))),
       // Time to answer, in ms — 0 means "never timed", which is every
@@ -198,9 +209,26 @@ window.Adaptive = (function(){
     return s.n ? s.r / s.n : null;
   }
 
+  /* Solid: in the top box, AND either the last MASTERED_RUN answers were
+     right on the first try or it is right on MASTERED_ACC of every first
+     try it has ever had.
+
+     The run is the half that forgives old misses (the teacher, 2026-12-03:
+     "forgive old misses. every time is fresh"). Lifetime accuracy alone
+     never forgets: one miss costs nine rights to pay off, so a student
+     reading 90 % of words right on the first try — or one whose mic
+     misheard them a few times — never got 18 of a 20-word list solid in
+     300 rounds, and a sequence never moved on. Three right in a row is
+     recent evidence; the top box still takes at least five rights to
+     reach, and the next miss takes the word out of it again.
+
+     The lifetime half is kept so this can only ever say yes more often
+     than before: a word that was solid stays solid, and nobody's
+     "12 of 20 solid" drops the day the rule changed. */
   function isMastered(stat){
     var s = sanitizeStat(stat);
-    return s.box >= MAX_BOX && rawAccuracy(s) !== null && rawAccuracy(s) >= MASTERED_ACC;
+    if(s.box < MAX_BOX || !s.n) return false;
+    return s.s >= MASTERED_RUN || rawAccuracy(s) >= MASTERED_ACC;
   }
 
   /* Right, but not yet a sight word. Deliberately NOT part of
@@ -974,7 +1002,7 @@ window.Adaptive = (function(){
     _constants: {
       NEW_WEIGHT: NEW_WEIGHT, MAX_BOX: MAX_BOX, BOX_DAYS: BOX_DAYS,
       REST_FLOOR: REST_FLOOR, MASTERED_DAMP: MASTERED_DAMP,
-      MASTERED_ACC: MASTERED_ACC, DAY: DAY,
+      MASTERED_ACC: MASTERED_ACC, MASTERED_RUN: MASTERED_RUN, DAY: DAY,
       SLOW_MS: SLOW_MS, SLOW_BOOST: SLOW_BOOST, LAT_ALPHA: LAT_ALPHA, MAX_LAT_MS: MAX_LAT_MS,
       STUCK_ATTEMPTS: STUCK_ATTEMPTS, STUCK_PER_WORD: STUCK_PER_WORD, STUCK_SHARE: STUCK_SHARE, STUCK_ACC: STUCK_ACC,
       STUCK_LATE_PER_WORD: STUCK_LATE_PER_WORD, STUCK_LATE_ACC: STUCK_LATE_ACC,
