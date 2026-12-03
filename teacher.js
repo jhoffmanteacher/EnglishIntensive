@@ -4077,7 +4077,7 @@
 
       '<div class="panel"><h2>Students</h2>' +
       (waiting ? '<p class="note"><b>' + waiting + (waiting === 1 ? " student on the roster hasn’t" : " students on the roster haven’t") +
-        ' signed in yet</b> — greyed out below. You can give them lists now; ' +
+        ' signed in yet</b> — grayed out below. You can give them lists now; ' +
         "they'll be waiting the first time they sign in.</p>" : "") +
       '<p class="note">Click a student for their lists, their numbers and their note. ' +
       "Tick several to give them a sequence together.</p>" +

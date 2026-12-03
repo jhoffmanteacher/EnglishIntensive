@@ -624,7 +624,7 @@ window.LIST_FAMILIES = [
       }
     },
     lists: [{ n: 1, ids: { say: "nonsense" },
-      words: ["pab","baz","wum","gan","vab","sab","raz","taf",
+      words: ["pab","baz","wib","gan","vab","sab","raz","taf",
               "sem","tep","bem","heg","peb","yed","leb","ren",
               "lif","mip","pid","jix","rit","sig","lim","zid",
               "vop","pon","cov","fod","hom","rof","jom","loz",

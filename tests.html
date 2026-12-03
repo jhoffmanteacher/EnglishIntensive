@@ -151,7 +151,7 @@
   var STARTWORDS = ["blip","crop","clam","grab","flub","grin","glad","prop","plop","trip",
     "plum","trot","sled","bled","slug","fled","scam","glen","skip","spin",
     "snip","spot","stem","drum","bran","drag","crab","frog"];
-  var NONSENSEWORDS = ["pab","baz","wum","gan","vab","sab","raz","taf",
+  var NONSENSEWORDS = ["pab","baz","wib","gan","vab","sab","raz","taf",
     "sem","tep","bem","heg","peb","yed","leb","ren",
     "lif","mip","pid","jix","rit","sig","lim","zid",
     "vop","pon","cov","fod","hom","rof","jom","loz",
@@ -2664,17 +2664,17 @@
       /* By sound means the whole transcript, once — not any word in it.
          Every one of these was a correct first-try reading for a while. */
       [["hmm","hom"],["i give up","rup"],["i'm done","lim"],["it","rit"],["on","pon"],["id","zid"],["ed","yed"],
-       ["what is it","wum"],["come on","cov"],["oh my god","gud"],["say it again","rit"]].forEach(function(p){
+       ["um","wib"],["what is it","rit"],["come on","pon"],["oh my god","gud"],["say it again","rit"]].forEach(function(p){
         eq("\"" + p[0] + "\" is not a reading of " + p[1], say(p[0], p[1], 1), false);
       });
       eq("a filler in front of the attempt costs nothing", say("um verb", "vab", 1), true);
       eq("the word itself inside a phrase still counts", say("i think vab", "vab", 1), true);
       // x is two sounds. As one token, the only real word a recogniser
-      // can return for an x word ("ticks" for the old "tix") was 2.5 away from it.
-      eq("jicks passes for jix", say("jicks", "jix", 1), true);
-      eq("…in the one-minute run and Blend it too", window.GameCore.spokenMatch("jicks", "jix", { phonetic:true }), true);
+      // can return for an x word ("jinx" for "jix") would be 2.5 away from it.
+      eq("jinx passes for jix", say("jinx", "jix", 1), true);
+      eq("…in the one-minute run and Blend it too", window.GameCore.spokenMatch("jinx", "jix", { phonetic:true }), true);
       eq("hucks passes for hux", window.GameCore.spokenMatch("hucks", "hux", { phonetic:true }), true);
-      eq("a real word is never judged that way", window.GameCore.spokenMatch("jicks", "jix", {}), false);
+      eq("a real word is never judged that way", window.GameCore.spokenMatch("jinx", "jix", {}), false);
     })();
     eq("every other family's cards still speak", W.byId("red-1-cards").config.speak, undefined);
 

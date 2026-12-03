@@ -284,7 +284,7 @@ not affected: their rows stay in the family's `modes` order, every way at once.
 
 The 40 **nonsense words** must not be real words or sound exactly like one:
 a student who reads *ted* or *wat* is reading a name or "what", not
-decoding. *wat*, *ted*, *vip*, *com* and *tix* were swapped for *wum*,
+decoding. *wat*, *ted*, *vip*, *com* and *tix* were swapped for *wib*,
 *tep*, *mip*, *cov* and *jix* on 3 December 2026. Check a new one against a
 dictionary, slang included, before adding it. The five new words are each
 more than one sound from every other word on the list, because Say it's
@@ -845,7 +845,8 @@ entries, so a dotted multisyllable word is spoken, checked, boxed and
 stored as the plain word (`Core.parseEntry`), and the reveal after a
 second miss adds its syllables (`partsLine`). Adding Spell it to a list
 adds nothing to any student's assignment or sequence: it is offered in
-the sequence editor's *Assign activities* boxes, and a teacher ticks it.
+the sequence editor (*Add a list*, *Assign activities*) and in the picker
+behind *Change these games*, and a teacher ticks it.
 
 **Red Words** spell on the same page (`red-1-spell` … `red-10-spell`). The
 red-word rule that sounding out teaches the wrong thing is about
@@ -911,7 +912,7 @@ margin on a three-sound word:
   of it, the way an exact match is. "it" is one sound from *rit*, "on" from
   *pon*, "hmm" from *hom*; asked of every word, "I give up" was a correct
   reading of *rup*.
-- **No pure deletions.** "ed" is one sound from *ted* and is not it.
+- **No pure deletions.** "ed" is one sound from *yed* and is not it.
 - **Not closer to another word on the list**, so "sig" never passes for
   *sug*. "The list" is all 40: `practice.js` passes `allWords` beside the
   18-word round, because judged against the round alone the twin was
@@ -2893,8 +2894,8 @@ tick box does not. On a student's page the student list is one tab stop
 the ends, and Enter or Space opens the one focused, so reaching the tabs
 does not mean tabbing past a whole class. The tabs (*Word lists*, *All
 practice data*, *Notes and class*) move with the **arrows**, Home and End. In the sequence editor each
-button names its list in its label (*"Move List 3 earlier"*, *"Take List 3
-out of the sequence"*), because a column of identical arrows is not
+button names its list in its label (*"Move Red Words · List 3 earlier"*, *"Take Red
+Words · List 3 out of the sequence"*), because a column of identical arrows is not
 something to hand a screen reader, and the progress meter says its count in
 words. The *Give a sequence* dialog keeps Tab inside it, and **Esc** closes
 it. (This section once described the Assign board's cells; the board is
@@ -2907,7 +2908,7 @@ hasn't signed in yet, on their `roster/{email}` row — and beside it, for a
 student given sequences, `plan` (Red Words) and `plan2` (Other lists), either
 or both (see *Sequences*); their places in them are `seq` and `seq2` on their
 own `students/{uid}`. The families, the
-modes and the editor's boxes are all presentation — `store.js` and
+modes, the editor's boxes and the picker's grid are all presentation — `store.js` and
 `firestore.rules` never see any of it. An empty array and a missing one
 mean the same thing now: nothing.
 

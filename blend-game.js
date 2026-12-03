@@ -133,8 +133,8 @@ window.BlendGame = (function(){
       tRest = atStart ? tFull.slice(hBlend.length) : tFull.slice(0, tFull.length - hBlend.length);
     }
 
-    // x and qu opened out into the two sounds they are, so "ticks" can
-    // match "tix" — see spokenMatch in game-core.js.
+    // x and qu opened out into the two sounds they are, so "hucks" can
+    // match "hux" — see spokenMatch in game-core.js.
     var distToTarget = phoneticDistance(Core.expandPhonemes(hRest), Core.expandPhonemes(tRest));
     if(distToTarget <= 1){
       if(!soundSeq && wordList && closerToAnotherWord(hRest, hBlend, target, distToTarget, wordList, atStart, blendLength)) return false;
@@ -191,7 +191,7 @@ window.BlendGame = (function(){
 
     var attempt = Core.stripNoise(said);
     if(!attempt || attempt.indexOf(" ") !== -1) return false;
-    // No pure deletions: "ed" is one sound from "ted" and is not it.
+    // No pure deletions: "ed" is one sound from "yed" and is not it.
     if(Core.expandPhonemes(phonemes(attempt)).length < Core.expandPhonemes(phonemes(target)).length) return false;
     return wordMatchesCore(attempt, target, level, atStart, blendLength, wordList, soundSeq, homophones);
   }
@@ -1200,7 +1200,7 @@ window.BlendGame = (function(){
     // often enough by chance to sound broken.
     var lastPraise = -1;
     function praisePhrase(word){
-      var options = ["Nice!", "Got it!", "You said it!", "Correct!", SPEAK ? "Yes — " + word + "!" : "Well read!", "Perfect!"];
+      var options = ["Nice!", "Got it!", "You said it!", "Correct!", SPEAK ? "Yes — " + word + "!" : "Good!", "Perfect!"];
       var i;
       do { i = Math.floor(Math.random() * options.length); } while(i === lastPraise);
       lastPraise = i;
