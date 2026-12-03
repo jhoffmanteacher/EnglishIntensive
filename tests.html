@@ -1499,6 +1499,17 @@
       eq("in a name-first file a stray quote loses only its own lines",
          nf.rows.map(function(x){ return x.id; }).join(","), "102346,102349");
       eq("…and both are listed", nf.errors.map(function(e){ return e.line; }).join(","), "2,4");
+      // Rows that leave off their empty cells don't look like whole rows.
+      // A stray quote before them still loses only its own line.
+      var shortRows = P('Student ID,Name,Period,Notes\n102345,"Ruiz, Ana,3\n102346,Sam Lee,4\n102347,Kim Bo\n102348,"Q, R",5');
+      eq("short rows after a stray quote are kept",
+         shortRows.rows.map(function(x){ return x.id; }).join(","), "102346,102347,102348");
+      eq("…the stray quote's line is listed", shortRows.errors.map(function(e){ return e.line; }).join(","), "2");
+      eq("…and the quoted name after them is still read", shortRows.rows[2].name, "Q, R");
+      var shortTabs = P('Student ID\tName\tPeriod\tNotes\n102345\t"Ruiz Ana\t3\n102346\tSam Lee\n102348\t"Q R"\t5');
+      eq("…in a tab file too", shortTabs.rows.map(function(x){ return x.id; }).join(",") + "/" + shortTabs.errors.length, "102346,102348/1");
+      eq("a note with a line break and a space after its quote is still a note",
+         P('Student ID,Name,Period,Notes\n102345,Ana Ruiz,3,"Meds:\n2, daily" \n102346,Sam Lee,4,').rows.length, 2);
     })();
     eq("a quote in the middle of a name is just a quote",
        P('id,name,period\n1,O"Brien Sam,3\n2,Kim Bo,4').rows.map(function(x){ return x.name; }).join("|"), 'O"Brien Sam|Kim Bo');

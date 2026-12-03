@@ -1527,6 +1527,12 @@ window.GameCore = (function(){
       return cLine;
     }
     function push(r){ r.line = lineAt(rowStart); if(!width && r.some(function(c){ return String(c).trim(); })) width = r.length; rows.push(r); }
+    // Is `at` the end of a cell: spaces at most, then the delimiter, a
+    // line break or the end of the file?
+    function endsCell(at){
+      while(at < s.length && (s.charAt(at) === " " || s.charAt(at) === "\t") && s.charAt(at) !== delim) at++;
+      return at >= s.length || s.charAt(at) === delim || s.charAt(at) === "\n";
+    }
     // Does the line starting at `at` look like a whole row of its own:
     // as many delimiters, outside quotes, as the first row has? A line
     // break inside a Notes cell ("Meds:\n2, daily") has fewer.
@@ -1563,6 +1569,13 @@ window.GameCore = (function(){
       if(inQ){
         if(ch === '"'){
           if(s.charAt(i+1) === '"'){ cell += '"'; i += 2; continue; }
+          // A quoted cell that ran over a line has to end cleanly: the
+          // quote, then the delimiter or the end of the line. Anything
+          // else means this quote was another cell's opening one, paired
+          // up with a stray quote lines above (short rows that leave off
+          // their empty cells don't look like whole rows, so that test
+          // misses them).
+          if(cell.indexOf("\n") !== -1 && !endsCell(i + 1)){ bad(); continue; }
           inQ = false; i++; continue;
         }
         if(ch === "\n" && looksLikeRow(i + 1)){ bad(); continue; }
