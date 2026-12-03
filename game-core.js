@@ -503,6 +503,53 @@ window.GameCore = (function(){
     };
   }
 
+  /* ---------------- a mic that won't come back ----------------
+     The recogniser errors that fail the same way on every retry, with
+     what to tell the student. "" for anything else: "no-speech" and
+     "aborted" are ordinary, and "network" is waited out (netRetry).
+     Say it, Blend it and One minute used to ignore "audio-capture" (no
+     microphone on the device) and restart every 200 ms forever, so the
+     student sat at a mic that looked on and heard nothing. Now they
+     stop and say why, as listen.js already did for the cards. */
+  var MIC_FATAL = {
+    "not-allowed": "<b>Microphone blocked.</b> Click the 🔒 or 🎤 icon next to the web address. Turn the microphone on. Then reload this page.",
+    "audio-capture": "<b>No microphone found.</b> Plug in the headset.",
+    "language-not-supported": "<b>This browser can't listen in English.</b> Ask your teacher."
+  };
+  MIC_FATAL["service-not-allowed"] = MIC_FATAL["not-allowed"];
+  function micFatal(err){
+    return Object.prototype.hasOwnProperty.call(MIC_FATAL, err) ? MIC_FATAL[err] : "";
+  }
+
+  /* When to stop. A blocked mic is final at once. "audio-capture" may be
+     a one-off (a headset going in or out), so it gets two quick retries
+     first and stops on the third in a row; a result in between resets
+     the count. A device with no microphone fails all three in under a
+     second, so it still stops almost at once.
+
+       stop.fail(err)  the student message if the mic should stop now, else ""
+       stop.ok()       the mic heard something, or is being started afresh */
+  function micGiveUp(opts){
+    var tries = (opts && opts.captureTries) || 3, capture = 0;
+    return {
+      fail: function(err){
+        var html = micFatal(err);
+        if(html && err === "audio-capture" && ++capture < tries) return "";
+        return html;
+      },
+      ok: function(){ capture = 0; }
+    };
+  }
+
+  /* The end-of-round line for words skipped while the mic was down. Say
+     it and Blend it leave those words out of the round: the game never
+     had a chance to hear them, so they say nothing about the reading. */
+  function unheardNote(n){
+    n = n | 0;
+    if(n <= 0) return "";
+    return "The mic didn't work for " + n + (n === 1 ? " word. It doesn't" : " words. They don't") + " count.";
+  }
+
   /* The homophone group a word belongs to, from a list's own groups. Used
      by everything that judges a spoken answer: no amount of listening
      separates "to" from "two", so every member of a group is the same
@@ -1972,6 +2019,9 @@ window.GameCore = (function(){
     stripNoise: stripNoise,
     resultGate: resultGate,
     netRetry: netRetry,
+    micFatal: micFatal,
+    micGiveUp: micGiveUp,
+    unheardNote: unheardNote,
     nonAnswers: Object.keys(NON_ANSWERS),
     expandPhonemes: expandPhonemes,
     phonemeAudio: phonemeAudio,
