@@ -413,6 +413,14 @@ window.BlendGame = (function(){
     /* ---------------- state ---------------- */
     var queue = [], idx = 0, score = 0, streak = 0, best = 0, right = 0;
     var missed = [], missKind = {}, tries = 0, busy = false;
+    /* Hear it was pressed on the word now on screen. A word read right
+       after hearing it is help, not a first try: it still shows Correct
+       and scores, but it is reported as not first try, so it can't make
+       a word solid or take it out of the comeback deck (2026-12-03). */
+    var helped = false;
+    /* Words skipped while the mic was down (see micDown). They are left
+       out of the round: no miss, no chip, and not in the total. */
+    var unheard = 0;
     // Right-word-but-unsure results on the word now on screen. See onresult.
     var quietReads = 0, quietIdx = -1;
     var advance = null;   // the timer that moves on after feedback; cleared by finish()
@@ -472,6 +480,28 @@ window.BlendGame = (function(){
     // Which recogniser results belong to the word on screen, and how to
     // ride out a dropped second of Wi-Fi. Both explained in game-core.js.
     var gate = Core.resultGate(), net = Core.netRetry(), sessionNetErr = false;
+    /* What to tell the student when a problem, not the student, switched
+       the mic off: blocked, no microphone, no connection. "" otherwise.
+       Set only together with micOn = false, and cleared whenever the mic
+       is switched on again, so a mic still broken just says so again. */
+    var micFault = "";
+    function micFailed(html){
+      micFault = html;
+      micOn = false;
+      stopListening();
+      $("uiMic").innerHTML = html;
+    }
+    /* The game can't hear the student right now, and not by their
+       choice: the mic failed, or a dropped connection is being waited
+       out. A Skip then is not a miss (M3 of the 2026-12-03 review). A
+       mic the student muted is their choice, and Skip is a miss as ever. */
+    function micDown(){ return !!micFault || (micOn && net.failing()); }
+    function micSwitch(){
+      micOn = !micOn;
+      if(micOn) micFault = "";
+      if(!micOn) stopListening(); else armMic();
+      updateMicUI();
+    }
 
     /* audio-output gate: the mic is held off while the computer makes sound so
        it never hears its own beeps or the "Hear it" voice. */
@@ -727,6 +757,7 @@ window.BlendGame = (function(){
       // with the last word.
       gate.nextItem();
       quietReads = 0;
+      helped = false;
       revealPieces = []; revealWord = "";
       // A new word, a new recording. The old one is dropped rather than
       // kept: nothing here is worth keeping past the card it belongs to.
@@ -739,16 +770,20 @@ window.BlendGame = (function(){
       $("uiCount").textContent = (idx+1) + "/" + queue.length;
       prog.update((idx)/queue.length*100);
       $("wordCard").className = "wordcard";
-      $("uiMic").innerHTML = "Say the word out loud";
+      // With the mic down, the reason stays on screen: it is why Skip
+      // is the only way on, and why a Skip then isn't a miss.
+      $("uiMic").innerHTML = micFault || "Say the word out loud";
       $("btnSkip").textContent = "Skip ▸";
     }
     /* ---------------- game flow ---------------- */
     function startGame(list){
       queue = shuffleOn ? shuffled(list) : list.slice();
       idx = 0; score = 0; streak = 0; best = 0; right = 0; missed = []; missKind = {}; mastered = []; tries = 0; busy = false;
+      unheard = 0;
       prog.reset();
       show("s-play");
       micOn = !!SR;           // mic is on for the whole game from here
+      micFault = "";          // a fresh try; a mic still broken says so again
       render();
       startMicLoop();
     }
@@ -777,16 +812,21 @@ window.BlendGame = (function(){
       stopListening();
       persistComeback();
       show("s-end");
+      // Words the mic never had a chance at are not part of the round.
+      var total = queue.length - unheard;
       $("uiFScore").textContent = score;
-      $("uiFRight").textContent = right + "/" + queue.length;
+      $("uiFRight").textContent = right + "/" + total;
       $("uiFStreak").textContent = best;
-      var pct = queue.length ? Math.round(right/queue.length*100) : 0;
-      var perfect = queue.length > 0 && right === queue.length;
+      var pct = total ? Math.round(right/total*100) : 0;
+      var perfect = total > 0 && right === total;
       $("uiTitle").textContent = perfect ? "Perfect round! 🏆"
                                : pct >= 90 ? "Great reading! 🏆"
                                : pct >= 70 ? "Nice work! 🎉"
                                : "Good practice! 💪";
-      $("uiSummary").textContent = "You said " + right + " of " + queue.length + " words correctly (" + pct + "%).";
+      $("uiSummary").textContent = [
+        total ? "You said " + right + " of " + total + " words correctly (" + pct + "%)." : "",
+        Core.unheardNote(unheard)
+      ].filter(Boolean).join(" ");
 
       // 0–3 stars, popping in one after another. Same thresholds a game
       // would use: 3 at 90%+, 2 at 70%+, 1 at 50%+ — unearned slots still
@@ -818,7 +858,7 @@ window.BlendGame = (function(){
       }
       if(pct >= 70) Core.confettiBurst($("s-end").querySelector(".card"), pct >= 90 ? 26 : 16);
       snd.win();
-      if(onFinish && queue.length){ try{ onFinish({ right: right, total: queue.length }); }catch(e){} }
+      if(onFinish && total){ try{ onFinish({ right: right, total: total }); }catch(e){} }
       $("btnAgain").focus();
     }
 
@@ -841,9 +881,11 @@ window.BlendGame = (function(){
       right++;
       streak++;
       // First try, no stumble: the word has earned its way out of the
-      // comeback deck. Getting it on the retry (tries > 0) doesn't count.
-      if(tries === 0 && mastered.indexOf(queue[idx]) === -1) mastered.push(queue[idx]);
-      report(queue[idx], tries === 0, tries);
+      // comeback deck. Getting it on the retry (tries > 0) doesn't count,
+      // and nor does saying it back after Hear it read it out.
+      var firstTry = tries === 0 && !helped;
+      if(firstTry && mastered.indexOf(queue[idx]) === -1) mastered.push(queue[idx]);
+      report(queue[idx], firstTry, tries);
       if(streak > best) best = streak;
       var pts = pointsFor(streak);
       var mult = comboMultiplier(streak);
@@ -1068,7 +1110,7 @@ window.BlendGame = (function(){
       if(!playing() || audioBusy()) return;
 
       try{ rec = new SR(); }
-      catch(e){ micOn = false; $("uiMic").textContent = "Microphone not available."; updateMicUI(); return; }
+      catch(e){ rec = null; micFailed("Microphone not available."); updateMicUI(); return; }
 
       rec.lang = "en-US";
       rec.interimResults = true;   // catch the guess early, don't wait for final
@@ -1136,18 +1178,17 @@ window.BlendGame = (function(){
       };
 
       rec.onerror = function(ev){
-        var err = ev.error;
-        if(err === "not-allowed" || err === "service-not-allowed"){
-          micOn = false;
-          stopListening();
-          $("uiMic").innerHTML = "<b>Microphone blocked.</b> Click the 🔒 or 🎤 icon next to the web address. Turn the microphone on. Then reload this page.";
+        var err = ev && ev.error;
+        var fatal = Core.micFatal(err);
+        if(fatal){
+          // Blocked, or no microphone at all: every retry fails the same
+          // way, so stop rather than spin a dead mic every 200 ms.
+          micFailed(fatal);
         } else if(err === "network"){
           sessionNetErr = true;
           var wait = net.fail();
           if(wait < 0){
-            micOn = false;
-            stopListening();
-            $("uiMic").innerHTML = "<b>No connection.</b> Speech needs the internet. Check wifi and reload.";
+            micFailed("<b>No connection.</b> Speech needs the internet. Check wifi and reload.");
           } else {
             // Wait it out rather than give up: holdMic stops this session
             // and re-arms once the wait is over.
@@ -1250,6 +1291,8 @@ window.BlendGame = (function(){
       // slowdown — 0.85 still gives a struggling reader a clear, unhurried
       // word without pushing the synthesis into its worst-sounding range.
       if(!SPEAK) return;
+      // Help is fine; it just isn't a first try. render() clears it.
+      helped = true;
       say(queue[idx], { rate: 0.85 });
     }
 
@@ -1411,17 +1454,19 @@ window.BlendGame = (function(){
     renderVoice();
 
     // The mic button is a mute switch, not push-to-talk.
-    $("btnMic").addEventListener("click", function(){
-      micOn = !micOn;
-      if(!micOn) stopListening(); else armMic();
-      updateMicUI();
-    });
+    $("btnMic").addEventListener("click", micSwitch);
     $("btnHear").addEventListener("click", hearIt);
     if(!SPEAK) $("btnHear").style.display = "none";
     $("btnSkip").addEventListener("click", function(){
       if(busy) return;
       // Saying it back: the miss is already reported, so Skip just moves on.
       if(sayBack){ next(); return; }
+      /* The mic is down, so this word was never heard. It used to be
+         reported as a miss, and a broken mic could put a whole round of
+         misses on a student's record. Now an untried word just leaves the
+         round. A word already missed once keeps that miss: the mic was
+         working when it heard it, and Skip reports it as before. */
+      if(micDown() && tries === 0){ unheard++; streak = 0; next(); return; }
       var t = queue[idx];
       if(missed.indexOf(t) === -1) missed.push(t);
       report(t, false, tries);
@@ -1450,9 +1495,7 @@ window.BlendGame = (function(){
         // A focused button (Skip, End game…) takes Space as a click.
         if(e.target && e.target.tagName === "BUTTON") return;
         e.preventDefault();
-        micOn = !micOn;
-        if(!micOn) stopListening(); else armMic();
-        updateMicUI();
+        micSwitch();
       } else if(e.code === "KeyH" && playing() && !busy){
         e.preventDefault();
         hearIt();

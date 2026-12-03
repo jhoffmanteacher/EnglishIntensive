@@ -71,6 +71,12 @@
       } };
   }
   function must(cond, msg){ if(!cond) throw new Error(msg); }
+  // What the engine reports, as practice.js would hand it to the store.
+  function recordInto(c){
+    window.__results = []; window.__finished = null;
+    c.onResult = function(w, ok){ window.__results.push([w, ok]); };
+    c.onFinish = function(s){ window.__finished = s; };
+  }
   // Two misses on a one-word round of red words 1, then `then` on the say-back.
   function sayBack(word, then){
     return { engine: "BlendGame", list: "red-1-say", fake: true,
@@ -381,6 +387,105 @@
         });
       } },
 
+    /* No microphone on the device. Say it used to restart the recogniser
+       every 200 ms forever while the mic looked on. Now it stops and says
+       why, and a Skip while the mic is down leaves the word out of the
+       round instead of putting a miss on the record (2026-12-03 review). */
+    "say-nomic": { engine: "BlendGame", list: "initial-blends", fake: true,
+      cfg: function(c){ c.words = c.words.slice(0, 2); recordInto(c); },
+      drive: function(q, click, wait){
+        click(q("#btnStart"));
+        q("#btnPlay").disabled = false;
+        click(q("#btnPlay"));
+        var rec;
+        return wait(400).then(function(){
+          rec = window.FakeSR.last;
+          if(!rec) throw new Error("the engine never opened a recogniser");
+          rec.onerror({ error: "audio-capture" });
+          if(rec.onend) rec.onend();   // Chrome ends the session after an error
+          return wait(1200);
+        }).then(function(){
+          must(window.FakeSR.last === rec, "a mic with no microphone was started again");
+          must(q("#btnMic").classList.contains("off"), "the mic still looks on");
+          must(/No microphone found/.test(q("#uiMic").textContent), "the student wasn't told: " + q("#uiMic").textContent);
+          click(q("#btnSkip"));
+          must(window.__results.length === 0, "a Skip with no microphone went on the record: " + JSON.stringify(window.__results));
+          must(/No microphone found/.test(q("#uiMic").textContent), "the next word lost the reason: " + q("#uiMic").textContent);
+          click(q("#btnQuit"));
+          must(window.__finished === null, "a round the mic heard none of was saved: " + JSON.stringify(window.__finished));
+          must(/didn't work for 1 word/.test(q("#uiSummary").textContent), "the end screen didn't say: " + q("#uiSummary").textContent);
+        });
+      } },
+    /* …while a Skip with the mic working is a miss, as ever, and so is
+       one with the mic the student muted. A Skip while a dropped
+       connection is being waited out is not. */
+    "say-skip": { engine: "BlendGame", list: "initial-blends", fake: true,
+      cfg: function(c){ c.words = c.words.slice(0, 3); recordInto(c); },
+      drive: function(q, click, wait){
+        click(q("#btnStart"));
+        q("#btnPlay").disabled = false;
+        click(q("#btnPlay"));
+        return wait(400).then(function(){
+          var first = q("#uiWord").textContent;
+          click(q("#btnSkip"));
+          must(window.__results.length === 1 && window.__results[0][0] === first && window.__results[0][1] === false,
+            "a Skip with the mic working wasn't a miss: " + JSON.stringify(window.__results));
+          window.FakeSR.last.onerror({ error: "network" });
+          must(q("#uiMicState").textContent.indexOf("Reconnecting") !== -1, "no reconnecting message");
+          click(q("#btnSkip"));
+          must(window.__results.length === 1, "a Skip while reconnecting went on the record: " + JSON.stringify(window.__results));
+          return wait(1400);
+        }).then(function(){
+          click(q("#btnMic"));          // the student mutes it
+          must(q("#btnMic").classList.contains("off"), "the mute didn't take");
+          click(q("#btnSkip"));
+          must(window.__results.length === 2 && window.__results[1][1] === false,
+            "a Skip with the mic muted wasn't a miss: " + JSON.stringify(window.__results));
+          must(/You said 0 of 2 words/.test(q("#uiSummary").textContent), "the round total is wrong: " + q("#uiSummary").textContent);
+          must(window.__finished && window.__finished.total === 2, "the saved round total is wrong: " + JSON.stringify(window.__finished));
+        });
+      } },
+    /* Hear it, then the word: Correct on screen, but on the record it is
+       help, not a first try (Jonathan, 2026-12-03). The next word starts
+       clean. */
+    "say-hear-help": { engine: "BlendGame", list: "initial-blends", fake: true,
+      cfg: function(c){
+        c.words = c.words.slice(0, 2);
+        recordInto(c);
+        if(window.speechSynthesis){
+          window.speechSynthesis.speak = function(u){ setTimeout(function(){ if(u.onend) u.onend(); }, 10); };
+        }
+      },
+      drive: function(q, click, wait){
+        if(!window.speechSynthesis) throw new Error("no speechSynthesis here, so this checked nothing");
+        click(q("#btnStart"));
+        q("#btnPlay").disabled = false;
+        click(q("#btnPlay"));
+        var first, recA;
+        return wait(400).then(function(){
+          first = q("#uiWord").textContent;
+          var before = window.FakeSR.last;
+          click(q("#btnHear"));
+          return wait(800).then(function(){
+            recA = window.FakeSR.last;
+            must(recA !== before, "the mic didn't stop for the word, so this proves nothing");
+          });
+        }).then(function(){
+          recA.emit(0, first, true);
+          must(q("#wordCard").className.indexOf("correct") !== -1, "the word said after Hear it wasn't shown as right");
+          must(window.__results.length === 1 && window.__results[0][0] === first && window.__results[0][1] === false,
+            "a word said after Hear it counted as a first try: " + JSON.stringify(window.__results));
+          return wait(2000);
+        }).then(function(){
+          var second = q("#uiWord").textContent;
+          must(second !== first, "never moved to the next word");
+          var r = window.FakeSR.last;
+          r.emit(r === recA ? 1 : 0, second, true);
+          must(window.__results.length === 2 && window.__results[1][1] === true,
+            "Hear it on the last word took the next word's first try: " + JSON.stringify(window.__results));
+        });
+      } },
+
     "spell":      { engine: "SpellGame",   list: "oi-oy-spell", drive: function(q, click){
                       click(q("#btnStart"));
                       // Two wrong answers, to reach the sound-box reveal.
@@ -628,7 +733,66 @@
         click(q("#btnDone"));
         if(!window.__savedRun) throw new Error("a good run wasn't saved");
       } },
-    "blendit":    { engine: "BlendItGame", list: "nonsense-1-blendit" }
+    // A run with no microphone on the device: stopped, said, not saved.
+    "fluency-nomic": { engine: "FluencyGame", list: "blends-end-1-fluency",
+      fake: true, cfg: function(c){ c.onFluency = function(){ window.__savedRun = true; }; },
+      drive: function(q, click, wait){
+        click(q("#btnStart"));
+        q("#btnPlay").disabled = false;
+        click(q("#btnPlay"));
+        var rec = window.FakeSR.last;
+        if(!rec) throw new Error("the engine never opened a recogniser");
+        rec.onerror({ error: "audio-capture" });
+        if(rec.onend) rec.onend();   // Chrome ends the session after an error
+        return wait(1000).then(function(){
+          must(window.FakeSR.last === rec, "a mic with no microphone was started again");
+          must(/No microphone found/.test(q("#uiState").textContent), "the student wasn't told: " + q("#uiState").textContent);
+          click(q("#btnDone"));
+          must(!window.__savedRun, "a run with no microphone was saved");
+          must(/didn't work/.test(q("#uiSummary").textContent), "the end screen didn't say: " + q("#uiSummary").textContent);
+        });
+      } },
+    "blendit":    { engine: "BlendItGame", list: "nonsense-1-blendit" },
+    /* Blend it with no microphone: the same stop, message and free Skip
+       as Say it. The clips are stood in for: this checks the mic, not
+       the sounds, and a headless page can't be trusted to play audio. */
+    "blendit-nomic": { engine: "BlendItGame", list: "nonsense-1-blendit", fake: true,
+      cfg: function(c){
+        c.words = c.words.slice(0, 2);
+        recordInto(c);
+        window.GameCore.phonemeAudio = function(){
+          return Promise.resolve({ play: function(){ return Promise.resolve(true); },
+                                   estimate: function(){ return 0; }, cancel: function(){} });
+        };
+      },
+      drive: function(q, click, wait){
+        var rec;
+        return wait(50).then(function(){
+          must(!q("#btnStart").disabled, "Start is still disabled, so the stand-in clips didn't load");
+          click(q("#btnStart"));
+          q("#btnPlay").disabled = false;
+          click(q("#btnPlay"));
+          return wait(1200);
+        }).then(function(){
+          rec = window.FakeSR.last;
+          if(!rec) throw new Error("the engine never opened a recogniser");
+          rec.onerror({ error: "audio-capture" });
+          if(rec.onend) rec.onend();
+          return wait(1200);
+        }).then(function(){
+          must(window.FakeSR.last === rec, "a mic with no microphone was started again");
+          must(q("#btnMic").classList.contains("off"), "the mic still looks on");
+          must(/No microphone found/.test(q("#uiMic").textContent), "the student wasn't told: " + q("#uiMic").textContent);
+          click(q("#btnSkip"));
+          must(window.__results.length === 0, "a Skip with no microphone went on the record: " + JSON.stringify(window.__results));
+          return wait(1200);
+        }).then(function(){
+          must(/No microphone found/.test(q("#uiMic").textContent), "the next word lost the reason: " + q("#uiMic").textContent);
+          click(q("#btnQuit"));
+          must(window.__finished === null, "a round the mic heard none of was saved: " + JSON.stringify(window.__finished));
+          must(/didn't work for 1 word/.test(q("#uiSummary").textContent), "the end screen didn't say: " + q("#uiSummary").textContent);
+        });
+      } }
   };
 
   /* Stands in for Chrome's SpeechRecognition. Only what the engine

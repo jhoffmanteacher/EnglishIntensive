@@ -1444,6 +1444,25 @@
     n.ok();
     eq("anything that works resets it", n.fail(), 1000);
     eq("the limit can be set", C.netRetry({ max: 1, baseMs: 10 }).fail(), 10);
+
+    /* micFatal: the errors that fail the same way on every retry. The
+       engines stop on these instead of restarting a dead mic forever;
+       boot-check drives that (say-nomic, blendit-nomic, fluency-nomic). */
+    eq("no microphone stops the mic and says so", /No microphone found/.test(C.micFatal("audio-capture")), true);
+    eq("a blocked mic says how to allow it", /Microphone blocked/.test(C.micFatal("not-allowed")), true);
+    eq("…and so does one blocked by the browser", C.micFatal("service-not-allowed"), C.micFatal("not-allowed"));
+    eq("a browser that can't listen in English stops too", C.micFatal("language-not-supported") !== "", true);
+    eq("silence is ordinary, not fatal", C.micFatal("no-speech"), "");
+    eq("an aborted session is ordinary", C.micFatal("aborted"), "");
+    eq("a network error is waited out, not fatal", C.micFatal("network"), "");
+    eq("nothing is not fatal", C.micFatal(undefined), "");
+    eq("a key on Object.prototype is not an error name", C.micFatal("toString"), "");
+
+    // unheardNote: the end-of-round line for words skipped with the mic down.
+    eq("no unheard words, no line", C.unheardNote(0), "");
+    eq("one word", C.unheardNote(1), "The mic didn't work for 1 word. It doesn't count.");
+    eq("several words", C.unheardNote(3), "The mic didn't work for 3 words. They don't count.");
+    eq("a bad count is no line", C.unheardNote(-2), "");
   })();
 
   /* ══════════════════════════════════════════════════════════════════
