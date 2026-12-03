@@ -11,8 +11,8 @@
    so update the table.
 
    The emulator faults need the emulators (GitHub runs them); the sequence
-   loop's need only a Chrome (--only=played-way-closes,ways-out-of-order runs
-   them anywhere). --list only checks that every `find` still occurs once and
+   loop's need only a Chrome (--only=played-way-closes,ways-out-of-order,solid-never-forgives
+   runs them anywhere). --list only checks that every `find` still occurs once and
    runs nothing.
    Exit 1 if anything got through or is stale, or a loop fails unplanted. */
 import fs from "node:fs";
@@ -87,6 +87,9 @@ const FAULTS = [
   { id: "played-way-closes", expect: "a way they played disappeared", file: "adaptive.js", run: seq,
     find: "if(reached || playedAny(stats, id)) out.push(id);", replace: "if(reached) out.push(id);",
     why: "a way of playing the student has already played disappears when a word slips out of the top box" },
+  { id: "solid-never-forgives", expect: "fresh: ", file: "adaptive.js", run: seq,
+    find: "return s.s >= MASTERED_RUN || rawAccuracy(s) >= MASTERED_ACC;", replace: "return rawAccuracy(s) >= MASTERED_ACC;",
+    why: "a word missed once is not solid after three right in a row, so a student reading 90 % right never moves on" },
   { id: "ways-out-of-order", expect: "teaching order", file: "word-lists.js", run: seq,
     find: "    var list = Array.isArray(ids) ? ids.slice() : [];\n    return list.map(", replace: "    var list = Array.isArray(ids) ? ids.slice() : [];\n    return list; list.map(",
     why: "the dashboard writes a step's ways in the order they were ticked, not the order the student should meet them" },

@@ -4635,8 +4635,10 @@
         row.attempts += st.n; row.right += st.r;
         row.students[s.uid] = true;
         // A student counts once per pattern however many of its words
-        // they are struggling with — the question is how many PEOPLE.
-        if(st.w > 0 && st.r / st.n < 0.7 && !shakyHere[pat]){ shakyHere[pat] = true; row.shaky++; }
+        // they are struggling with — the question is how many PEOPLE. A
+        // solid word is not one to reteach, whatever its old misses: solid
+        // forgives them (Adaptive.isMastered), and so does this.
+        if(st.w > 0 && st.r / st.n < 0.7 && !Adaptive.isMastered(st) && !shakyHere[pat]){ shakyHere[pat] = true; row.shaky++; }
         for(var kk in st.k){
           if(!Object.prototype.hasOwnProperty.call(st.k, kk)) continue;
           row.kinds[kk] = (row.kinds[kk] || 0) + st.k[kk];
@@ -4675,7 +4677,8 @@
         if(!st.n) continue;
         var a = agg[key] || (agg[key] = { n:0, r:0, students:0, missers:0, heard:{} });
         a.n += st.n; a.r += st.r; a.students += 1;
-        if(st.w > 0 && st.r / st.n < 0.7) a.missers += 1;
+        // Not a solid word: its old misses are forgiven (Adaptive.isMastered).
+        if(st.w > 0 && st.r / st.n < 0.7 && !Adaptive.isMastered(st)) a.missers += 1;
         // One vote per student per transcript, not one per utterance: the
         // question is "what does the ROOM say", and a single student who
         // repeats themselves five times isn't the room.
