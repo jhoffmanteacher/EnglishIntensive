@@ -783,7 +783,7 @@ window.BlendGame = (function(){
       var pct = queue.length ? Math.round(right/queue.length*100) : 0;
       var perfect = queue.length > 0 && right === queue.length;
       $("uiTitle").textContent = perfect ? "Perfect round! 🏆"
-                               : pct >= 90 ? "Blend master! 🏆"
+                               : pct >= 90 ? "Great reading! 🏆"
                                : pct >= 70 ? "Nice work! 🎉"
                                : "Good practice! 💪";
       $("uiSummary").textContent = "You said " + right + " of " + queue.length + " words correctly (" + pct + "%).";
@@ -1200,7 +1200,7 @@ window.BlendGame = (function(){
     // often enough by chance to sound broken.
     var lastPraise = -1;
     function praisePhrase(word){
-      var options = ["Nice!", "Got it!", "You said it!", "Nailed it!", SPEAK ? "Yes — " + word + "!" : "Well read!", "Perfect!"];
+      var options = ["Nice!", "Got it!", "You said it!", "Correct!", SPEAK ? "Yes — " + word + "!" : "Well read!", "Perfect!"];
       var i;
       do { i = Math.floor(Math.random() * options.length); } while(i === lastPraise);
       lastPraise = i;

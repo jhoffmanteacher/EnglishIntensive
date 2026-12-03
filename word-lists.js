@@ -624,10 +624,10 @@ window.LIST_FAMILIES = [
       }
     },
     lists: [{ n: 1, ids: { say: "nonsense" },
-      words: ["pab","baz","wat","gan","vab","sab","raz","taf",
-              "sem","ted","bem","heg","peb","yed","leb","ren",
-              "lif","vip","pid","tix","rit","sig","lim","zid",
-              "vop","pon","com","fod","hom","rof","jom","loz",
+      words: ["pab","baz","wum","gan","vab","sab","raz","taf",
+              "sem","tep","bem","heg","peb","yed","leb","ren",
+              "lif","mip","pid","jix","rit","sig","lim","zid",
+              "vop","pon","cov","fod","hom","rof","jom","loz",
               "bup","rup","sug","lun","sud","hux","gud","muv"] }]
   },
 

@@ -1490,7 +1490,7 @@
      the only export that can answer a question nobody thought to build a
      screen for. Words are the plain form, matching the stat key. */
   function wordsCsv(){
-    var rows = [["Name","Email","Class","List","Pattern","Mode","Word","Attempts","Correct","Accuracy %","Solid","Slow","Top error","Last practised"]];
+    var rows = [["Name","Email","Class","List","Pattern","Mode","Word","Attempts","Correct","Accuracy %","Solid","Slow","Top error","Last practiced"]];
     students.forEach(function(s){
       var period = studentClass(s.uid) ? className(studentClass(s.uid)) : "";
       var keys = Object.keys(s.stats).sort();
