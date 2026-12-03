@@ -182,8 +182,22 @@ export const loops = [
       await sleep(1500);
       same((await b.stored(`classes/${p8}`)).teachers.slice().sort(), [OTHER.email, TEACHER.email].sort(), "a class another teacher made, after my load");
       assert(!(await b.canRead(co, `classes/${p8}`)), "my linked partner can read a class another teacher made");
+      /* Its maker adds my partner by hand, then I take them off: on a class neither of us made, the link locks
+         nobody (both of us have a ×), and the removal sticks through my next load. */
+      await view(three, "groups");
+      await three.set(`#tBody [data-co-pick="${p8}"]`, CO.email);
+      await until(async () => (await b.stored(`classes/${p8}`)).teachers.includes(CO.email), "the other teacher to add my partner to their class");
+      await reloadDashboard(one);
       await view(one, "groups");
-      assert(await one.eval(`!!document.querySelector('#tBody [data-unco="${p8}|${TEACHER.email}"]')`), "the link locks me onto a class another teacher made");
+      for (const who of [CO, TEACHER]) {
+        assert(await one.eval(`!!document.querySelector('#tBody [data-unco="${p8}|${who.email}"]')`), `the link locks ${who.email} onto a class another teacher made`);
+      }
+      await one.click(`#tBody [data-unco="${p8}|${CO.email}"]`);
+      await until(async () => !(await b.stored(`classes/${p8}`)).teachers.includes(CO.email), "my partner to be taken off the other teacher's class");
+      await reloadDashboard(one);
+      await sleep(1500);
+      same((await b.stored(`classes/${p8}`)).teachers.slice().sort(), [OTHER.email, TEACHER.email].sort(),
+        "a partner taken off another teacher's class, after my next load");
       noRefusals(three);
 
       const p6 = await createClass(one, b, "P6");
@@ -261,7 +275,8 @@ export const loops = [
       await b.seed(`students/${ana.uid}`, { email: ANA.email, name: 12345, classId: "p3", teachers: [TEACHER.email] });
       await b.seed(`students/${ben.uid}`, { email: BEN.email, name: { first: "Ben" }, classId: "p3", teachers: [TEACHER.email] });
       const dash = await t.computer("teacher");
-      await openDashboard(dash, TEACHER);
+      try { await openDashboard(dash, TEACHER); }
+      catch (e) { throw new Error("the dashboard did not open with these names: " + e.message); }
       await view(dash, "roster");
       for (const a of [ana, ben]) await dash.wait(`!!document.querySelector('#tBody tr.clickable[data-uid="${a.uid}"]')`, `${a.email} in the table`);
       await openStudent(dash, ana.uid);

@@ -101,20 +101,29 @@ belongs to a class they teach. `withStamp()`/`stampFor()` add the stamp to
 every write.
 
 **A record with no class is the admin's to place.** A student who signs in
-before any import has a `students/{uid}` with no `teachers`; if any teacher
-could stamp it into their own class, any teacher with the student's id could
-then read their practice. So only the admin moves a doc that has no class
-(the admin's migration puts those students in *No class yet*), and the
-student's own roster row places them on their next sign-in. An unowned
-roster row (legacy, from before classes) is the one exception: the import
-may still claim it, as below. What a **create** of an assignment or note
-does *not* check is that the student is in the stamped class: that takes a
-`get()` of each student's own doc, Firestore allows 20 per batch, and giving
-a class of thirty its lists is one batch of mostly creates. So a teacher who
-had the id of a student with no assignment yet could make one in their own
-class. It reads nothing (its stamp names only them), the student's own
-teacher overwrites it on their next save, and teachers are admin-approved.
-`tools/rules-test.mjs` pins all of this.
+before any import has a `students/{uid}` with no `teachers`. The way a
+teacher claims such a student is the import: a roster row, which the
+student's own next sign-in copies, behind the one-student-one-class probe.
+Until December 2026 any teacher with the student's uid could also stamp the
+record itself into their class, at once and silently, even for a student
+already on another teacher's roster. Now only the admin moves a doc that has
+no class (the admin's migration puts those students in *No class yet*). An
+unowned roster row (legacy, from before classes) is the one exception: the
+import may still claim it, as below. The cost: an assignment or note with no
+owner falls through to the rules' per-student `get()` of the student's doc,
+so a teacher's batch over many of them could hit the 20-get limit. Only the
+admin writes those, and the admin's next load stamps them.
+
+What a **create** of an assignment or note does *not* check is that the
+student is in the stamped class: that takes a `get()` of each student's own
+doc, Firestore allows 20 per batch, and giving a class of thirty its lists is
+one batch of mostly creates. So a teacher who knew the uid of a student with
+no assignment yet (a co-teacher since removed from the class, say) could make
+one in their own class, with any lists or sequence. It reads nothing of the
+student's, but the student would practice what it says, and their own
+teacher's dashboard can't see it; it is gone the next time that teacher
+saves anything for the student. Teachers are admin-approved, so it is left
+open on purpose. `tools/rules-test.mjs` pins all of this.
 
 **A student's own fields are read as text.** The student's browser writes
 `name`, `email` and `photo` on their own record, so a student with the
@@ -166,9 +175,14 @@ All classes have it: it came in with classes.
 A partner the admin has removed from the site is ignored (and removing a
 teacher deletes their links). While linked, on a class either of them made,
 neither can take the other (or themselves) off it (no ×): the next load
-would only put them back. On a class another teacher made, the × is there
-and a removal sticks. Unlinking deletes the doc and changes no class. The
-Classes nav item counts unanswered asks.
+would only put them back. On a class another teacher made, the × is there.
+The lock is a page's best guess, since a teacher can read only their own
+links: it also locks the maker, whom nothing would put back, and it can't
+see the maker's *other* partners, so taking one of those off a partner's
+class shows a × and is undone by the maker's next load. A class shared
+before this change keeps its teachers; its maker can now take the extra
+partner off, and that sticks. Unlinking deletes the doc and changes no
+class. The Classes nav item counts unanswered asks.
 
 **Membership starts at the roster row.** An import writes each row with the
 chosen class's stamp; `store.js` copies the row's `classId`/`teachers` onto

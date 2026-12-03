@@ -144,13 +144,19 @@ service cloud.firestore {
        rewrite can be finished by anyone on the class). The get() is
        last, so it only runs when needed.
 
-       A doc with no class on it is NOT anyone's to take. A student who
-       signs in before any import has a record with no teachers; if any
-       teacher could stamp it into their own class, any teacher who had
-       the student's id could then read that student's practice. The
-       admin places those (the dashboard's migration puts them in "No
-       class yet"), and the student's own roster row places them on
-       their next sign-in. */
+       A doc with no class on it is NOT anyone's to take by its uid. A
+       student who signs in before any import has a record with no
+       teachers. The way a teacher claims such a student is the import: a
+       roster row, which the student's own next sign-in copies (and which
+       the one-student-one-class probe guards). Stamping the record
+       directly skipped all of that, at once and silently, even for a
+       student already on another teacher's roster. Only the admin does
+       that now (the dashboard's migration puts them in "No class yet").
+
+       Cost: an assignment or note with no owner on it now falls through
+       to the per-student get() below, so a teacher's batch over many
+       such docs can hit the 20-get limit. Only the admin writes those,
+       and the admin's next load stamps them. */
     function holdsDoc() {
       return me() in resource.data.get('teachers', [])
           || (resource.data.get('classId', null) is string
@@ -270,11 +276,14 @@ service cloud.firestore {
        class. That would take a get() of each student's own doc, and
        Firestore allows 20 get()s in a batch: giving a class of thirty its
        lists (one batch, mostly creates) would be refused. So a teacher
-       who knew the id of a student with no assignment yet could make one
-       in their own class. It reads nothing (the stamp names only them),
-       a teacher on the student's real class overwrites it on their next
-       save (the fallback above), and teachers are admin-approved. The
-       same holds for notes. */
+       who knew the uid of a student with no assignment yet (a co-teacher
+       since removed from the class, say) could make one in their own
+       class, with any lists or sequence. It reads nothing of the
+       student's, but the student would practice what it says, and their
+       own teacher's dashboard can't see it; it is gone once that teacher
+       saves anything for the student (the fallback above lets them).
+       Teachers are admin-approved, so this is left open on purpose. The
+       same holds for notes, which the student never sees. */
     match /assignments/{userId} {
       allow read:   if isSchool() && request.auth.uid == userId;
       allow get:    if isAdmin()

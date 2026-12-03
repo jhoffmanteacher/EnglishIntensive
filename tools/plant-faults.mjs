@@ -87,7 +87,7 @@ const FAULTS = [
   { id: "link-shares-others-classes", expect: "a class another teacher made, after my load", file: "teacher.js", run: emu("linked co-teachers"),
     find: "      if(low(classMap[id].createdBy) !== who) return;\n", replace: "",
     why: "a link passes on a class another teacher made, and puts the partner back each time its maker takes them off" },
-  { id: "odd-name-stops-dashboard", expect: "in the table", file: "teacher.js", run: emu("still opens the dashboard"),
+  { id: "odd-name-stops-dashboard", expect: "the dashboard did not open with these names", file: "teacher.js", run: emu("still opens the dashboard"),
     find: "          name: asText(d.name),", replace: '          name: d.name || "",',
     why: "a student's record with a name that isn't text stops the dashboard loading for all their teachers" },
   { id: "rules-name-any", expect: "a name that is a number", file: "firestore.rules", run: emu("still opens the dashboard"),
