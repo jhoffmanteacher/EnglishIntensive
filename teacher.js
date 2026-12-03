@@ -135,6 +135,8 @@
   }
   function adminEmail(){ return adminEmails()[0] || ""; }
   function low(x){ return String(x == null ? "" : x).toLowerCase(); }
+  // A field a student writes, as text: a string as it is, anything else "".
+  function asText(x){ return typeof x === "string" ? x : ""; }
   function sameList(a, b){ return JSON.stringify(a || null) === JSON.stringify(b || null); }
 
   /* Every address known to be a teacher: the admin, the signed-in
@@ -205,7 +207,7 @@
       archived: (d.archived && typeof d.archived === "object") ? d.archived : {},
       sequences: cleanSaved(d.sequences),
       createdAt: d.createdAt || 0,
-      createdBy: d.createdBy || ""
+      createdBy: low(d.createdBy)
     };
   }
   /* The stamp every write about a student carries: the class id and a
@@ -346,13 +348,16 @@
       snaps[0].forEach(function(doc){
         var d = doc.data() || {};
         if(d.email && teachers[low(d.email)]) return;
-        var st = stampData(d); st.id = doc.id; st.email = d.email || "";
+        var st = stampData(d); st.id = doc.id; st.email = asText(d.email);
         raw.students.push(st);
         students.push({
           uid: doc.id,
-          name: d.name || "",
-          email: d.email || "",
-          photo: d.photo || "",
+          // The student's own browser writes these three, so they are
+          // made text here: a number or a map for a name would otherwise
+          // throw in the sort below and stop the whole dashboard loading.
+          name: asText(d.name),
+          email: asText(d.email),
+          photo: asText(d.photo),
           classId: d.classId || "",
           stats: Adaptive.sanitizeStats(d.words),
           heard: Adaptive.sanitizeHeard(d.heard),
@@ -721,15 +726,29 @@
      The teacher chooses: "match the file's period column" (the default),
      one of their classes, or a new class. Matching is by name: period 3
      matches a class called "3", "Period 3", "P3" or "P3 Intensive". A
-     period that matches nothing becomes a new class ("Period 3"), and a
-     row with no period goes to "No class yet". */
+     period that matches nothing becomes a new class ("Period 3"). A row
+     with no period stays in the class it is already in, when that is one
+     of the importer's; otherwise it goes to "No class yet". Without that,
+     re-importing a file with no period column moved the whole class out
+     of its real class, and away from a co-teacher on it. */
   function nameMatchesPeriod(name, p){
     var n = low(name).replace(/\s+/g, " ").trim(), q = low(p).trim();
     if(!q) return false;
     return n === q || n === "period " + q || n === "p" + q ||
            n.indexOf("p" + q + " ") === 0 || n.indexOf("period " + q + " ") === 0;
   }
-  function newClassNameFor(p){ return /^\d+$/.test(p) ? "Period " + p : p; }
+  function newClassNameFor(p){ return /^\d+[A-Z]?$/.test(p) ? "Period " + p : p; }
+
+  // The class a row's student is in now: their roster row's, or for a
+  // student who signed in without one, their own. "" for neither.
+  function currentClassOf(email){
+    var r = roster[email];
+    if(r && r.classId) return r.classId;
+    var s = everyone.filter(function(st){
+      return !st.pending && st.email && st.email.toLowerCase() === email;
+    })[0];
+    return s ? classIdOf(s) : "";
+  }
 
   /* Pure: where each row goes. `choice` is "" (match the period column),
      a class id, or "+new" (into a new class called `newName`). Returns
@@ -744,9 +763,20 @@
     rows.forEach(function(r){
       if(choice && choice !== "+new"){ out.target[r.email] = choice; return; }
       if(choice === "+new"){ out.target[r.email] = fresh(String(newName || "").trim() || "New class"); return; }
-      var hit = ids.filter(function(id){
-        return r.period ? nameMatchesPeriod(className(id), r.period) : low(className(id)) === low(NO_CLASS_NAME);
-      })[0];
+      if(!r.period){
+        var cur = currentClassOf(r.email);
+        if(cur && ids.indexOf(cur) !== -1){ out.target[r.email] = cur; return; }
+      }
+      function match(p){
+        return ids.filter(function(id){
+          return p ? nameMatchesPeriod(className(id), p) : low(className(id)) === low(NO_CLASS_NAME);
+        })[0];
+      }
+      var hit = match(r.period);
+      // "1A" (PowerSchool's 1(A), or an A-day section) goes to a class
+      // made for it when there is one, else to the teacher's "Period 1"
+      // rather than a new class away from the one they already have.
+      if(!hit && /^\d+[A-Z]$/.test(r.period)) hit = match(r.period.slice(0, -1));
       out.target[r.email] = hit || fresh(r.period ? newClassNameFor(r.period) : NO_CLASS_NAME);
     });
     return out;
@@ -3388,22 +3418,28 @@
   }
 
   /* ── Linked co-teachers ─────────────────────────────────────────
-     Two teachers who share EVERYTHING — every class either of them
-     teaches, now and later — without adding each other class by class.
-     A link is one doc per pair, links/{"a b"} (the two addresses sorted,
-     so a pair has exactly one), { teachers: [a, b], from, accepted }.
-     One teacher asks; only the other can accept; either can end it.
+     Two teachers who share every class either of them MADE, now and
+     later, without adding each other class by class. A link is one doc
+     per pair, links/{"a b"} (the two addresses sorted, so a pair has
+     exactly one), { teachers: [a, b], from, accepted }. One teacher
+     asks; only the other can accept; either can end it.
 
      The link itself grants nothing in firestore.rules. Each dashboard
      acts on an accepted link with the ordinary class rules: on every
-     load, shareBody() finds the classes this teacher is on that are
-     missing a linked partner and setClassTeachers() adds them, and a
-     class this teacher creates starts with their partners on it. So a
-     teacher only ever shares classes they are already on: accepting
-     shares mine at once, and my partner's are shared from their side
-     the next time they open the dashboard. Unlinking stops new sharing
-     and changes no class; each can then take the other off a class.
-     A partner the admin has removed from the site is ignored. */
+     load, shareBody() finds the classes this teacher made and is still
+     on that are missing a linked partner, and setClassTeachers() adds
+     them; a class this teacher creates starts with their partners on
+     it. So a teacher only ever shares classes they made and are on:
+     accepting shares mine at once, and my partner's are shared from
+     their side the next time they open the dashboard.
+
+     Only classes I MADE (createdBy, which the rules pin to its maker):
+     a class another teacher made and added me to is theirs to share.
+     Passing it on to my partner would let a link reach further than
+     either of us chose, and the partner would come back on every load
+     after its maker took them off. Unlinking stops new sharing and
+     changes no class; each can then take the other off a class. A
+     partner the admin has removed from the site is ignored. */
   function linkId(a, b){
     a = low(a); b = low(b);
     return a < b ? a + " " + b : b + " " + a;
@@ -3421,14 +3457,17 @@
     return (list || []).filter(function(l){ return l.accepted && known[l.partner]; })
       .map(function(l){ return l.partner; });
   }
-  /* Pure: the classes `who` teaches that are missing one of `partners`,
-     each with its new teachers list. Only classes `who` is ON — the
-     admin's view of every class is not an invitation to share them all. */
+  /* Pure: the classes `who` made and still teaches that are missing one
+     of `partners`, each with its new teachers list. Only classes `who`
+     is ON (the admin's view of every class is not an invitation to
+     share them all), and only ones `who` MADE (see above). */
   function shareBody(classMap, who, partners){
     var out = [];
+    who = low(who);
     Object.keys(classMap || {}).sort().forEach(function(id){
       var t = classMap[id].teachers || [];
       if(t.indexOf(who) === -1) return;
+      if(low(classMap[id].createdBy) !== who) return;
       var add = (partners || []).filter(function(p){ return t.indexOf(p) === -1; });
       if(add.length) out.push({ id: id, teachers: t.concat(add) });
     });
@@ -3438,7 +3477,7 @@
   function linkWith(email){ for(var i=0;i<links.length;i++) if(links[i].partner === email) return links[i]; return null; }
   function isLinkedTo(email){ var l = linkWith(email); return !!(l && l.accepted); }
 
-  // Share every class I'm on with my linked partners, one class at a time.
+  // Share every class I made and am on with my linked partners, one class at a time.
   function shareMine(){
     return shareBody(classes, me, myPartners()).reduce(function(chain, x){
       return chain.then(function(){ return setClassTeachers(x.id, x.teachers); });
@@ -3461,7 +3500,7 @@
   function createClass(name){
     name = String(name || "").trim();
     var id = newClassId();
-    // A linked co-teacher is on every class from the start.
+    // I made it, so a linked co-teacher is on it from the start.
     var data = { name: name, teachers: [me].concat(myPartners()), archived: {}, createdAt: Date.now(), createdBy: me };
     return db.collection("classes").doc(id).set(data).then(function(){
       classes[id] = classRowOf(id, data);
@@ -3479,19 +3518,19 @@
     }).map(function(l){
       var who = esc(teacherName(l.partner)), id = esc(l.id);
       if(l.accepted) return '<div class="linkRow"><span class="pill good">Linked</span> <b>' + who + "</b>" +
-        '<span class="muted tiny">You share every class.</span>' +
+        '<span class="muted tiny">You share the classes you each made.</span>' +
         '<button type="button" class="btn ghost sm" data-unlink="' + id + '">Unlink</button></div>';
       if(l.from === me) return '<div class="linkRow"><span class="pill">Waiting</span> <b>' + who + "</b>" +
         '<span class="muted tiny">hasn’t accepted yet.</span>' +
         '<button type="button" class="btn ghost sm" data-unlink="' + id + '">Cancel</button></div>';
       return '<div class="linkRow"><span class="pill warn">Asks to link</span> <b>' + who + "</b>" +
-        '<span class="muted tiny">wants to share all your classes with each other.</span>' +
+        '<span class="muted tiny">wants to share the classes you each made.</span>' +
         '<button type="button" class="btn sm" data-acceptlink="' + id + '">Accept</button>' +
         '<button type="button" class="btn ghost sm" data-unlink="' + id + '">Decline</button></div>';
     }).join("");
     return '<div class="panel" id="tLinks"><h2>Linked co-teachers</h2>' +
-      '<p class="note">Link with a co-teacher to share <b>every</b> class, now and later: each of you sees all the other’s students, ' +
-      "and a class either of you makes is shared too. They accept first. Unlinking stops new sharing; classes you already share stay shared.</p>" +
+      '<p class="note">Link with a co-teacher to share the classes you each <b>made</b>, now and later. ' +
+      "A class another teacher made stays theirs to share. They accept first. Unlinking stops new sharing; classes you already share stay shared.</p>" +
       rows +
       '<div class="rowActions"' + (rows ? ' style="margin-top:12px"' : "") + ">" +
         (pick.length ? '<select class="sel" id="tLinkPick" aria-label="Link with a co-teacher">' +
@@ -3517,7 +3556,7 @@
       say("Saving…");
       db.collection("links").doc(id).set(data).then(function(){
         links.push(linkRowOf(id, data, me));
-        linkNote = { text: "Asked " + teacherName(who) + ". Once they accept, you share every class.", err: false };
+        linkNote = { text: "Asked " + teacherName(who) + ". Once they accept, you share the classes you each made.", err: false };
         render();
       }, function(){ pickSel.disabled = false; fail(); });
     });
@@ -3529,7 +3568,7 @@
       if(!l) return;
       var who = teacherName(l.partner);
       if(b.hasAttribute("data-acceptlink")){
-        if(!window.confirm("Link with " + who + "?\n\nYou both see every student in all of your classes, and new classes are shared too.")) return;
+        if(!window.confirm("Link with " + who + "?\n\nYou both see every student in the classes you each made, and new classes you make are shared too.")) return;
         b.disabled = true;
         say("Sharing your classes…");
         db.collection("links").doc(id).update({ accepted: true }).then(function(){
@@ -3561,12 +3600,13 @@
       var c = classes[id], n = membersOf(id).length, mineToo = admin || teachesClass(id);
       // The test student is in no count, but the class it lives in is not empty to delete.
       var holdsTest = !!(testStudent && classIdOf(testStudent) === id);
-      /* A linked co-teacher, or me on a class a partner shares, has no ×:
-         the link would only put them back. Unlink first. */
-      var linkedHere = c.teachers.some(isLinkedTo);
+      /* On a class I or a linked partner made, the partner and I have no
+         ×: the link would only put us back. Unlink first. On a class some
+         other teacher made, the link shares nothing, so a removal sticks. */
+      var linkedHere = (c.createdBy === me || isLinkedTo(c.createdBy)) && c.teachers.some(isLinkedTo);
       var chips = c.teachers.map(function(t){
-        var locked = isLinkedTo(t) || (t === me && linkedHere);
-        return '<span class="pill"' + (locked ? ' title="Linked co-teachers share every class"' : "") + ">" + esc(teacherName(t)) +
+        var locked = linkedHere && (isLinkedTo(t) || t === me);
+        return '<span class="pill"' + (locked ? ' title="Linked co-teachers share the classes they made"' : "") + ">" + esc(teacherName(t)) +
           (locked ? " 🔗" : "") +
           (mineToo && c.teachers.length > 1 && !locked
             ? ' <button type="button" class="pkMini" data-unco="' + esc(id) + "|" + esc(t) + '" title="Remove ' + esc(teacherName(t)) + ' from this class">×</button>'

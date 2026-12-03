@@ -1451,9 +1451,21 @@ window.GameCore = (function(){
     return s ? s + "@seq.org" : "";
   }
 
+  /* Header names as normHeader() leaves them: lowercase, and "#", "No."
+     and "Num" after a word read as "number", so "Student ID #", "ID No."
+     and "ID Number" arrive here as "student id number", "id number", "id
+     number". A bare "#" stays "#": that is a row-number column, and taking
+     it as the ID would match every student to the wrong account.
+     A State ID (SSID) is a different number from the one students sign in
+     with, and a School ID is usually the school's own code, so neither is
+     here: a file with only those is told it has no ID column. */
   var ROSTER_HEADERS = {
     id:     ["id","student id","studentid","student number","perm id","permid",
-             "local id","permanent id","sis id","sisid","number","student #","id #"],
+             "local id","permanent id","sis id","sisid","number","id number",
+             "student id number","studentid number","perm id number","perm number",
+             "permanent id number","local id number","local number","sis id number",
+             "sis number","stu id","stu id number","stu number","district id",
+             "district id number"],
     name:   ["name","student","student name","full name"],
     last:   ["last name","last","surname"],
     first:  ["first name","first","given name"],
@@ -1478,10 +1490,74 @@ window.GameCore = (function(){
   /* A whole file into rows of cells. Written as one pass rather than
      split("\n").map(split(delim)) because a quoted field may contain the
      delimiter, a newline, or a doubled quote, and all three turn up in
-     real exports (a name like "O'Brien, Jr." does it on its own). */
+     real exports (a name like "O'Brien, Jr." does it on its own; Excel
+     quotes a Notes cell that has a line break in it).
+
+     A quote only opens a quoted field at the start of a cell; one in the
+     middle (Ana "Annie" Ruiz, or a stray O"Brien) is just a character.
+     A quote that is never closed used to swallow the rest of the file into
+     one name. Now the line it opened on comes back as a row marked `bad`,
+     with no cells, and reading starts again on the next line. That
+     happens when the file ends inside the quote, or when the next line
+     inside it is a whole row of its own (as many delimiters as the first
+     row has): a real line break in a Notes cell isn't, and the next
+     student's row after a stray quote is.
+
+     Each row carries `line`, its line in the file, for the error list. */
   function parseDelimited(text, delim){
-    var s = String(text == null ? "" : text).replace(/^﻿/, "").replace(/\r\n?/g, "\n");
-    var rows = [], row = [], cell = "", inQ = false, i = 0;
+    var s = String(text == null ? "" : text).replace(/^\ufeff/, "").replace(/\r\n?/g, "\n");
+    // Blank lines are not rows. A bad row is kept as it is.
+    return readRows(s, delim)
+      .filter(function(r){ return r.bad || r.some(function(c){ return String(c).trim(); }); })
+      .map(function(r){
+        if(r.bad) return r;
+        var t = r.map(function(c){ return String(c).trim(); });
+        t.line = r.line;
+        return t;
+      });
+  }
+  function readRows(s, delim){
+    var rows = [], row = [], cell = "", inQ = false, i = 0, rowStart = 0, qAt = 0;
+    var width = 0;   // cells in the first row: the header, as a rule
+    // Line numbers, counted forward from the last one asked for.
+    var cPos = 0, cLine = 1;
+    function lineAt(pos){
+      if(pos < cPos){ cPos = 0; cLine = 1; }
+      for(; cPos < pos; cPos++) if(s.charAt(cPos) === "\n") cLine++;
+      return cLine;
+    }
+    function push(r){ r.line = lineAt(rowStart); if(!width && r.some(function(c){ return String(c).trim(); })) width = r.length; rows.push(r); }
+    // Does the line starting at `at` look like a whole row of its own:
+    // as many delimiters, outside quotes, as the first row has? A line
+    // break inside a Notes cell ("Meds:\n2, daily") has fewer.
+    function looksLikeRow(at){
+      if(width < 2) return true;
+      var n = 0, q = false, empty = true, j, c;
+      for(j = at; j < s.length; j++){
+        c = s.charAt(j);
+        if(q){
+          if(c === '"'){ if(s.charAt(j+1) === '"') j++; else q = false; }
+          continue;
+        }
+        if(c === "\n") break;
+        if(c === '"' && empty){ q = true; continue; }
+        if(c === delim){ n++; empty = true; continue; }
+        if(c !== " " && c !== "\t") empty = false;
+      }
+      return n >= width - 1;
+    }
+    // The row whose quote opened at qAt is bad: keep its first line as
+    // text, and go on from the line after the one the quote opened on.
+    function bad(){
+      var nl = s.indexOf("\n", qAt);
+      var end = nl === -1 ? s.length : nl;
+      var r = [];
+      r.bad = "quote";
+      r.text = s.slice(rowStart, end).replace(/\n/g, " ").trim();
+      push(r);
+      row = []; cell = ""; inQ = false;
+      i = rowStart = end + 1;
+    }
     while(i < s.length){
       var ch = s.charAt(i);
       if(inQ){
@@ -1489,21 +1565,35 @@ window.GameCore = (function(){
           if(s.charAt(i+1) === '"'){ cell += '"'; i += 2; continue; }
           inQ = false; i++; continue;
         }
+        if(ch === "\n" && looksLikeRow(i + 1)){ bad(); continue; }
         cell += ch; i++; continue;
       }
-      if(ch === '"'){ inQ = true; i++; continue; }
+      if(ch === '"' && !cell.trim()){ cell = ""; inQ = true; qAt = i; i++; continue; }
       if(ch === delim){ row.push(cell); cell = ""; i++; continue; }
-      if(ch === "\n"){ row.push(cell); rows.push(row); row = []; cell = ""; i++; continue; }
+      if(ch === "\n"){ row.push(cell); push(row); row = []; cell = ""; i++; rowStart = i; continue; }
       cell += ch; i++;
     }
+    if(inQ){
+      // The file ended inside a quote. Go back and read on from the line
+      // after the one it opened on.
+      bad();
+      return rowStart < s.length ? rows.concat(readRows(s.slice(rowStart), delim).map(function(r){
+        r.line += lineAt(rowStart) - 1; return r;
+      })) : rows;
+    }
     row.push(cell);
-    rows.push(row);
-    // Trailing blank lines are not rows.
-    return rows.filter(function(r){ return r.some(function(c){ return String(c).trim(); }); })
-               .map(function(r){ return r.map(function(c){ return String(c).trim(); }); });
+    push(row);
+    return rows;
   }
 
-  function normHeader(s){ return String(s || "").toLowerCase().replace(/[_.]/g, " ").replace(/\s+/g, " ").trim(); }
+  function normHeader(s){
+    return String(s || "").toLowerCase()
+      .replace(/([a-z0-9])\s*#/g, "$1 number ")
+      .replace(/[_.:]/g, " ")
+      .replace(/\s+/g, " ").trim()
+      .replace(/ (no|num)$/, " number")
+      .replace(/ number number$/, " number");
+  }
 
   /* Which column is which. Header cells are walked left to right and the
      first one that names a column it hasn't found yet claims it, so a file
@@ -1516,7 +1606,12 @@ window.GameCore = (function(){
      with a preview that looked entirely plausible. A weak claim is held
      until the whole header row has been read, so a strong alias later in
      the row can take the column off it. */
-  var WEAK_HEADERS = { period: { section:1, "class":1, block:1 } };
+  /* The same holds for the ID: "Number" or "District ID" is the ID only
+     when nothing called Student ID (or the like) is in the row. */
+  var WEAK_HEADERS = {
+    period: { section:1, "class":1, block:1 },
+    id: { number:1, "district id":1, "district id number":1 }
+  };
   function isWeak(k, h){ return !!(WEAK_HEADERS[k] && WEAK_HEADERS[k][h]); }
 
   function mapColumns(header){
@@ -1542,7 +1637,12 @@ window.GameCore = (function(){
     var found = mapColumns(row);
     // An ID and something else. One lone match is as likely to be a name
     // that happens to read like a header ("Class" is a surname).
-    return has(found, "id") && Object.keys(found).length > 1;
+    if(has(found, "id") && Object.keys(found).length > 1) return true;
+    // Two known headers and not one number in the row is a header too,
+    // just one whose ID column has a name we don't know. Read as a header
+    // it gets one clear "no ID column" message, where read as data every
+    // row came back "No ID number".
+    return Object.keys(found).length > 1 && !row.some(function(c){ return /\d/.test(c); });
   }
 
   /* No header row is common enough to handle: a paste out of a
@@ -1556,7 +1656,7 @@ window.GameCore = (function(){
     var out = {}, c, i, vals;
     for(c=0;c<width;c++){
       vals = [];
-      for(i=0;i<rows.length;i++) if(rows[i][c]) vals.push(rows[i][c]);
+      for(i=0;i<rows.length;i++) if(!rows[i].bad && rows[i][c]) vals.push(rows[i][c]);
       if(!vals.length) continue;
       var allDigits = vals.every(function(v){ return /^\d+$/.test(v); });
       var short = vals.every(function(v){ return /^\d{1,2}$/.test(v); });
@@ -1569,14 +1669,35 @@ window.GameCore = (function(){
     return out;
   }
 
-  // "Period 3", "P3", "3rd", " 03 " → "3". Anything with no digits in it
-  // keeps its own text, because a period called "A" is a real thing.
-  function normalizePeriod(v){
-    var s = String(v == null ? "" : v).trim();
+  /* "Period 3", "P3", "Per. 3", "3rd", "1st Period", "Mod 3", " 03 " → "3";
+     "2A", "Period 2b", "P1(A)" → "2A", "2B", "1A"; "1(A-E)" → "1", since a
+     day range is every day. A value of that shape is a period, and 2A and
+     2B stay two classes, which reading the first number made one.
+
+     Anything else depends on the column. From a real Period column
+     (`weak` false) the first number is still the period ("Period 1 - Room
+     104" is 1), and a value with no digits keeps its own text, because a
+     period called "A" is a real thing. From a Class, Section or Block
+     column (`weak` true) it is a course title ("English 9 Intensive"),
+     not period 9, and so it is no period at all: that row stays in the
+     class it is already in, and the preview shows it. */
+  var PERIOD_SHAPE = new RegExp("^(?:period|per|prd|pd|p|mod|block|blk)?[\\s.#:-]*0*(\\d{1,2})" +
+    "(?:st|nd|rd|th)?(?:\\s*(?:period|per|prd|pd))?" +
+    "\\s*(?:([a-z])|\\(([a-z])\\))?(?:\\s*\\([a-z]\\s*[-,][a-z ,-]*\\))?$", "i");
+  function normalizePeriod(v, weak){
+    var s = String(v == null ? "" : v).replace(/\s+/g, " ").trim();
     if(!s) return "";
-    var m = /\d+/.exec(s);
-    return m ? String(parseInt(m[0], 10)) : s;
+    var m = PERIOD_SHAPE.exec(s);
+    if(m){
+      var letter = m[2] || m[3] || "";
+      return String(parseInt(m[1], 10)) + letter.toUpperCase();
+    }
+    if(weak) return /^[a-z]{1,2}$/i.test(s) ? s : "";
+    var n = /\d+/.exec(s);
+    return n ? String(parseInt(n[0], 10)) : s;
   }
+
+  function clip(t){ return t.length > 40 ? t.slice(0, 40) + "…" : t; }
 
   function cellAt(row, cols, key){
     return has(cols, key) && row[cols[key]] !== undefined ? String(row[cols[key]]).trim() : "";
@@ -1593,6 +1714,12 @@ window.GameCore = (function(){
     var out = { rows: [], errors: [], columns: {}, hadHeader: false, delimiter: delim };
     if(!rows.length) return out;
 
+    if(rows[0].bad){
+      out.errors.push({ line: rows[0].line, name: clip(rows[0].text),
+        message: "The first line has a quote mark (\") that is never closed. Fix it and import again." });
+      return out;
+    }
+
     var body = rows, cols;
     if(looksLikeHeader(rows[0])){
       out.hadHeader = true;
@@ -1607,10 +1734,21 @@ window.GameCore = (function(){
       out.errors.push({ line: 1, message: "Couldn't find an ID column or a name column. Check the header row." });
       return out;
     }
+    if(out.hadHeader && !has(cols, "id")){
+      out.errors.push({ line: rows[0].line, message: "Couldn't find the student ID column, the number students sign in with. Name that column Student ID." });
+      return out;
+    }
+    // A period read out of a Class, Section or Block column.
+    var weakPeriod = out.hadHeader && has(cols, "period") && isWeak("period", normHeader(rows[0][cols.period]));
 
     var seen = {};
-    body.forEach(function(r, i){
-      var line = i + (out.hadHeader ? 2 : 1);
+    body.forEach(function(r){
+      var line = r.line;
+      if(r.bad){
+        out.errors.push({ line: line, name: clip(r.text),
+          message: "A quote mark (\") on this line is never closed. Fix it and import again." });
+        return;
+      }
       var id = cellAt(r, cols, "id").replace(/\s+/g, "");
       var name = cellAt(r, cols, "name");
       if(!name && (has(cols, "last") || has(cols, "first"))){
@@ -1627,7 +1765,7 @@ window.GameCore = (function(){
         id: id,
         name: name,
         email: emailForId(id),
-        period: normalizePeriod(cellAt(r, cols, "period")),
+        period: normalizePeriod(cellAt(r, cols, "period"), weakPeriod),
         line: line
       });
     });

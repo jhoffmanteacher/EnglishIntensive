@@ -1382,8 +1382,12 @@
       eq("a real Period column beats a Class column", both.rows[0].period, "3");
       eq("…whichever order they come in",
          P("Student ID,Name,Period,Class\n1,Ana Ruiz,3,English 9 Intensive").rows[0].period, "3");
-      eq("a lone Class column is still the period",
-         P("Student ID,Name,Class\n1,Ana Ruiz,English 9 Intensive").rows[0].period, "9");
+      // A lone Class column still picks the class when it holds periods,
+      // but a course title is no period at all: it used to come out as 9.
+      eq("a course title in a lone Class column is not period 9",
+         P("Student ID,Name,Class\n1,Ana Ruiz,English 9 Intensive").rows[0].period, "");
+      eq("…and a lone Class column of periods is still read as periods",
+         P("Student ID,Name,Class\n1,Ana Ruiz,Period 4").rows[0].period, "4");
       eq("…and Section loses to Period too",
          P("Student ID,Name,Section,Period\n1,Ana Ruiz,English 9 Intensive,3").rows[0].period, "3");
     })();
@@ -1415,6 +1419,82 @@
     eq("a lone Name column wins over Last/First",
        P("id,Name,Last Name\n7,Ana Ruiz,Ignored").rows[0].name, "Ana Ruiz");
     eq("Section is a period", P("id,name,Section\n7,A B,2").rows[0].period, "2");
+
+    /* Review of 3 December 2026 (M8): headers real exports use, which
+       used to be read as a data row and reject every student. */
+    eq("ID Number counts", P("ID Number,Name,Period\n102345,Ana Ruiz,3").rows[0].id, "102345");
+    eq("Student ID # counts",
+       P("Student ID #,Last Name,First Name,Period\n102345,Ruiz,Ana,3").rows[0].name, "Ana Ruiz");
+    eq("ID No. counts", P("ID No.,Name\n7,A B").rows[0].id, "7");
+    eq("Student No counts", P("Student No,Name\n7,A B").rows[0].id, "7");
+    eq("Perm # counts", P("Perm #,Name\n7,A B").rows[0].id, "7");
+    eq("District ID counts", P("District ID,Student Name\n7,A B").rows[0].id, "7");
+    eq("…but loses to a Student ID column",
+       P("District ID,Student ID,Name\n99,7,A B").rows[0].id, "7");
+    eq("a row-number # column is not the ID",
+       P("#,Student ID,Name,Period\n1,102345,Ana Ruiz,3\n2,102346,Sam Lee,4").rows.map(function(x){ return x.id; }).join(","), "102345,102346");
+    eq("…and with no other ID column, nothing is guessed",
+       P("#,Name,Period\n1,Ana Ruiz,3").rows.length, 0);
+    eq("a plain Number column loses to Student ID",
+       P("Number,Student ID,Name\n1,102345,Ana").rows[0].id, "102345");
+    eq("School ID is the school's code, not the student's",
+       P("School ID,Student ID,Student Name,Period\n42,102345,Ana Ruiz,3\n42,102346,Sam Lee,4").rows.map(function(x){ return x.id; }).join(","), "102345,102346");
+    eq("…and a header with those has no errors", P("ID Number,Name,Period\n102345,Ana Ruiz,3").errors.length, 0);
+    (function(){
+      // State ID is a different number from the one students sign in
+      // with. Never guessed: the file says it has no ID column, once.
+      var r = P("State ID,Name,Period\n5,Ana Ruiz,3\n6,Sam Lee,4");
+      eq("a State ID is not the sign-in ID", r.rows.length, 0);
+      eq("…and it is one clear message, not one per row", r.errors.length, 1);
+      eq("…that names the missing column", /student ID column/.test(r.errors[0].message), true);
+      eq("…and knows the first line was a header", r.hadHeader, true);
+    })();
+
+    /* A quote that is never closed loses its own line, not the rest of
+       the file. */
+    (function(){
+      var r = P('id,name,period\n1,"Ruiz, Ana,3\n2,Sam Lee,4\n3,Kim Bo,5');
+      eq("a stray quote doesn't swallow the students after it", r.rows.map(function(x){ return x.id; }).join(","), "2,3");
+      eq("…the line with it is left out and listed", r.errors.length, 1);
+      eq("…on the line it was on", r.errors[0].line, 2);
+      eq("…saying what is wrong", /quote mark/.test(r.errors[0].message), true);
+      eq("…and showing the line", r.errors[0].name, '1,"Ruiz, Ana,3');
+      var end = P('id,name\n1,A B\n2,"C D');
+      eq("a stray quote on the last line loses only that line", end.rows.length + "/" + end.errors.length, "1/1");
+      var mid = P('id,name,period\n1,"bad,3\n2,"Ruiz, Ana",4\n3,Kim Bo,5');
+      eq("a stray quote doesn't pair up with the next line's quotes",
+         mid.rows.map(function(x){ return x.id + ":" + x.name; }).join("|"), "2:Ruiz, Ana|3:Kim Bo");
+      var head = P('Student ID,"Last Name,First Name,Grade,Period\n102345,Ruiz,Ana,9,3\n102346,Lee,Sam,10,4');
+      eq("a stray quote in the header row imports nothing", head.rows.length, 0);
+      eq("…and says so once", head.errors.length + ":" + /first line/.test(head.errors[0].message), "1:true");
+      var tabs = P('id\tname\tperiod\n1\t"A B\t3\n2\tC D\t4');
+      eq("…in a tab file too", tabs.rows.map(function(x){ return x.id; }).join(",") + "/" + tabs.errors.length, "2/1");
+      var gaps = P('id,name\n\n1,A B\n\n2,"C D');
+      eq("error lines are lines in the file, blank ones counted", gaps.errors[0].line, 5);
+      eq("…and so are the rows'", gaps.rows[0].line, 3);
+    })();
+    (function(){
+      // Excel quotes a cell with a line break in it. That is a real cell,
+      // not a stray quote.
+      var r = P('Student ID,Name,Period,Notes\n102345,Ana Ruiz,3,"IEP\nSee file"\n102346,Sam Lee,4,');
+      eq("a Notes cell with a line break keeps its student", r.rows.map(function(x){ return x.id; }).join(","), "102345,102346");
+      eq("…and adds no error", r.errors.length, 0);
+      // Its second line starting with a number is still part of the note.
+      var meds = P('Student ID,Name,Period,Notes\n102345,Ana Ruiz,3,"Meds:\n2, daily"\n102346,Sam Lee,4,');
+      eq("…even after a blank first line",
+         P('\nStudent ID,Name,Period,Notes\n102345,Ana Ruiz,3,"IEP\nSee file"\n102346,Sam Lee,4,').rows.length, 2);
+      eq("a note line that starts with a number is not a student",
+         meds.rows.map(function(x){ return x.id; }).join(",") + "/" + meds.errors.length, "102345,102346/0");
+      // Name first: the next row after a stray quote is still a row.
+      var nf = P('Name,Student ID,Period\n"Ruiz Ana,102345,3\nLee Sam,102346,4\n"Kim Bo,102347,5\nZed A,102349,6');
+      eq("in a name-first file a stray quote loses only its own lines",
+         nf.rows.map(function(x){ return x.id; }).join(","), "102346,102349");
+      eq("…and both are listed", nf.errors.map(function(e){ return e.line; }).join(","), "2,4");
+    })();
+    eq("a quote in the middle of a name is just a quote",
+       P('id,name,period\n1,O"Brien Sam,3\n2,Kim Bo,4').rows.map(function(x){ return x.name; }).join("|"), 'O"Brien Sam|Kim Bo');
+    eq("a nickname in quotes stays in the name",
+       P('id,name\n1,Ana "Annie" Ruiz').rows[0].name, 'Ana "Annie" Ruiz');
 
     // ---- no header at all ----
     (function(){
@@ -1453,6 +1533,23 @@
     eq("“ 03 ” is 3", C.normalizePeriod(" 03 "), "3");
     eq("a period with no digits keeps its name", C.normalizePeriod("A"), "A");
     eq("no period is no period", C.normalizePeriod(""), "");
+    eq("“Per. 03” is 3", C.normalizePeriod("Per. 03"), "3");
+    eq("“10th” is 10", C.normalizePeriod("10th"), "10");
+    eq("“2A” stays 2A", C.normalizePeriod("2A"), "2A");
+    eq("…so 2A and 2B are two classes", C.normalizePeriod("2B"), "2B");
+    eq("“Period 2b” is 2B", C.normalizePeriod("Period 2b"), "2B");
+    eq("“1st Period” is 1", C.normalizePeriod("1st Period"), "1");
+    eq("“3rd Per” is 3", C.normalizePeriod("3rd Per"), "3");
+    eq("“2nd Pd” is 2", C.normalizePeriod("2nd Pd"), "2");
+    eq("“Mod 3” is 3", C.normalizePeriod("Mod 3"), "3");
+    eq("“P1(A)” is 1A", C.normalizePeriod("P1(A)"), "1A");
+    eq("“1(A-E)”, every day, is 1", C.normalizePeriod("1(A-E)"), "1");
+    eq("in a Period column the first number still counts", C.normalizePeriod("Period 1 - Room 104"), "1");
+    eq("in a Class column a course title is no period", C.normalizePeriod("English 9 Intensive", true), "");
+    eq("…but a period there is still a period", C.normalizePeriod("Period 3", true), "3");
+    eq("…and a period called A is still A", C.normalizePeriod("A", true), "A");
+    eq("“1st Period” in a file is period 1",
+       P("Student ID,Name,Period\n102345,Ana Ruiz,1st Period").rows[0].period, "1");
   })();
 
   /* ══════════════════════════════════════════════════════════════════
@@ -3659,6 +3756,28 @@
     eq("a class I don't teach is never matched", T.importTargets([rows[0]], "", "", ["y"]).target["1@seq.org"], "new:Period 3");
     eq("choosing a class puts everyone in it", T.importTargets(plan.take, "z", "", mine).create.length, 0);
     eq("…or a new class, by name", T.importTargets(plan.take, "+new", "P7 Support", mine).target["3@seq.org"], "new:P7 Support");
+    /* Review of 3 December 2026 (M1): a file with no period column,
+       imported with the default choice, moved every student into a new
+       "No class yet", even ones already in a real class. */
+    var noPer = T.importTargets([
+      { id:"1", name:"One",  email:"1@seq.org", period:"" },
+      { id:"5", name:"Five", email:"5@seq.org", period:"" }
+    ], "", "", mine);
+    eq("a row with no period stays in the class it is in", noPer.target["1@seq.org"], "x");
+    eq("…a new one with no period still goes to No class yet", noPer.target["5@seq.org"], "new:No class yet");
+    eq("…and the class it is in is not made again", noPer.create.join("|"), "No class yet");
+    eq("a row with no period in a class I can't place into isn't kept there",
+       T.importTargets([{ id:"1", name:"One", email:"1@seq.org", period:"" }], "", "", ["z"]).target["1@seq.org"], "new:No class yet");
+    eq("a row with a period still follows the file",
+       T.importTargets([{ id:"1", name:"One", email:"1@seq.org", period:"5" }], "", "", mine).target["1@seq.org"], "z");
+    eq("choosing a class still moves a row with no period",
+       T.importTargets([{ id:"1", name:"One", email:"1@seq.org", period:"" }], "z", "", mine).target["1@seq.org"], "z");
+    eq("a period like 1A goes to Period 1 when there is no 1A class",
+       T.importTargets([{ id:"9", name:"Nine", email:"9@seq.org", period:"5A" }], "", "", mine).target["9@seq.org"], "z");
+    eq("a period like 2A makes a class called Period 2A",
+       T.importTargets([{ id:"9", name:"Nine", email:"9@seq.org", period:"2A" }], "", "", mine).target["9@seq.org"], "new:Period 2A");
+    eq("…and a course title is its own class name",
+       T.importTargets([{ id:"9", name:"Nine", email:"9@seq.org", period:"English 9 Intensive" }], "", "", mine).target["9@seq.org"], "new:English 9 Intensive");
     eq("name matching: 3 ↔ P3", T.nameMatchesPeriod("P3", "3"), true);
     eq("…but not 3 ↔ P30", T.nameMatchesPeriod("P30 Intensive", "3"), false);
 
@@ -3667,6 +3786,13 @@
        body.roster["3@seq.org"].classId + "," + body.roster["1@seq.org"].classId, "z,x");
     eq("…and a copy of that class's teachers",
        JSON.stringify(body.roster["1@seq.org"].teachers), JSON.stringify([ME, B]));
+
+    // A student who signed in before any roster row: their own doc says
+    // which class they are in, and a no-period import leaves them there.
+    T.feed({ me: ME, classes: CLASSES(), assignments: {}, roster: {},
+      students: [ kid("u7", "7@seq.org", { classId: "z", teachers: [ME] }) ] });
+    eq("a signed-in student with no roster row and no period stays in their class",
+       T.importTargets([{ id:"7", name:"Seven", email:"7@seq.org", period:"" }], "", "", ["x", "z"]).target["7@seq.org"], "z");
 
     // The admin can read every row, so the answer comes from the row itself.
     T.feed({ me: ADMIN, admin: true, classes: CLASSES(), students: [], assignments: {}, roster: {
@@ -3757,11 +3883,26 @@
        JSON.stringify(T.linkedPartners([
          { partner: B, accepted: true }, { partner: "c@seq.org", accepted: true }, { partner: "d@seq.org", accepted: false }
        ], known)), JSON.stringify([B]));
-    var shareMap = { a: { teachers: [ME] }, b: { teachers: [ME, B] }, c: { teachers: [B] }, d: { teachers: ["c@seq.org", ME] } };
-    eq("sharing adds the partner to every class I'm on that lacks them",
-       JSON.stringify(T.shareBody(shareMap, ME, [B])), JSON.stringify([{ id: "a", teachers: [ME, B] }, { id: "d", teachers: ["c@seq.org", ME, B] }]));
-    eq("…never to a class I'm not on (even the admin's view of all of them)", T.shareBody(shareMap, "c@seq.org", ["e@seq.org"]).map(function(x){ return x.id; }).join(), "d");
-    eq("…and with nothing missing, writes nothing — safe on every load", T.shareBody({ b: { teachers: [ME, B] } }, ME, [B]).length, 0);
+    var C3 = "c@seq.org";
+    var shareMap = {
+      a: { teachers: [ME], createdBy: ME },          // mine, partner missing
+      b: { teachers: [ME, B], createdBy: ME },       // mine, already shared
+      c: { teachers: [B], createdBy: B },            // the partner's own
+      d: { teachers: [C3, ME], createdBy: C3 },      // C made it and added me
+      e: { teachers: [ME], createdBy: C3 },          // C made it, then left it to me
+      f: { teachers: [C3], createdBy: ME },          // I made it, then left it
+      g: { teachers: [ME] }                          // no maker on record
+    };
+    eq("sharing adds the partner to every class I made and am on that lacks them",
+       JSON.stringify(T.shareBody(shareMap, ME, [B])), JSON.stringify([{ id: "a", teachers: [ME, B] }]));
+    eq("…not to a class another teacher made and added me to (theirs to share)",
+       T.shareBody(shareMap, ME, [B]).some(function(x){ return x.id === "d"; }), false);
+    eq("…nor one another teacher made and then left", T.shareBody(shareMap, ME, [B]).some(function(x){ return x.id === "e"; }), false);
+    eq("…nor one with no maker on record", T.shareBody(shareMap, ME, [B]).some(function(x){ return x.id === "g"; }), false);
+    eq("…never to a class I'm not on, even one I made (or the admin's view of all of them)",
+       T.shareBody(shareMap, C3, ["e@seq.org"]).map(function(x){ return x.id; }).join(), "d");
+    eq("…whatever the case of the maker's address", T.shareBody({ a: { teachers: [ME], createdBy: ME.toUpperCase() } }, ME, [B]).length, 1);
+    eq("…and with nothing missing, writes nothing — safe on every load", T.shareBody({ b: { teachers: [ME, B], createdBy: ME } }, ME, [B]).length, 0);
 
     // ---- moving students, and changing a class's teachers ----
     T.feed({ me: ME, classes: CLASSES(), students: [kid("u1", "1@seq.org", { classId: "x" })],
