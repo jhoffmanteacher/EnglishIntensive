@@ -15,7 +15,7 @@ if [ -z "$CHROME" ]; then
   done
 fi
 PORT="${PORT:-8000}"
-GAMES="say say-red say-nonsense say-nonsense-twin say-nonsense-quiet say-accept say-accept-not say-join say-red-island say-red-alike say-red-reveal say-ending-reveal say-back say-back-miss say-back-nonsense say-noise say-quiet say-late say-net say-nomic say-skip say-hear-help spell spell-multi spell-multi-right spell-blends spell-red spell-red-contraction cards cards-nonsense cards-keys split match match-say fluency fluency-revision fluency-skip fluency-net fluency-silent fluency-saved fluency-nonsense-quiet fluency-nomic blendit blendit-nomic"
+GAMES="say say-red say-nonsense say-nonsense-twin say-nonsense-quiet say-accept say-accept-not say-join say-red-island say-red-alike say-red-reveal say-ending-reveal say-back say-back-miss say-back-nonsense say-noise say-quiet say-late say-net say-nomic say-skip say-skip-missed say-hear-help spell spell-multi spell-multi-right spell-blends spell-red spell-red-contraction cards cards-nonsense cards-keys split match match-say fluency fluency-revision fluency-skip fluency-net fluency-silent fluency-saved fluency-nonsense-quiet fluency-nomic blendit blendit-nomic blendit-skip"
 fail=0
 for g in $GAMES; do
   out=$("$CHROME" --headless=new --disable-gpu --no-sandbox --enable-logging=stderr --v=1 \

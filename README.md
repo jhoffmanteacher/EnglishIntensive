@@ -643,8 +643,9 @@ immediately.
 
 ## Listening: what every mic mode shares
 
-Both live in `game-core.js`, are pinned in `tests.html`, and are driven
-through the real engines with a fake recogniser in `tools/boot-check.html`.
+The helpers live in `game-core.js` and are pinned in `tests.html`; the
+Skip rule lives in the two engines. All of it is driven through the real
+engines with a fake recogniser in `tools/boot-check.html`.
 
 **A late result stays with its own word** (`resultGate`). Say It's recogniser
 runs across many words — only the computer's voice restarts it, not the
@@ -662,15 +663,21 @@ row. A result, or a session ending without a network error, resets the
 count. Say It, Blend it, One minute and the flash cards' listening all use
 it. (`say-net`)
 
-**A mic that can't come back stops and says why** (`micFatal`). Some
-recogniser errors fail the same way on every retry: the mic is blocked
-(`not-allowed`), there is no microphone on the device (`audio-capture`),
-or the browser can't listen in English (`language-not-supported`). Say It,
-Blend it and One minute used to stop only for the first; with no
-microphone they restarted the recogniser every 200 ms for the rest of the
-round while the mic button looked on. Now all three switch the mic off and
-show the reason, as `listen.js` already did for the cards.
-(`say-nomic`, `blendit-nomic`, `fluency-nomic`)
+**A mic that can't come back stops and says why** (`micFatal`,
+`micGiveUp`). Some recogniser errors fail the same way on every retry: the
+mic is blocked (`not-allowed`), there is no microphone on the device
+(`audio-capture`), or the browser can't listen in English
+(`language-not-supported`). Say It, Blend it and One minute used to stop
+only for the first; with no microphone they restarted the recogniser every
+150–200 ms for the rest of the round while the mic button looked on. Now
+all three switch the mic off and show the reason, as `listen.js` already
+did for the cards. A blocked mic stops at once. "audio-capture" might be a
+one-off (a headset going in or out), so it gets two quick retries and stops
+on the third in a row; a result in between resets the count. A device with
+no microphone still stops in under a second. In Say It and Blend it the
+student turns the mic back on with the mic button or Space once the
+headset is in; the round carries on. (`say-nomic`, `blendit-nomic`,
+`fluency-nomic`)
 
 **Skip with the mic down is not a miss** (2026-12-03 review, M3). In Say
 It and Blend it, a Skip while the mic is off because of one of those
@@ -685,7 +692,12 @@ They don't count." A word already missed once keeps that miss, since the
 mic was working when it heard it. A mic the **student** muted is their
 choice, and Skip is a miss as ever. The reason stays on screen for each
 new word while the mic is down; turning the mic back on, or a new round,
-clears it, and a mic still broken just says so again. (`say-skip`)
+clears it, and a mic still broken just says so again. A new round also
+resets the connection's retry count, as One minute's `begin()` always did,
+so a round that ended mid-*Reconnecting…* doesn't hand the next one free
+Skips. A round where every word was skipped this way is titled "Mic
+problem", plays no win sound and isn't saved as a round. (`say-skip`,
+`say-skip-missed`, `blendit-skip`)
 
 Chrome also offers on-device recognition (`processLocally`, with
 `SpeechRecognition.available()` / `install()` for the language pack;
@@ -1421,10 +1433,16 @@ play to hear the current word read slower — same as clicking "Hear it" —
 regardless of the Voice setting. Hearing it is help, not a first try
 (Jonathan, 2026-12-03, review M4): a word said right after Hear it still
 shows Correct and scores, but it is reported as **not** first try, so it
-can't make a word solid or take it out of the comeback deck. Before this a
+can't make a word solid or take it out of the comeback deck. To the
+scheduler that is the same as a word read right on the second try: a miss
+(see *Adaptive practice*), so a word a student keeps needing to hear comes
+up more and shows in Trouble spots. Before this a
 student could press Hear it, repeat the word, and finish a list without
 decoding any of it. The flag is per word (`helped`, cleared in `render()`).
-(`say-hear-help`) All speech picks the best available
+**Hear yourself** reads the word too, after the recording; it only ever
+reads the word the recording is of, since pressed during the feedback
+after a right answer it used to finish on the next word and read that one
+out before the student had tried it. (`say-hear-help`) All speech picks the best available
 `en-US` voice (`Core.voice` in `game-core.js`), preferring Chrome/ChromeOS's
 natural voice over the flat default, and re-picks once Chrome finishes
 loading its voice list.

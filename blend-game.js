@@ -485,6 +485,8 @@ window.BlendGame = (function(){
        Set only together with micOn = false, and cleared whenever the mic
        is switched on again, so a mic still broken just says so again. */
     var micFault = "";
+    // When a recogniser error means stop (Core.micGiveUp explains).
+    var micStop = Core.micGiveUp();
     function micFailed(html){
       micFault = html;
       micOn = false;
@@ -498,7 +500,7 @@ window.BlendGame = (function(){
     function micDown(){ return !!micFault || (micOn && net.failing()); }
     function micSwitch(){
       micOn = !micOn;
-      if(micOn) micFault = "";
+      if(micOn){ micFault = ""; micStop.ok(); }
       if(!micOn) stopListening(); else armMic();
       updateMicUI();
     }
@@ -783,7 +785,9 @@ window.BlendGame = (function(){
       prog.reset();
       show("s-play");
       micOn = !!SR;           // mic is on for the whole game from here
-      micFault = "";          // a fresh try; a mic still broken says so again
+      // A fresh try: a mic still broken says so again. A connection that
+      // gave out last round gets its retries back, as One minute's do.
+      micFault = ""; micStop.ok(); net.ok();
       render();
       startMicLoop();
     }
@@ -819,7 +823,8 @@ window.BlendGame = (function(){
       $("uiFStreak").textContent = best;
       var pct = total ? Math.round(right/total*100) : 0;
       var perfect = total > 0 && right === total;
-      $("uiTitle").textContent = perfect ? "Perfect round! 🏆"
+      $("uiTitle").textContent = !total ? "Mic problem"
+                               : perfect ? "Perfect round! 🏆"
                                : pct >= 90 ? "Great reading! 🏆"
                                : pct >= 70 ? "Nice work! 🎉"
                                : "Good practice! 💪";
@@ -857,7 +862,7 @@ window.BlendGame = (function(){
         $("btnRetryMissed").style.display = "none";
       }
       if(pct >= 70) Core.confettiBurst($("s-end").querySelector(".card"), pct >= 90 ? 26 : 16);
-      snd.win();
+      if(total) snd.win();
       if(onFinish && total){ try{ onFinish({ right: right, total: total }); }catch(e){} }
       $("btnAgain").focus();
     }
@@ -1125,6 +1130,7 @@ window.BlendGame = (function(){
       rec.onresult = function(ev){
         gate.see(ev);           // before the busy check: a result seen now is not this word's
         net.ok();
+        micStop.ok();
         if(busy) return;
         var target = queue[idx], lastFinal = null, unsure = false;
         for(var r = gate.from(ev); r < ev.results.length; r++){
@@ -1179,7 +1185,7 @@ window.BlendGame = (function(){
 
       rec.onerror = function(ev){
         var err = ev && ev.error;
-        var fatal = Core.micFatal(err);
+        var fatal = micStop.fail(err);
         if(fatal){
           // Blocked, or no microphone at all: every retry fails the same
           // way, so stop rather than spin a dead mic every 200 ms.
@@ -1390,13 +1396,17 @@ window.BlendGame = (function(){
       if(!haveSelf || !selfRec) return;
       $("btnSelf").disabled = true;
       holdMic(4000);
+      // The word the recording is of. Pressed during the feedback after a
+      // right answer, the next word can be up by the time it finishes,
+      // and reading THAT one aloud would hand the student its first try.
+      var at = idx, word = queue[idx];
       selfRec.play().then(function(){
         $("btnSelf").disabled = false;
         // Always, whatever the Voice setting says: the point of the
         // button is the comparison, and half of it is the correct read.
         // A list the computer can't say has no correct read to offer, so
         // there the recording plays on its own.
-        if(SPEAK) say(queue[idx], { rate: 0.85 });
+        if(SPEAK && playing() && idx === at && queue[idx] === word) say(word, { rate: 0.85 });
       });
     });
 

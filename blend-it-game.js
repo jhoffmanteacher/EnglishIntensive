@@ -334,7 +334,9 @@ window.BlendItGame = (function(){
       unheard = 0;
       prog.reset();
       micOn = !!SR;
-      micFault = "";   // a fresh try; a mic still broken says so again
+      // A fresh try: a mic still broken says so again, and a connection
+      // that gave out last round gets its retries back.
+      micFault = ""; micStop.ok(); net.ok();
       show("s-play");
       render();
       startMicLoop();
@@ -435,7 +437,8 @@ window.BlendItGame = (function(){
       $("uiFRight").textContent = right + "/" + total;
       $("uiFStreak").textContent = best;
       var pctv = total ? Math.round(right/total*100) : 0;
-      $("uiTitle").textContent = pctv >= 90 ? "You can hear it! 🏆"
+      $("uiTitle").textContent = !total ? "Mic problem"
+                               : pctv >= 90 ? "You can hear it! 🏆"
                                : pctv >= 70 ? "Nice work! 🎉"
                                : "Good practice! 💪";
       $("uiSummary").textContent = [
@@ -462,7 +465,7 @@ window.BlendItGame = (function(){
         block.style.display = "none";
       }
       if(pctv >= 70) Core.confettiBurst($("s-end").querySelector(".card"), pctv >= 90 ? 26 : 16);
-      snd.win();
+      if(total) snd.win();
       if(onFinish && total){ try{ onFinish({ right: right, total: total }); }catch(e){} }
       $("btnAgain").focus();
     }
@@ -482,6 +485,7 @@ window.BlendItGame = (function(){
        Same rules as Say it (blend-game.js explains): set only with
        micOn = false, cleared whenever the mic is switched on again. */
     var micFault = "";
+    var micStop = Core.micGiveUp();   // when an error means stop
     function micFailed(html){
       micFault = html;
       micOn = false;
@@ -492,7 +496,7 @@ window.BlendItGame = (function(){
     function micDown(){ return !!micFault || (micOn && net.failing()); }
     function micSwitch(){
       micOn = !micOn;
-      if(micOn) micFault = "";
+      if(micOn){ micFault = ""; micStop.ok(); }
       if(!micOn) stopListening(); else armMic();
       updateMicUI();
     }
@@ -549,6 +553,7 @@ window.BlendItGame = (function(){
 
       rec.onresult = function(ev){
         net.ok();
+        micStop.ok();
         if(busy) return;
         var lastFinal = null, i, j, r;
         for(i = ev.resultIndex; i < ev.results.length; i++){
@@ -574,7 +579,7 @@ window.BlendItGame = (function(){
 
       rec.onerror = function(ev){
         var err = ev && ev.error;
-        var fatal = Core.micFatal(err);
+        var fatal = micStop.fail(err);
         if(fatal){
           // Blocked, or no microphone at all: every retry fails the same
           // way, so stop rather than spin a dead mic every 200 ms.

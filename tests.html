@@ -1458,6 +1458,19 @@
     eq("nothing is not fatal", C.micFatal(undefined), "");
     eq("a key on Object.prototype is not an error name", C.micFatal("toString"), "");
 
+    // micGiveUp: a blocked mic stops at once; "no microphone" gets two
+    // quick retries first, in case it was a headset going in or out.
+    var st = C.micGiveUp();
+    eq("a blocked mic stops at once", st.fail("not-allowed"), C.micFatal("not-allowed"));
+    eq("no microphone: the first failure retries", st.fail("audio-capture"), "");
+    eq("…the second too", st.fail("audio-capture"), "");
+    eq("…and the third in a row stops", st.fail("audio-capture"), C.micFatal("audio-capture"));
+    st.ok();
+    eq("a result in between starts the count again", st.fail("audio-capture"), "");
+    eq("silence never stops it", st.fail("no-speech"), "");
+    eq("a network error is left to netRetry", st.fail("network"), "");
+    eq("the retries can be set", C.micGiveUp({ captureTries: 1 }).fail("audio-capture"), C.micFatal("audio-capture"));
+
     // unheardNote: the end-of-round line for words skipped with the mic down.
     eq("no unheard words, no line", C.unheardNote(0), "");
     eq("one word", C.unheardNote(1), "The mic didn't work for 1 word. It doesn't count.");

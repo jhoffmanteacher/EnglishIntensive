@@ -513,12 +513,32 @@ window.GameCore = (function(){
      stop and say why, as listen.js already did for the cards. */
   var MIC_FATAL = {
     "not-allowed": "<b>Microphone blocked.</b> Click the 🔒 or 🎤 icon next to the web address. Turn the microphone on. Then reload this page.",
-    "audio-capture": "<b>No microphone found.</b> Plug in the headset, then reload this page.",
-    "language-not-supported": "<b>This browser can't listen.</b> Open this page in Google Chrome."
+    "audio-capture": "<b>No microphone found.</b> Plug in the headset.",
+    "language-not-supported": "<b>This browser can't listen in English.</b> Ask your teacher."
   };
   MIC_FATAL["service-not-allowed"] = MIC_FATAL["not-allowed"];
   function micFatal(err){
     return Object.prototype.hasOwnProperty.call(MIC_FATAL, err) ? MIC_FATAL[err] : "";
+  }
+
+  /* When to stop. A blocked mic is final at once. "audio-capture" may be
+     a one-off (a headset going in or out), so it gets two quick retries
+     first and stops on the third in a row; a result in between resets
+     the count. A device with no microphone fails all three in under a
+     second, so it still stops almost at once.
+
+       stop.fail(err)  the student message if the mic should stop now, else ""
+       stop.ok()       the mic heard something, or is being started afresh */
+  function micGiveUp(opts){
+    var tries = (opts && opts.captureTries) || 3, capture = 0;
+    return {
+      fail: function(err){
+        var html = micFatal(err);
+        if(html && err === "audio-capture" && ++capture < tries) return "";
+        return html;
+      },
+      ok: function(){ capture = 0; }
+    };
   }
 
   /* The end-of-round line for words skipped while the mic was down. Say
@@ -2000,6 +2020,7 @@ window.GameCore = (function(){
     resultGate: resultGate,
     netRetry: netRetry,
     micFatal: micFatal,
+    micGiveUp: micGiveUp,
     unheardNote: unheardNote,
     nonAnswers: Object.keys(NON_ANSWERS),
     expandPhonemes: expandPhonemes,

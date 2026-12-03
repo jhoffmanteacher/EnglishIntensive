@@ -71,6 +71,25 @@
       } };
   }
   function must(cond, msg){ if(!cond) throw new Error(msg); }
+  /* No microphone on the device, as Chrome reports it: every recogniser
+     the engine starts fails with "audio-capture" and ends. The engine
+     must retry the first two (a headset going in or out is a one-off)
+     and stop on the third. Resolves with the last recogniser. */
+  function noMic(wait, gap){
+    var rec = window.FakeSR.last;
+    if(!rec) return Promise.reject(new Error("the engine never opened a recogniser"));
+    function failOnce(){ rec.onerror({ error: "audio-capture" }); if(rec.onend) rec.onend(); }
+    failOnce();
+    return wait(gap).then(function(){
+      must(window.FakeSR.last !== rec, "one \"audio-capture\" stopped the mic for good: it may be a one-off");
+      rec = window.FakeSR.last; failOnce();
+      return wait(gap);
+    }).then(function(){
+      must(window.FakeSR.last !== rec, "two \"audio-capture\" errors stopped the mic: it gets two retries");
+      rec = window.FakeSR.last; failOnce();
+      return rec;
+    });
+  }
   // What the engine reports, as practice.js would hand it to the store.
   function recordInto(c){
     window.__results = []; window.__finished = null;
@@ -399,11 +418,10 @@
         click(q("#btnPlay"));
         var rec;
         return wait(400).then(function(){
-          rec = window.FakeSR.last;
-          if(!rec) throw new Error("the engine never opened a recogniser");
-          rec.onerror({ error: "audio-capture" });
-          if(rec.onend) rec.onend();   // Chrome ends the session after an error
-          return wait(1200);
+          return noMic(wait, 400);
+        }).then(function(last){
+          rec = last;
+          return wait(1000);
         }).then(function(){
           must(window.FakeSR.last === rec, "a mic with no microphone was started again");
           must(q("#btnMic").classList.contains("off"), "the mic still looks on");
@@ -414,6 +432,7 @@
           click(q("#btnQuit"));
           must(window.__finished === null, "a round the mic heard none of was saved: " + JSON.stringify(window.__finished));
           must(/didn't work for 1 word/.test(q("#uiSummary").textContent), "the end screen didn't say: " + q("#uiSummary").textContent);
+          must(q("#uiTitle").textContent === "Mic problem", "a round with nothing heard got a cheer: " + q("#uiTitle").textContent);
         });
       } },
     /* …while a Skip with the mic working is a miss, as ever, and so is
@@ -443,6 +462,28 @@
             "a Skip with the mic muted wasn't a miss: " + JSON.stringify(window.__results));
           must(/You said 0 of 2 words/.test(q("#uiSummary").textContent), "the round total is wrong: " + q("#uiSummary").textContent);
           must(window.__finished && window.__finished.total === 2, "the saved round total is wrong: " + JSON.stringify(window.__finished));
+        });
+      } },
+    /* A word already missed once keeps that miss when it is skipped with
+       the mic down: the mic was working when it heard it. */
+    "say-skip-missed": { engine: "BlendGame", list: "initial-blends", fake: true,
+      cfg: function(c){ c.words = c.words.slice(0, 2); recordInto(c); },
+      drive: function(q, click, wait){
+        click(q("#btnStart"));
+        q("#btnPlay").disabled = false;
+        click(q("#btnPlay"));
+        var first;
+        return wait(400).then(function(){
+          first = q("#uiWord").textContent;
+          window.FakeSR.last.emit(0, "dog", true);   // a wrong read
+          must(q("#wordCard").className.indexOf("wrong") !== -1, "the wrong read wasn't marked");
+          return wait(1100);
+        }).then(function(){
+          window.FakeSR.last.onerror({ error: "not-allowed" });
+          must(q("#btnMic").classList.contains("off"), "a blocked mic didn't switch off");
+          click(q("#btnSkip"));
+          must(window.__results.length === 1 && window.__results[0][0] === first && window.__results[0][1] === false,
+            "a word missed before the mic broke lost its miss: " + JSON.stringify(window.__results));
         });
       } },
     /* Hear it, then the word: Correct on screen, but on the record it is
@@ -740,16 +781,16 @@
         click(q("#btnStart"));
         q("#btnPlay").disabled = false;
         click(q("#btnPlay"));
-        var rec = window.FakeSR.last;
-        if(!rec) throw new Error("the engine never opened a recogniser");
-        rec.onerror({ error: "audio-capture" });
-        if(rec.onend) rec.onend();   // Chrome ends the session after an error
-        return wait(1000).then(function(){
+        var rec;
+        return noMic(wait, 300).then(function(last){
+          rec = last;
+          return wait(800);
+        }).then(function(){
           must(window.FakeSR.last === rec, "a mic with no microphone was started again");
           must(/No microphone found/.test(q("#uiState").textContent), "the student wasn't told: " + q("#uiState").textContent);
           click(q("#btnDone"));
           must(!window.__savedRun, "a run with no microphone was saved");
-          must(/didn't work/.test(q("#uiSummary").textContent), "the end screen didn't say: " + q("#uiSummary").textContent);
+          must(/couldn't listen/.test(q("#uiSummary").textContent), "the end screen didn't say: " + q("#uiSummary").textContent);
         });
       } },
     "blendit":    { engine: "BlendItGame", list: "nonsense-1-blendit" },
@@ -772,25 +813,64 @@
           click(q("#btnStart"));
           q("#btnPlay").disabled = false;
           click(q("#btnPlay"));
-          return wait(1200);
+          return wait(800);
         }).then(function(){
-          rec = window.FakeSR.last;
-          if(!rec) throw new Error("the engine never opened a recogniser");
-          rec.onerror({ error: "audio-capture" });
-          if(rec.onend) rec.onend();
-          return wait(1200);
+          return noMic(wait, 400);
+        }).then(function(last){
+          rec = last;
+          return wait(700);
         }).then(function(){
           must(window.FakeSR.last === rec, "a mic with no microphone was started again");
           must(q("#btnMic").classList.contains("off"), "the mic still looks on");
           must(/No microphone found/.test(q("#uiMic").textContent), "the student wasn't told: " + q("#uiMic").textContent);
           click(q("#btnSkip"));
           must(window.__results.length === 0, "a Skip with no microphone went on the record: " + JSON.stringify(window.__results));
-          return wait(1200);
+          return wait(700);
         }).then(function(){
           must(/No microphone found/.test(q("#uiMic").textContent), "the next word lost the reason: " + q("#uiMic").textContent);
           click(q("#btnQuit"));
           must(window.__finished === null, "a round the mic heard none of was saved: " + JSON.stringify(window.__finished));
           must(/didn't work for 1 word/.test(q("#uiSummary").textContent), "the end screen didn't say: " + q("#uiSummary").textContent);
+        });
+      } },
+    /* Blend it's twin of say-skip: a Skip with the mic working is a miss,
+       one while reconnecting is not, and one with the mic muted is. */
+    "blendit-skip": { engine: "BlendItGame", list: "nonsense-1-blendit", fake: true,
+      cfg: function(c){
+        c.words = c.words.slice(0, 3);
+        recordInto(c);
+        window.GameCore.phonemeAudio = function(){
+          return Promise.resolve({ play: function(){ return Promise.resolve(true); },
+                                   estimate: function(){ return 0; }, cancel: function(){} });
+        };
+      },
+      drive: function(q, click, wait){
+        return wait(50).then(function(){
+          click(q("#btnStart"));
+          q("#btnPlay").disabled = false;
+          click(q("#btnPlay"));
+          return wait(800);
+        }).then(function(){
+          click(q("#btnSkip"));
+          must(window.__results.length === 1 && window.__results[0][1] === false,
+            "a Skip with the mic working wasn't a miss: " + JSON.stringify(window.__results));
+          return wait(800);
+        }).then(function(){
+          var rec = window.FakeSR.last;
+          must(rec, "the engine never opened a recogniser");
+          rec.onerror({ error: "network" });
+          must(q("#uiMicState").textContent.indexOf("Reconnecting") !== -1, "no reconnecting message");
+          click(q("#btnSkip"));
+          must(window.__results.length === 1, "a Skip while reconnecting went on the record: " + JSON.stringify(window.__results));
+          return wait(800);
+        }).then(function(){
+          click(q("#btnMic"));          // the student mutes it
+          must(q("#btnMic").classList.contains("off"), "the mute didn't take");
+          click(q("#btnSkip"));
+          must(window.__results.length === 2 && window.__results[1][1] === false,
+            "a Skip with the mic muted wasn't a miss: " + JSON.stringify(window.__results));
+          must(/You blended 0 of 2 words/.test(q("#uiSummary").textContent), "the round total is wrong: " + q("#uiSummary").textContent);
+          must(window.__finished && window.__finished.total === 2, "the saved round total is wrong: " + JSON.stringify(window.__finished));
         });
       } }
   };
