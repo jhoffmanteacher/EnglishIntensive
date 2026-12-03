@@ -136,7 +136,11 @@ before the rule.
 
 When a class's co-teachers change, `setClassTeachers()` writes the class doc
 and then rewrites the copy on every member's docs (`restampBody()`, batches
-of ≤400). A removed co-teacher loses access as soon as their address is
+of ≤400). It reads the class doc again first and makes this page's change
+(who it added, who it took off) to the list stored *now*
+(`teachersAfter()`): a dashboard left open since before someone else added
+a co-teacher would otherwise write its old list back and drop them. A
+class deleted since is not made again. A removed co-teacher loses access as soon as their address is
 gone from the copies. If that rewrite is cut off, **self-heal** finishes it:
 on every dashboard load `healBody()` compares each visible member doc with
 its class and rewrites any whose `classId` or `teachers` differ (a
@@ -1279,7 +1283,7 @@ controls and reads the result back another way.
 |---|---|---|
 | `tools/emu/signin.loop.mjs` | school, outside, look-alike and unverified accounts | the sign-in screen, and separately what the rules let each one read and write |
 | `tools/emu/progress.loop.mjs` | flash cards rated with the real buttons, counted by the loop | the stored record, after a reload, after sign-out and in, on a second computer; the next student on the same computer |
-| `tools/emu/teacher.loop.mjs` | dashboard actions: class, add, games, note, co-teacher, linked co-teachers (and a class another teacher made, which the link must not pass on), move, remove, archive, sequence, Student view, test student; a stored name that isn't text | the student's home page, the stored documents, and who else can read them |
+| `tools/emu/teacher.loop.mjs` | dashboard actions: class, add, games, note, co-teacher, linked co-teachers (and a class another teacher made, which the link must not pass on), move, remove (also after a sequence given before sign-in), archive, sequence, Student view, test student; a stored name that isn't text; two teachers saving from pages loaded at different times | the student's home page, the stored documents, and who else can read them |
 | `tools/emu/downloads.loop.mjs` | known class data | the two spreadsheets and the backup, read back |
 
 **It runs on GitHub only** (`.github/workflows/emulator.yml`, every push), so
@@ -2457,6 +2461,34 @@ in has their sequences on their roster row; once they have signed in the
 dashboard writes their assignment, and from that write on the assignment is
 the source — of both.
 
+**Read again before writing.** A dashboard loads once and can stay open for
+hours while a co-teacher saves, so "written back exactly as read" must mean
+as stored *now*, not as this page loaded it: otherwise teacher B's old page,
+saving Other lists, puts back the Red Words teacher A has just replaced.
+Save, Stop, Give and Remove from roster therefore first read each
+student's assignment and roster row again (`freshen()`, the two documents
+`plansOf` reads), then their class (every write carries a copy of its
+teachers, and the rules refuse an old copy), put what they read in the
+page's copies, and work the write out from those. A read
+that fails writes nothing ("Didn't save — check the network"). What is left
+is one round trip, not a page's whole life; nothing here is a transaction,
+so that the writes stay ordinary batches the emulator loops can watch.
+
+- A section left alone is written back as stored now.
+- A section the teacher edited whose stored sequence has changed since the
+  draft started (each draft keeps `sig`, `planSig()`: the stored sequence
+  it began from, cleaned as `plansOf` cleans it) is not written over
+  unseen. Nothing is saved and the page says *"Not saved. Another teacher
+  changed Ana Lopez's Red Words after this page loaded. Press Save again to
+  replace their change, or Discard to see it."* The draft then counts their
+  change as seen, so a second Save replaces it on purpose.
+- Stop writes nothing when the sequence it is stopping, or whether the
+  other one exists, changed since its confirm described them, and says so
+  under the heading.
+- A student shown as not signed in whose roster row has gone since is not
+  written (a write would bring the row back with no name): Save and Stop
+  say so, and Give leaves them out.
+
 **What "finished" means.** A step is finished when, for **every** id in it,
 the number of words that are solid and at pace (`Adaptive.listSolid`, the
 count behind `listShare`) is at least `Adaptive.stepNeed(bar, total)` — `ceil(bar ×
@@ -2944,11 +2976,22 @@ period in the file, the class each row will go into, and a status of *new*,
 *update*, *already signed in* or *in another class — skipped*. Then any new
 classes, then one batch of set-merges (chunks of 400).
 
-Two rules do the rest of the work, both about not destroying anything:
+Three rules do the rest of the work, all about not destroying anything:
 
 - **A re-import never deletes.** A student dropped from an export by
   mistake keeps their row and their class. Removal is one explicit button
-  on their page.
+  on their page (*Remove from roster*, on the Notes tab).
+- **Removal keeps a signed-in student's lists.** The usual setup gives a
+  class its sequences on the roster, before anyone signs in, and a
+  student's row stays where their lists are read from until the dashboard
+  first writes their assignment (*One rule*, *Sequences*). Deleting that
+  row alone would leave them with nothing. So Remove reads both documents
+  again (`freshen()`) and, when the assignment does not decide yet
+  (`assignmentDecides()`), writes it the way a Save would (both sequences
+  exactly as stored, same `setAt`, so their marks keep counting; or the
+  row's `lists` when there is no sequence) in the same batch as the row's
+  delete (`rosterOutBody()`). For a student who has not signed in, the row
+  is all of them and removal takes them off the dashboard.
 - **An import never touches `assignments`.** It writes roster rows only;
   a signed-in student's other documents follow their row's class through
   `store.js` and self-heal.

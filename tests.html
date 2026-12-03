@@ -6204,19 +6204,31 @@
       });
       window.__pendingTests.push(chain);
     }
-    function fakeDb(fail){
-      var db = { log: [], ops: 0 };
+    /* `stored` ({ "assignments/u1": {...} }) is what the database holds for
+       the documents named in it; a read of any other answers with what the
+       page loaded (T.peek), which is what every test here before reading
+       again was written for. Reads are not counted in `ops` and never fail. */
+    var FAIL_READ = { failRead: true };       // as a `stored` value: that read rejects
+    function fakeDb(fail, stored){
+      var db = { log: [], ops: 0, reads: [] };
       db.collection = function(c){ return { doc: function(id){
         return { col: c, id: id, set: function(data, opts){
           db.ops++;
           if(fail) return Promise.reject(new Error("offline"));
           db.log.push({ col: c, id: id, data: data, opts: opts, kind: "set" });
           return Promise.resolve();
+        }, get: function(){
+          db.reads.push(c + "/" + id);
+          var d = stored && Object.prototype.hasOwnProperty.call(stored, c + "/" + id) ? stored[c + "/" + id] : T.peek(c, id);
+          if(d === FAIL_READ) return Promise.reject(new Error("offline"));
+          d = d == null ? undefined : JSON.parse(JSON.stringify(d));
+          return Promise.resolve({ id: id, exists: d !== undefined, data: function(){ return d && JSON.parse(JSON.stringify(d)); } });
         } };
       } }; };
       db.batch = function(){
         var ops = [];
         return { set: function(ref, data, opts){ ops.push({ col: ref.col, id: ref.id, data: data, opts: opts }); },
+                 delete: function(ref){ ops.push({ col: ref.col, id: ref.id, kind: "delete" }); },
                  commit: function(){ db.ops++; if(fail) return Promise.reject(new Error("offline")); ops.forEach(function(o){ db.log.push(o); }); return Promise.resolve(); } };
       };
       return db;
@@ -6616,6 +6628,202 @@
         eq("…with nothing written", db.ops, 0);
       });
     });
+    /* ---- reading again before a write ----
+       The dashboard can stay open for hours while a co-teacher saves. Every
+       write that carries something back exactly as read (Save, Stop, Give,
+       Remove from roster) reads the student's documents again first, and a
+       co-teacher's change made since the page loaded is kept, or, when it is
+       to the very sequence being saved, not written over unseen. */
+    function wkind(w){ return (w.kind === "delete" || w.del ? "delete " : "set ") + w.col + "/" + w.id; }
+    function otherPlan(extra){ return merge({ steps: [{ ids: [TB1] }, { ids: [TB2] }], bar: 0.85, at: 0, hold: false, setAt: 3000 }, extra || {}); }
+    guard("a class's teachers: this page's change, made to what is stored now", function(){
+      var A = "a@seq.org", B = "b@seq.org", C = "c@seq.org", D = "d@seq.org";
+      eq("nothing changed elsewhere: exactly what this page asked for", T.teachersAfter([A, B], [A, B], [A, B, C]).join(), [A, B, C].join());
+      eq("…a removal too", T.teachersAfter([A, B], [A, B], [A]).join(), A);
+      eq("adding C keeps D, added elsewhere after this page loaded", T.teachersAfter([A, D], [A], [A, C]).join(), [A, D, C].join());
+      eq("taking B off keeps D too", T.teachersAfter([A, B, D], [A, B], [A]).join(), [A, D].join());
+      eq("someone taken off elsewhere is not put back", T.teachersAfter([A], [A, B], [A, B, C]).join(), [A, C].join());
+      eq("someone already added elsewhere is added once", T.teachersAfter([A, C], [A], [A, C]).join(), [A, C].join());
+    });
+    guard("Remove from roster: what it writes", function(){
+      eq("no assignment does not decide what a student sees", T.assignmentDecides(null), false);
+      eq("…nor one with only the class stamp (a move writes that)", T.assignmentDecides(stamp), false);
+      eq("…an empty lists array does", T.assignmentDecides({ lists: [] }), true);
+      eq("…and so does a plan", T.assignmentDecides({ plan: planDoc() }), true);
+      eq("…but not a plan with nothing usable in it", T.assignmentDecides({ plan: { steps: [] } }), false);
+
+      // Ana signed in after a sequence of each kind was given on her roster row; her assignment holds only the stamp.
+      var row = { name: "Ana Lopez", classId: "c3", teachers: [ME], plan: planDoc(), plan2: otherPlan(), lists: ["red-1-say"] };
+      feed({ students: [ana()], assignments: { u1: merge({}, stamp) }, roster: { "u1@seq.org": row } });
+      var w = T.rosterOutBody(T.studentByUid("u1"), 5000);
+      eq("two writes: her assignment, and the row's delete", w.map(wkind).join(", "), "set assignments/u1, delete roster/u1@seq.org");
+      var d = w[0].data;
+      eq("both sequences, exactly as stored (same setAt, so her marks keep counting)",
+         JSON.stringify([d.plan, d.plan2]), JSON.stringify([A4.sanitizePlan(planDoc()), A4.sanitizePlan(otherPlan())]));
+      eq("…with her lists, the time and the stamp, and nothing else", Object.keys(d).sort().join(","), "classId,lists,plan,plan2,teachers,updatedAt");
+      eq("…the stamp is her class's", d.classId + "/" + d.teachers.join(), "c3/" + ME);
+      eq("…and from it the assignment decides, with the same sequences", JSON.stringify(A4.plansOf(merge(stamp, d), null)), JSON.stringify(A4.plansOf(null, row)));
+
+      feed({ students: [ana({ seq: null })], assignments: {}, roster: { "u1@seq.org": { name: "Ana", classId: "c3", teachers: [ME], lists: ["red-1-say", "red-1-cards"] } } });
+      w = T.rosterOutBody(T.studentByUid("u1"), 5000);
+      eq("games in no order move to her assignment as they are", wkind(w[0]) + " " + w[0].data.lists.join() + " " + ("plan" in w[0].data), "set assignments/u1 red-1-say,red-1-cards false");
+      feed({ students: [ana()], assignments: { u1: merge({ lists: ["red-9-say"] }, stamp) }, roster: { "u1@seq.org": row } });
+      eq("an assignment that already decides is left alone: only the row goes", T.rosterOutBody(T.studentByUid("u1"), 5000).map(wkind).join(), "delete roster/u1@seq.org");
+      feed({ students: [ana()], assignments: {}, roster: { "u1@seq.org": { name: "Ana", classId: "c3", teachers: [ME] } } });
+      eq("…and a row with nothing to move", T.rosterOutBody(T.studentByUid("u1"), 5000).map(wkind).join(), "delete roster/u1@seq.org");
+      feed({ students: [], roster: { "pat@seq.org": { name: "Pat Roe", classId: "c3", teachers: [ME], plan: planDoc() } } });
+      eq("a student who hasn't signed in: only the row, which is all of them", T.rosterOutBody(T.studentByUid("roster:pat@seq.org"), 5000).map(wkind).join(), "delete roster/pat@seq.org");
+      feed({ students: [ana()], assignments: {}, roster: {} });
+      eq("a row that is already gone: nothing", T.rosterOutBody(T.studentByUid("u1"), 5000).length, 0);
+    });
+    guardAsync("Remove from roster reads both documents again, then writes one batch", function(){
+      var row = { name: "Ana Lopez", classId: "c3", teachers: [ME], plan: planDoc(), lists: ["red-1-say", "red-1-cards"] };
+      feed({ students: [ana()], assignments: { u1: merge({}, stamp) }, roster: { "u1@seq.org": row } });
+      var shown = T.effectiveLists("u1").ids.join();
+      var db = fakeDb(); T.setDb(db);
+      return T.removeFromRoster(T.studentByUid("u1")).then(function(){
+        eq("it read her assignment, her row and her class first", db.reads.slice().sort().join(", "), "assignments/u1, classes/c3, roster/u1@seq.org");
+        eq("one batch: the sequence onto her assignment, and the row's delete", db.ops + " " + db.log.map(wkind).join(", "), "1 set assignments/u1, delete roster/u1@seq.org");
+        eq("…the plan as stored", db.log[0].data.plan.setAt, SETAT);
+        eq("the page has no row now, and the same sequence from her assignment", !T.peek("roster", "u1@seq.org") + " " + T.planFor("u1").setAt, "true " + SETAT);
+        eq("…and the same lists", T.effectiveLists("u1").ids.join(), shown);
+      });
+    });
+    guardAsync("…when a co-teacher gave her lists after this page loaded, only the row goes", function(){
+      var row = { name: "Ana Lopez", classId: "c3", teachers: [ME], plan: planDoc(), lists: ["red-1-say"] };
+      feed({ students: [ana()], assignments: { u1: merge({}, stamp) }, roster: { "u1@seq.org": row } });
+      var db = fakeDb(false, { "assignments/u1": merge({ lists: ["red-9-say"], updatedAt: 9 }, stamp) }); T.setDb(db);
+      return T.removeFromRoster(T.studentByUid("u1")).then(function(){
+        eq("only the row's delete", db.log.map(wkind).join(", "), "delete roster/u1@seq.org");
+        eq("…and her lists are the co-teacher's", T.effectiveLists("u1").ids.join(), "red-9-say");
+      });
+    });
+    guardAsync("…and when a read fails, nothing is written", function(){
+      feed({ students: [ana()], assignments: { u1: merge({}, stamp) }, roster: { "u1@seq.org": { name: "Ana", classId: "c3", teachers: [ME], plan: planDoc() } } });
+      var db = fakeDb(false, { "assignments/u1": FAIL_READ }); T.setDb(db);
+      return T.removeFromRoster(T.studentByUid("u1")).then(function(){ eq("(it should have failed)", true, false); }, function(){
+        eq("nothing written", db.ops, 0);
+        eq("…and the row is still on the page", !!T.peek("roster", "u1@seq.org"), true);
+      });
+    });
+    guardAsync("Save writes the other sequence back as it is stored now, not as this page loaded it", function(){
+      feed(fixture());
+      // A co-teacher gave Ana Other lists after this page loaded.
+      var db = fakeDb(false, { "assignments/u1": merge(fixture().assignments.u1, { plan2: otherPlan() }) }); T.setDb(db);
+      T.open("u1"); T.renderDetail();
+      body.querySelector('[data-seq="bar-"]').click();
+      return T.seqAct("save").then(function(){
+        var d = (db.log[0] || {}).data || {};
+        eq("it read her assignment again first", db.reads.indexOf("assignments/u1") !== -1, true);
+        eq("one write, with the Red Words change", db.ops + " " + (d.plan && d.plan.bar), "1 0.85");
+        eq("…and the co-teacher's Other lists, exactly as stored", JSON.stringify(d.plan2), JSON.stringify(A4.sanitizePlan(otherPlan())));
+        eq("…whose list is in `lists` too", (d.lists || []).indexOf(TB1) !== -1, true);
+        eq("the page shows both now", !!T.planFor("u1", 1) && T.planFor("u1").bar === 0.85, true);
+      });
+    });
+    guardAsync("Save does not write over a co-teacher's change to the same sequence unseen", function(){
+      feed(fixture());
+      var db = fakeDb(false, { "assignments/u1": merge(fixture().assignments.u1, { plan: planDoc({ bar: 0.8, setAt: 2000 }) }) }); T.setDb(db);
+      T.open("u1"); T.renderDetail();
+      body.querySelector('[data-seq="bar+"]').click();
+      return T.seqAct("save").then(function(){
+        eq("nothing is written", db.ops, 0);
+        eq("…the page says why, and what to do", body.querySelector("#seqNote").textContent,
+           "Not saved. Another teacher changed Ana Lopez’s Red Words after this page loaded. Press Save again to replace their change, or Discard to see it.");
+        eq("…and the edit is kept", T.seqDirty(), true);
+        return T.seqAct("save");
+      }).then(function(){
+        var d = (db.log[0] || {}).data || {};
+        eq("a second Save replaces their change on purpose", db.ops + " " + (d.plan && d.plan.bar), "1 0.95");
+      }).then(function(){
+        T.reset(); feed(fixture());
+        db = fakeDb(false, { "assignments/u1": merge(fixture().assignments.u1, { plan: planDoc({ bar: 0.8, setAt: 2000 }) }) }); T.setDb(db);
+        T.open("u1"); T.renderDetail();
+        body.querySelector('[data-seq="bar+"]').click();
+        return T.seqAct("save");
+      }).then(function(){
+        body.querySelector('[data-seq="discard"]').click();
+        eq("…while Discard shows their change", T.planFor("u1").bar + " " + T.seqDirty() + " " + db.ops, "0.8 false 0");
+      });
+    });
+    guardAsync("Stop does nothing when a co-teacher changed that sequence after this page loaded", function(){
+      feed(fixture());
+      var db = fakeDb(false, { "assignments/u1": merge(fixture().assignments.u1, { plan: planDoc({ setAt: 2000, at: 2 }) }) }); T.setDb(db);
+      T.open("u1"); T.renderDetail();
+      return T.seqAct("stop").then(function(){
+        eq("nothing is written", db.ops, 0);
+        eq("…it says so under the heading", body.querySelector("#seqFlash").textContent,
+           "Not stopped. Another teacher changed Ana Lopez’s Red Words after this page loaded. Check it, then press Stop again if you still want to.");
+        eq("…and the page shows what is stored now", T.planFor("u1").setAt, 2000);
+      }).then(function(){
+        // Given Other lists since: the confirm said she would be left with one list, which is no longer so.
+        T.reset(); feed(fixture());
+        db = fakeDb(false, { "assignments/u1": merge(fixture().assignments.u1, { plan2: otherPlan() }) }); T.setDb(db);
+        T.open("u1"); T.renderDetail();
+        return T.seqAct("stop");
+      }).then(function(){
+        eq("…nor when the other sequence was given or stopped since", db.ops + " " + /Ana Lopez’s Other lists after/.test(body.querySelector("#seqFlash").textContent), "0 true");
+      });
+    });
+    guardAsync("Stop writes the other sequence back as it is stored now", function(){
+      var mine = merge(fixture().assignments.u1, { plan2: otherPlan() });
+      feed(fixture({ assignments: { u1: mine } }));
+      var theirs = otherPlan({ bar: 0.8, setAt: 4000 });
+      var db = fakeDb(false, { "assignments/u1": merge(mine, { plan2: theirs }) }); T.setDb(db);
+      T.open("u1"); T.renderDetail();
+      return T.seqAct("stop").then(function(){
+        var d = (db.log[0] || {}).data || {};
+        eq("Red Words stopped", d.plan, "DEL");
+        eq("…and the co-teacher's Other lists kept, exactly as stored", JSON.stringify(d.plan2), JSON.stringify(A4.sanitizePlan(theirs)));
+      });
+    });
+    guardAsync("Give writes back the kind it does not hold as it is stored now", function(){
+      feed(fixture());
+      var db = fakeDb(false, { "assignments/u1": merge(fixture().assignments.u1, { plan2: otherPlan() }) }); T.setDb(db);
+      return T.giveSequence(["u1"], T.readyMadeSteps("red"), 0.9).then(function(){
+        var d = (db.log[0] || {}).data || {};
+        eq("Red Words replaced", d.plan && d.plan.steps.length, 10);
+        eq("…the co-teacher's Other lists kept, exactly as stored", JSON.stringify(d.plan2), JSON.stringify(A4.sanitizePlan(otherPlan())));
+      });
+    });
+    guardAsync("…and leaves out a student whose roster row has gone since", function(){
+      feed({ students: [], roster: { "pat@seq.org": { name: "Pat Roe", classId: "c3", teachers: [ME] } } });
+      var db = fakeDb(false, { "roster/pat@seq.org": null }); T.setDb(db);
+      return T.giveSequence(["roster:pat@seq.org"], T.readyMadeSteps("red"), 0.9).then(function(r){
+        eq("nothing is written for them", db.ops + " " + r.given, "0 0");
+      });
+    });
+    guardAsync("Save for a student whose roster row has gone since writes nothing", function(){
+      feed({ students: [], roster: { "pat@seq.org": { name: "Pat Roe", plan: planDoc(), classId: "c3", teachers: [ME] } } });
+      var db = fakeDb(false, { "roster/pat@seq.org": null }); T.setDb(db);
+      T.open("roster:pat@seq.org"); T.renderDetail();
+      body.querySelector('[data-seq="moveon"]').click();
+      return T.seqAct("save").then(function(){
+        eq("nothing written (a row with no name would come back)", db.ops, 0);
+        eq("…and it says why", /^Not saved\. Another teacher has taken them off the roster since this page loaded\./.test((body.querySelector("#seqNote") || body.querySelector("#seqFlash") || {}).textContent || ""), true);
+      });
+    });
+    guardAsync("Save stamps the class's teachers as they are now, so a co-teacher added since cannot get it refused", function(){
+      feed(fixture());
+      var db = fakeDb(false, { "classes/c3": { name: "Period 3", teachers: [ME, "x@seq.org"] } }); T.setDb(db);
+      T.open("u1"); T.renderDetail();
+      body.querySelector('[data-seq="bar-"]').click();
+      return T.seqAct("save").then(function(){
+        var d = (db.log[0] || {}).data || {};
+        eq("it read her class again", db.reads.indexOf("classes/c3") !== -1, true);
+        eq("…and the stamp is the class's teachers now", d.classId + "/" + (d.teachers || []).join(), "c3/" + [ME, "x@seq.org"].join());
+      });
+    });
+    guardAsync("a Save whose read fails writes nothing and says so", function(){
+      feed(fixture()); var db = fakeDb(false, { "assignments/u1": FAIL_READ }); T.setDb(db);
+      T.open("u1"); T.renderDetail();
+      body.querySelector('[data-seq="bar-"]').click();
+      return T.seqAct("save").then(function(){
+        eq("nothing written", db.ops, 0);
+        eq("…the network line beside Save", /Didn’t save — check the network/.test(body.querySelector("#seqNote").textContent), true);
+        eq("…and the edit is kept", T.seqDirty(), true);
+      });
+    });
     chain = chain.then(function(){ document.body.removeChild(chrome); });
   })();
 
@@ -6991,12 +7199,16 @@
       db.batch = function(){
         var ops = [];
         return {
-          set: function(ref, d, opts){ ops.push({ col: ref.col, id: ref.id, data: d, opts: opts }); },
+          set: function(ref, d, opts){ ops.push({ kind: "set", col: ref.col, id: ref.id, data: d, opts: opts }); },
+          delete: function(ref){ ops.push({ kind: "delete", col: ref.col, id: ref.id }); },
           commit: function(){
             db.ops++;
-            ops.forEach(function(o){ db.tried.push("set " + o.col + "/" + o.id); });
-            if(fail && ops.some(function(o){ return fail("set", o.col, o.id); })) return Promise.reject(new Error("offline"));
-            ops.forEach(function(o){ db.log.push({ kind: "set", col: o.col, id: o.id, data: o.data, opts: o.opts }); apply(o.col, o.id, o.data, o.opts); });
+            ops.forEach(function(o){ db.tried.push(o.kind + " " + o.col + "/" + o.id); });
+            if(fail && ops.some(function(o){ return fail(o.kind, o.col, o.id); })) return Promise.reject(new Error("offline"));
+            ops.forEach(function(o){
+              if(o.kind === "delete"){ db.log.push({ kind: "delete", col: o.col, id: o.id }); if(data[o.col]) delete data[o.col][o.id]; return; }
+              db.log.push({ kind: "set", col: o.col, id: o.id, data: o.data, opts: o.opts }); apply(o.col, o.id, o.data, o.opts);
+            });
             return Promise.resolve();
           }
         };
@@ -7241,6 +7453,58 @@
         eq("…the second says what is being left", /Remove the test student and lose them/.test(asked[1] || ""), true);
         eq("a No there writes nothing", db.ops, 0);
         eq("…and keeps the test student and the edit", !!T.getTestStudent() && T.seqDirty(), true);
+      });
+    });
+    /* Remove from roster, pressed on a signed-in student's page: the sequence
+       given on their row before they signed in stays theirs (README "Roster
+       import"). Through a database that remembers, so the page's own reload
+       after the batch reads back what was written. */
+    guardA("Remove from roster keeps a signed-in student's sequence, given before they signed in", function(){
+      var row = { name: "Ana Ruiz", id: "u1", classId: "c3", teachers: [ME], plan: PLAN, lists: ["red-1-say", "red-1-cards"] };
+      var classes = { c3: cls("Period 3", [ME]) };
+      var db = memDb({ classes: classes, assignments: { u1: { classId: "c3", teachers: [ME] } }, roster: { "u1@seq.org": row },
+                       students: { u1: { email: "u1@seq.org", name: "Ana Ruiz", classId: "c3", teachers: [ME] } } });
+      T.feed({ me: ME, meUid: MEUID, students: [kid("u1", "Ana Ruiz")], assignments: { u1: { classId: "c3", teachers: [ME] } },
+               roster: { "u1@seq.org": clone(row) }, classes: classes });
+      useDb(db);
+      var shown = T.effectiveLists("u1").ids.join();
+      T.open("u1"); T.renderDetail();
+      body.querySelector("#stab-notes").click();
+      body.querySelector("#tRosterOut").click();
+      return wait().then(function(){
+        eq("it asks first, saying their lists stay", /Their practice record and their lists stay; only the imported row goes\./.test(asked[0] || ""), true);
+        eq("the row is gone", !!(db.data.roster || {})["u1@seq.org"], false);
+        eq("…and the sequence is on their assignment, exactly as it was (same setAt)", JSON.stringify((db.data.assignments.u1 || {}).plan), JSON.stringify(PLAN));
+        eq("…in the same batch", db.tried.filter(function(t){ return /^(set|delete) (assignments|roster)\//.test(t); }).join(", "), "set assignments/u1, delete roster/u1@seq.org");
+        eq("after the page's reload they have the same lists as before", T.effectiveLists("u1").ids.join(), shown);
+      });
+    });
+
+    /* Adding or removing a co-teacher reads the class again first, so a
+       co-teacher added from another computer after this page loaded stays. */
+    guardA("a co-teacher added elsewhere since this page loaded is not dropped", function(){
+      var X = "x@seq.org", Y = "y@seq.org", B = "b@seq.org";
+      var db = memDb({ classes: { c3: cls("Period 3", [ME, X]) }, assignments: { u1: { lists: ["red-1-say"], classId: "c3", teachers: [ME, X] } } });
+      T.feed({ me: ME, meUid: MEUID, students: [kid("u1", "Ana Ruiz")], assignments: { u1: { lists: ["red-1-say"], classId: "c3", teachers: [ME] } },
+               classes: { c3: cls("Period 3", [ME]) } });
+      useDb(db);
+      return T.setClassTeachers("c3", [ME, Y]).then(function(){
+        eq("adding Y keeps X", db.data.classes.c3.teachers.join(), [ME, X, Y].join());
+        eq("…and the student's copy is the class's", db.data.assignments.u1.teachers.join(), [ME, X, Y].join());
+      }).then(function(){
+        db = memDb({ classes: { c3: cls("Period 3", [ME, B, X]) } });
+        T.feed({ me: ME, meUid: MEUID, students: [], classes: { c3: cls("Period 3", [ME, B]) } });
+        useDb(db);
+        return T.setClassTeachers("c3", [ME]);
+      }).then(function(){
+        eq("taking B off keeps X too", db.data.classes.c3.teachers.join(), [ME, X].join());
+      }).then(function(){
+        db = memDb({ classes: {} });
+        T.feed({ me: ME, meUid: MEUID, students: [], classes: { c3: cls("Period 3", [ME]) } });
+        useDb(db);
+        return T.setClassTeachers("c3", [ME, Y]).then(function(){ eq("(it should have been refused)", true, false); }, function(){
+          eq("a class deleted since is not made again", db.ops + " " + !!(db.data.classes || {}).c3, "0 false");
+        });
       });
     });
     chain = chain.then(function(){

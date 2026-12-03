@@ -1,11 +1,19 @@
 /* Teacher to student, with the dashboard's own buttons against the real
    rules. After each action: what is stored, what the student's own page
    shows, and who else can read it. */
-import { assert, same, until, sleep } from "./harness.mjs";
+import { assert, same, until, sleep, person } from "./harness.mjs";
 import { TEACHER, CO, OTHER, ANA, BEN, seedTeachers, seedClass, homeLists, playCards, openDashboard, reloadDashboard, view,
   openStudent, tab, createClass, quickAdd, giveGames, noRefusals } from "./flows.mjs";
 
 const stamp = (d) => d && { classId: d.classId, teachers: [...(d.teachers || [])].sort() };
+const FOUR = person("teacher.four@seq.org", "Teacher Four");
+/* Press a student page's Save and wait for the page to draw itself again after it: saved, or told why not. Until it
+   has, the editor ignores presses (a write is on the wire). */
+async function pressSave(c) {
+  await c.eval(`document.querySelector("#seqSave").__old = true`);
+  await c.click(`#tBody [data-seq="save"]`);
+  await c.wait(`!!document.querySelector("#seqSave") && !document.querySelector("#seqSave").__old`, "the page to draw itself again after Save");
+}
 const NOTE = 'Reads well, freezes when timed. "Sounds it out" – José.';
 
 export const loops = [
@@ -330,6 +338,109 @@ export const loops = [
       await until(async () => (await b.stored(`assignments/${me.uid}`)) === null, "the test student to be removed");
       await dash.wait(`localStorage.getItem("cardComeback:${me.uid}:red-1-cards") === null`, "the test student's missed words to be forgotten");
       noRefusals(dash);
+    },
+  },
+  {
+    /* README "Roster import": removal is one explicit button, and a signed-in student's practice and lists stay. The
+       usual setup is the hard case: a sequence given on the roster row before the student ever signed in, so the row
+       is still where their lists are read from. */
+    name: "teacher to student: Remove from roster keeps a sequence given before they signed in",
+    async run(t) {
+      const b = t.backend;
+      await seedTeachers(b, TEACHER);
+      const dash = await t.computer("teacher");
+      await openDashboard(dash, TEACHER);
+      const p3 = await createClass(dash, b, "P3");
+      await quickAdd(dash, b, "101001", p3);
+      await dash.click(`#tBody [data-pick="roster:${ANA.email}"]`);
+      await dash.click("#stGive");
+      await dash.wait(`!!document.querySelector('#giveSrc option[value="rm:red"]')`, "the ready-made Red Words sequence");
+      await dash.set("#giveSrc", "rm:red");
+      await dash.click("#giveGo");
+      const row = await until(async () => { const r = await b.stored(`roster/${ANA.email}`); return r && r.plan ? r : null; },
+        "the sequence to be saved on the roster row");
+
+      const kid = await t.computer("student");
+      await kid.signIn(ANA);
+      await kid.unlocked();
+      const first = await homeLists(kid);
+      same(first, ["red-1-cards"], "the student's home page, first sign-in");
+      const ana = await b.account(ANA);
+      await until(async () => (await b.stored(`students/${ana.uid}`))?.classId === p3, "the student's record to carry the class");
+
+      await reloadDashboard(dash);
+      await openStudent(dash, ana.uid);
+      await tab(dash, "notes");
+      await dash.click("#tRosterOut");
+      await until(async () => (await b.stored(`roster/${ANA.email}`)) === null, "the roster row to go");
+      const a = await b.stored(`assignments/${ana.uid}`);
+      same(a?.plan ?? null, row.plan, "the sequence moved to the student's assignment, exactly as it was");
+      same(stamp(a), { classId: p3, teachers: [TEACHER.email] }, "the assignment's class stamp");
+      same(await homeLists(kid), first, "the student's home page after leaving the roster");
+      noRefusals(dash);
+    },
+  },
+  {
+    /* Two teachers on one class, each with the dashboard open. The second page was loaded before the first teacher
+       saved; whatever it saves must not put back what the first teacher replaced (README "Sequences", "Writing it";
+       "Classes, teachers and the admin"). */
+    name: "teacher to teacher: a page loaded earlier does not undo a co-teacher's save",
+    async run(t) {
+      const b = t.backend;
+      await seedTeachers(b, TEACHER, CO, OTHER, FOUR);
+      const both = [TEACHER.email, CO.email];
+      const [ana] = await seedClass(b, "p3", [TEACHER, CO], [ANA], []);
+      const red = { steps: [{ ids: ["red-1-cards", "red-1-say"] }, { ids: ["red-2-cards", "red-2-say"] }], bar: 0.9, at: 0, hold: false, setAt: 1 };
+      const other = { steps: [{ ids: ["initial-blends"] }, { ids: ["final-blends"] }], bar: 0.9, at: 0, hold: false, setAt: 1 };
+      await b.seed(`assignments/${ana.uid}`, { lists: ["red-1-cards", "initial-blends"], plan: red, plan2: other, updatedAt: 1, classId: "p3", teachers: both });
+      await b.seed(`students/${ana.uid}`, { email: ANA.email, name: ANA.name, classId: "p3", teachers: both });
+      const stored = () => b.stored(`assignments/${ana.uid}`);
+      const one = await t.computer("teacher");
+      await openDashboard(one, TEACHER);
+      const two = await t.computer("co-teacher");
+      await openDashboard(two, CO);
+      await openStudent(one, ana.uid);
+      await openStudent(two, ana.uid);
+
+      // One saves Red Words. The other page, loaded before that, saves Other lists.
+      await one.click(`#tBody [data-which="0"] [data-seq="bar-"]`);
+      await pressSave(one);
+      const mine = await until(async () => { const d = await stored(); return d.plan.setAt !== 1 ? d.plan : null; }, "the first teacher's Red Words to be saved");
+      await two.click(`#tBody [data-which="1"] [data-seq="bar-"]`);
+      await pressSave(two);
+      const theirs = await until(async () => { const d = await stored(); return d.plan2.setAt !== 1 ? d.plan2 : null; }, "the co-teacher's Other lists to be saved");
+      same((await stored()).plan, mine, "Red Words after the co-teacher's save from a page loaded earlier");
+
+      // The first page, now behind in its turn, saves Red Words again: Other lists stays the co-teacher's.
+      await one.click(`#tBody [data-which="0"] [data-seq="bar-"]`);
+      await pressSave(one);
+      const mine2 = await until(async () => { const d = await stored(); return d.plan.setAt !== mine.setAt ? d.plan : null; }, "the first teacher's second save");
+      same((await stored()).plan2, theirs, "Other lists after a save from a page that had the old one");
+
+      // The second page changes Red Words from the version it last read: nothing is written over the newer one unseen …
+      await two.click(`#tBody [data-which="0"] [data-seq="bar+"]`);
+      await pressSave(two);
+      await two.wait(`/^Not saved\\. Another teacher changed Ana Lopez’s Red Words/.test(document.querySelector("#seqNote").textContent)`,
+        "the page to say another teacher changed Red Words");
+      same((await stored()).plan, mine2, "Red Words after a save that would have written over a newer one");
+      // … until Save is pressed again, which replaces it on purpose.
+      await pressSave(two);
+      await until(async () => (await stored()).plan.setAt !== mine2.setAt, "the second Save to replace it");
+      same((await stored()).plan2, theirs, "Other lists after that");
+
+      // A co-teacher added on one page; the other page, loaded before, adds another. Neither is dropped.
+      await view(one, "groups");
+      await one.set(`#tBody [data-co-pick="p3"]`, OTHER.email);
+      await until(async () => (await b.stored("classes/p3")).teachers.includes(OTHER.email), "the first co-teacher to be added");
+      await view(two, "groups");
+      await two.set(`#tBody [data-co-pick="p3"]`, FOUR.email);
+      await until(async () => (await b.stored("classes/p3")).teachers.includes(FOUR.email), "the second co-teacher to be added");
+      const all = [...both, OTHER.email, FOUR.email].sort();
+      same([...(await b.stored("classes/p3")).teachers].sort(), all, "the class's teachers after a co-teacher was added from a page loaded earlier");
+      await until(async () => { same(stamp(await stored()).teachers, all, "the student's copy of the class's teachers"); return true; },
+        "the student's documents to name all four");
+      noRefusals(one);
+      noRefusals(two);
     },
   },
 ];
