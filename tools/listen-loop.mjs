@@ -279,7 +279,7 @@ const MODEL = {
   finalAfterMs: [350, 800], // last interim -> final. Assumption.
   finalConf: [0.70, 0.96],  // a clean final. Assumption.
   interimConf: 0,           // ASSUMPTION: interims carry confidence 0 (the quiet rule's "confidence > 0" guard implies it).
-  // README "Listening: two things every mic mode shares" — "Chrome then sends its final version of the same speech,
+  // README "Listening: what every mic mode shares" — "Chrome then sends its final version of the same speech,
   // sometimes after the next word is up" (boot-check say-late).
   lateFinal: { p: 0.15, afterMs: [1300, 2000] },
   // README "Following a reader" — "an interim is a guess Chrome keeps revising: 'cost' becomes 'cast' a beat later"

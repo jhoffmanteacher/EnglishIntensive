@@ -391,7 +391,7 @@ window.FluencyGame = (function(){
     function begin(){
       queue = deckFor();
       pointer = 0; okCount = 0; noCount = 0; missed = []; seen = {}; snap = null;
-      heardAny = false; micTrouble = false; micBlocked = false; net.ok();
+      heardAny = false; micTrouble = false; micBlocked = false; micStopped = false; net.ok(); micStop.ok();
       startedAt = 0; endsAt = 0; running = true;
       show("s-play");
       buildGrid();
@@ -588,6 +588,8 @@ window.FluencyGame = (function(){
       if(unsaved){
         $("uiSummary").textContent = micBlocked
           ? "The mic was blocked, so this run wasn't saved. Allow the mic and try again."
+          : micStopped
+          ? "The mic couldn't listen, so this run wasn't saved."
           : micTrouble
           ? "The connection dropped during this run, so it wasn't saved. Try again."
           : "The mic didn't hear any reading, so this run wasn't saved. Check the mic and try again.";
@@ -647,7 +649,8 @@ window.FluencyGame = (function(){
        connection dropped at all, or nothing was heard, the run isn't
        saved — see finish(). */
     var net = Core.netRetry(), sessionNetErr = false;
-    var heardAny = false, micTrouble = false, micBlocked = false;
+    var heardAny = false, micTrouble = false, micBlocked = false, micStopped = false;
+    var micStop = Core.micGiveUp();   // when a recogniser error means stop
 
     function startListening(){
       wantMic = true;
@@ -678,6 +681,7 @@ window.FluencyGame = (function(){
          so that when Chrome revises one, the revision wins. */
       rec.onresult = function(ev){
         net.ok();
+        micStop.ok();
         heardAny = true;
         for(var i = ev.resultIndex; i < ev.results.length; i++){
           heardResult(i, ev.results[i][0].transcript, ev.results[i].isFinal);
@@ -686,12 +690,18 @@ window.FluencyGame = (function(){
 
       rec.onerror = function(ev){
         var err = ev && ev.error;
-        if(err === "not-allowed" || err === "service-not-allowed"){
+        var fatal = micStop.fail(err);
+        if(fatal){
+          /* Blocked, or no microphone at all (audio-capture), which used
+             to restart every 150 ms for the whole minute while the screen
+             said "Listening". Every retry fails the same way, so stop and
+             say why. The run isn't saved either way. */
           micTrouble = true;
-          micBlocked = true;
+          if(err === "not-allowed" || err === "service-not-allowed") micBlocked = true;
+          else micStopped = true;
           wantMic = false;
           stopListening();
-          $("uiState").innerHTML = "<b>Microphone blocked.</b> Click the 🔒 or 🎤 icon next to the web address. Turn the microphone on. Then reload this page.";
+          $("uiState").innerHTML = fatal;
         } else if(err === "network"){
           micTrouble = true;
           sessionNetErr = true;
