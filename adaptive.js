@@ -888,7 +888,7 @@ window.Adaptive = (function(){
           better to say. */
     if(info.lastRound && schoolDaysBetween(info.lastRound, now) > QUIET_DAYS){
       return { rule: "quiet",
-        text: "Hasn't practised in " + schoolDaysBetween(info.lastRound, now) + " school days." };
+        text: "Hasn't practiced in " + schoolDaysBetween(info.lastRound, now) + " school days." };
     }
 
     /* 5. Moved up. The one good-news line: a student who finished a list

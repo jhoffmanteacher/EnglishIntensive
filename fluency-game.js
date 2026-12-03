@@ -569,10 +569,10 @@ window.FluencyGame = (function(){
 
       show("s-end");
       Core.renderStars($("uiStars"), stars >= 3 ? 95 : stars === 2 ? 75 : stars === 1 ? 55 : 10);
-      $("uiTitle").textContent = stars >= 3 ? "That's a reader! 🏆"
+      $("uiTitle").textContent = stars >= 3 ? "Smooth reading! 🏆"
                                : stars === 2 ? "Getting quicker! 🎉"
                                : stars === 1 ? "Good run! 💪"
-                               : "Take it steady 🙂";
+                               : "Keep practicing 🙂";
       $("uiRate").firstChild.nodeValue = String(rate);
       $("uiFRight").textContent = okCount;
       $("uiFWrong").textContent = noCount;

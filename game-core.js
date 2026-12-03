@@ -943,7 +943,7 @@ window.GameCore = (function(){
       { value:"as-written", label:"As written" },
       { value:"lower",      label:"lowercase", cls:"view-lower" }
     ]},
-    { key:"card", label:"Card colour", dflt:"dark", options:[
+    { key:"card", label:"Card color", dflt:"dark", options:[
       { value:"dark",  label:"Dark" },
       { value:"cream", label:"Cream", cls:"view-cream" }
     ]}
