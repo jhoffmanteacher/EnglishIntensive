@@ -114,7 +114,9 @@ const BATCH = 40;         // cases per call into the page
 /* ════════════════════════ candidate rules ════════════════════════
    Each is blend-game.js with a few lines rewritten in memory (the case frame fetches the file, applies these, runs it
    inline). Only Say It changes; every other mode is untouched by every rule. */
-const R_MATCH = "          if(isMatch(alt.transcript, target)){";
+// The leading "\n" matters: the sayBack line just above is the same text indented 12 spaces, which contains this
+// 10-space line as a substring. Anchoring on the newline picks only the scored (non-sayBack) line, so it matches once.
+const R_MATCH = "\n          if(isMatch(alt.transcript, target)){";
 const RULES = {
   same: {
     trades: "nothing: one line rewritten into itself. Must give the base run's verdicts exactly (the harness proof).",
@@ -125,7 +127,7 @@ const RULES = {
             "way to a different final can no longer be marked right (fewer false accepts); a right read waits for the " +
             "final, and one whose final comes back as something else is now a miss (more false rejects), as is one " +
             "whose final arrives after the next word is up (the late-final gate then drops it).",
-    edits: { "blend-game.js": [[R_MATCH, "          if(res.isFinal && isMatch(alt.transcript, target)){"]] }
+    edits: { "blend-game.js": [[R_MATCH, "\n          if(res.isFinal && isMatch(alt.transcript, target)){"]] }
   },
   "stable-interim": {
     trades: "an interim match counts only if the NEXT result event still matches (or the final confirms it). Cuts " +
@@ -135,7 +137,7 @@ const RULES = {
       ["var quietReads = 0, quietIdx = -1;", "var quietReads = 0, quietIdx = -1, __si = -1;"],
       ["        var target = queue[idx], lastFinal = null, unsure = false;",
        "        var target = queue[idx], lastFinal = null, unsure = false;\n        var __prev = __si; __si = -1;"],
-      [R_MATCH, "          if(isMatch(alt.transcript, target) && (res.isFinal || __prev === r || (__si = r, false))){"]
+      [R_MATCH, "\n          if(isMatch(alt.transcript, target) && (res.isFinal || __prev === r || (__si = r, false))){"]
     ] }
   },
   nbest: {
