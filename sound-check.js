@@ -187,6 +187,16 @@
     return window.caches ? caches.delete(CACHE_NAME).then(function(){}, function(){}) : Promise.resolve();
   }
 
+  // Give back the ~1.2 GB a session holds. Never throws, always resolves.
+  function releaseSession(m){
+    try{
+      if(m && m.session && typeof m.session.release === "function"){
+        return Promise.resolve(m.session.release()).then(function(){}, function(){});
+      }
+    }catch(e){}
+    return Promise.resolve();
+  }
+
   function startSession(bytes, info){
     var t0 = performance.now();
     ort.env.wasm.wasmPaths = new URL(ORT_DIR, location.href).href;
@@ -197,8 +207,15 @@
     ort.env.wasm.numThreads = info.threads;
     ort.env.logLevel = "error";
     return ort.InferenceSession.create(bytes, { executionProviders: ["wasm"], graphOptimizationLevel: "all" }).then(function(session){
-      info.loadMs = ms(t0);
-      return { session: session, input: session.inputNames[0], output: session.outputNames[0] };
+      var m = { session: session, input: null, output: null };
+      try{
+        info.loadMs = ms(t0);
+        m.input = session.inputNames[0];
+        m.output = session.outputNames[0];
+      }catch(e){
+        return releaseSession(m).then(function(){ throw e; });
+      }
+      return m;
     });
   }
 
@@ -268,9 +285,13 @@
       say(null, "Starting the model…");
       return startSession(bytes, info).then(function(m){
         bytes = null;
-        model = m;
         say(null, "Warming up…");
-        return warmUp(m, info);
+        // Only a model that has run once is kept. If the warm-up fails, the
+        // session is released, so a retry does not hold a second copy.
+        return warmUp(m, info).then(function(){ model = m; }, function(e){
+          model = null;
+          return releaseSession(m).then(function(){ throw e; });
+        });
       });
     }).then(function(){
       $("scProg").hidden = true;
@@ -359,7 +380,7 @@
       mic = m;
       run = { items: items, script: script, order: order, room: $("scRoom").value.trim(), at: 0, again: 0, discarded: [], taken: [],
               ep: P.makeEndpointer({ frameMs: m.frameMs, hangMs: ENDPOINT.hangMs, capMs: ENDPOINT.capMs, waitMs: ENDPOINT.waitMs, holdoffMs: ENDPOINT.holdoffMs }),
-              audio: { rate: m.rate, label: m.label }, listWords: nonsenseWords(), cur: null, token: 0, startedAt: new Date().toISOString(), saved: false };
+              audio: { rate: m.rate, label: m.label }, listWords: nonsenseWords(), cur: null, token: 0, startedAt: new Date().toISOString(), savedCount: 0 };
       $("scScriptNote").classList.remove("scErr");
       $("scSetup").hidden = true; $("scModel").hidden = true; $("scRun").hidden = false; $("scDone").hidden = true;
       showDevice();
@@ -586,7 +607,7 @@
     a.download = "sound-check-" + LIST_ID + "-" + run.script + "-" + stamp + ".json";
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function(){ URL.revokeObjectURL(a.href); }, 2000);
-    run.saved = true;
+    run.savedCount = d.items.length;   // readings in this file; any taken after it are not saved
   }
 
   /* ---------------- start up ---------------- */
@@ -630,7 +651,7 @@
       } else if(e.key === "a" || e.key === "A"){ e.preventDefault(); again(); }
     });
     window.addEventListener("beforeunload", function(e){
-      if(run && run.taken.length && !run.saved){ e.preventDefault(); e.returnValue = ""; }
+      if(run && run.taken.length > run.savedCount){ e.preventDefault(); e.returnValue = ""; }
     });
   }
 
