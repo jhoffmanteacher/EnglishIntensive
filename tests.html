@@ -41,7 +41,7 @@
 <a class="home" href="index.html">🏠 Home</a>
 <div class="wrap">
   <h1>Game engine tests</h1>
-  <p class="sub">Pure-function tests for the shared scoring, comeback deck and word-list helpers in game-core.js, the phonetic matcher and syllable parser in blend-game.js, the spelling checker in spell-game.js, the deck builders in card-game.js, the distractor picker in match-game.js, the adaptive scheduler in adaptive.js, the list registry in word-lists.js, the assignment precedence in store.js, and the Assign board in teacher.js. No framework, no build step — just runs in the DOM.</p>
+  <p class="sub">Pure-function tests for the shared scoring, comeback deck and word-list helpers in game-core.js, the phonetic matcher and syllable parser in blend-game.js, the spelling checker in spell-game.js, the deck builders in card-game.js, the distractor picker in match-game.js, the adaptive scheduler in adaptive.js, the list registry in word-lists.js, the phoneme check's scoring in phoneme-check.js, the assignment precedence in store.js, and the Assign board in teacher.js. No framework, no build step — just runs in the DOM.</p>
   <div id="summary"></div>
   <!-- The Assign board draws into this, the same id teacher.html gives
        it. Hidden: the point is that the markup builds, not how it looks. -->
@@ -68,6 +68,8 @@
 <script>window.EI_REQUIRE_AUTH = false;</script>
 <script src="adaptive.js"></script>
 <script src="word-lists.js"></script>
+<!-- phoneme-check.js is pure (no DOM, no model), so it is tested here. -->
+<script src="phoneme-check.js"></script>
 <script src="auth.js"></script>
 <script src="store.js"></script>
 <!-- practice.js builds the home page, and every one of its entry points
@@ -7708,6 +7710,201 @@
       eq("showing it again does not", ST.flushOnHide("visibilitychange", "visible"), undefined);
     }catch(e){ results.push({ pass:false, desc: "flushOnHide — threw", detail: String(e && e.message || e) }); }
     finally{ ST._feed({}); }
+  })();
+
+
+  /* ---- phoneme-check.js — judging a made-up word by sound ----
+     The pure half of sound-check.html: spelling → phones, the forced-choice
+     competitors, the CTC forward score, the verdict, and the audio
+     arithmetic (normalise, resample, the energy endpointer). The CTC score
+     is checked against a brute-force count of every alignment on tiny
+     matrices; the full-size version of the same check, against the offline
+     experiment's 84 real takes, is README "sound-check.html". */
+  (function(){
+    try{
+      var E = window.EIPhoneme, V = E.VOCAB_SIZE, LIST = window.WordLists.wordsOf("nonsense");
+      var approx = function(a, b, tol){ return Math.abs(a - b) <= (tol || 1e-9); };
+      var j = function(x){ return JSON.stringify(x); };
+
+      // -- the pinned model --
+      eq("model: pinned to a 40-character commit, not a branch", /^[0-9a-f]{40}$/.test(E.MODEL.revision) && E.MODEL.url.indexOf("/resolve/" + E.MODEL.revision + "/") > 0, true);
+      eq("model: URL is on huggingface.co, over https", E.MODEL.url.indexOf("https://huggingface.co/") === 0, true);
+      eq("model: the checksum is a SHA-256 (64 hex digits)", /^[0-9a-f]{64}$/.test(E.MODEL.sha256), true);
+      eq("model: the size is a whole number of bytes", E.MODEL.bytes > 3e8 && E.MODEL.bytes % 1 === 0, true);
+      eq("the verdict line: right means margin above 0", E.MARGIN, 0);
+      eq("the CTC blank is [PAD], id 41", E.VOCAB["[PAD]"] === 41 && E.BLANK === 41, true);
+      eq("the model emits 44 scores per frame", V, 44);
+      var ids = Object.keys(E.VOCAB).map(function(k){ return E.VOCAB[k]; });
+      eq("vocab: 42 tokens, ids 0 to 41, none twice", j(ids.slice().sort(function(a, b){ return a - b; })), j(ids.map(function(_, i){ return i; })));
+
+      // -- spelling to phones --
+      eq("phones: pab", j(E.phonesOf("pab")), j(["p", "æ", "b"]));
+      eq("phones: x is two sounds (tix = t ɪ k s)", j(E.phonesOf("tix")), j(["t", "ɪ", "k", "s"]));
+      eq("phones: j is ʤ, o is ɑ (jom)", j(E.phonesOf("jom")), j(["ʤ", "ɑ", "m"]));
+      eq("phones: y is j, e is ɛ (yed)", j(E.phonesOf("yed")), j(["j", "ɛ", "d"]));
+      eq("phones: r is ɹ, i is ɪ (rit)", j(E.phonesOf("rit")), j(["ɹ", "ɪ", "t"]));
+      eq("phones: c is k (com)", j(E.phonesOf("com")), j(["k", "ɑ", "m"]));
+      eq("phones: u is ə (hux)", j(E.phonesOf("hux")), j(["h", "ə", "k", "s"]));
+      eq("phones: g is g (gud)", j(E.phonesOf("gud")), j(["g", "ə", "d"]));
+      eq("phones: case does not matter", j(E.phonesOf("PAB")), j(E.phonesOf("pab")));
+      eq("phones: a letter with no entry gives null, not a guess", E.phonesOf("qab"), null);
+      eq("phones: an empty word gives null", E.phonesOf(""), null);
+      eq("every word on the Nonsense list has phones, all in the model's vocabulary",
+        LIST.every(function(w){ var p = E.phonesOf(w); return p && p.every(function(x){ return E.VOCAB[x] !== undefined; }); }), true);
+
+      // -- editDistance and the competitors --
+      eq("edit distance: equal", E.editDistance(["a", "b"], ["a", "b"]), 0);
+      eq("edit distance: one substitution", E.editDistance(["a", "b"], ["a", "c"]), 1);
+      eq("edit distance: one drop", E.editDistance(["a", "b", "c"], ["a", "c"]), 1);
+      eq("edit distance: from nothing", E.editDistance([], ["a", "b"]), 2);
+      var comp = function(w, list){ return E.competitorsOf(w, list).map(function(c){ return c.word; }).join(" "); };
+      eq("competitors: the four other vowels come first, in order a e i o u", comp("pab", []), "peb pib pob pub");
+      eq("competitors: …and the vowel is the one in the word", comp("ted", []), "tad tid tod tud");
+      eq("competitors: words on the list one sound away follow, alphabetically; the word itself and a vowel swap are not repeated",
+        comp("pab", ["pab", "tab", "pad", "pabs", "pa", "peb", "baz"]), "peb pib pob pub pa pabs pad tab");
+      eq("competitors: a word two sounds away is not one", comp("pab", ["baz", "pid"]), "peb pib pob pub");
+      eq("competitors: kinds", j(E.competitorsOf("pab", ["pad"]).map(function(c){ return c.kind; })), j(["vowel", "vowel", "vowel", "vowel", "list"]));
+      eq("competitors: x stays two sounds in a swapped word (tix → tax)", j(E.competitorsOf("tix", [])[0].phones), j(["t", "æ", "k", "s"]));
+      eq("competitors: a word that can't be spelled in phones has none", E.competitorsOf("qab", []), null);
+      eq("competitors: every word on the real list has the four swaps and no repeats",
+        LIST.every(function(w){
+          var c = E.competitorsOf(w, LIST), names = c.map(function(x){ return x.word; });
+          return c.filter(function(x){ return x.kind === "vowel"; }).length === 4 && names.indexOf(w) < 0 &&
+            names.every(function(n, i){ return names.indexOf(n) === i; }) &&
+            c.every(function(x){ return x.kind === "vowel" || E.editDistance(x.phones, E.phonesOf(w)) === 1; });
+        }), true);
+
+      // -- CTC: the forward score against a count of every alignment --
+      function row(map){            // one frame of probabilities over the tokens in `map` → log-probabilities
+        var r = []; for(var k = 0; k < V; k++) r.push(-1e9);
+        for(var t in map) r[E.VOCAB[t]] = Math.log(map[t]);
+        return r;
+      }
+      function flat(rows){ return Array.prototype.concat.apply([], rows); }
+      function brute(rows, target){   // sum the probability of every token sequence that collapses to `target`
+        var toks = Object.keys(rows[0].map), total = 0;
+        function go(t, prev, out, p){
+          if(t === rows.length){ if(out.join(" ") === target.join(" ")) total += p; return; }
+          toks.forEach(function(k){
+            var pr = rows[t].map[k];
+            go(t + 1, k, (k === "[PAD]" || k === prev) ? out : out.concat(k), p * pr);
+          });
+        }
+        go(0, null, [], 1);
+        return total;
+      }
+      var rowsA = [{ map: { "b": 0.3, "[PAD]": 0.7 } }, { map: { "b": 0.3, "[PAD]": 0.7 } }];
+      eq("ctc: two frames, one phone: 1 − (1 − p)² (bb, b_, _b)", approx(E.ctcLogLik(flat(rowsA.map(function(r){ return row(r.map); })), 2, V, ["b"]), Math.log(0.51)), true);
+      var rowsB = [{ map: { "b": 0.6, "d": 0.1, "[PAD]": 0.3 } }, { map: { "b": 0.2, "d": 0.5, "[PAD]": 0.3 } }];
+      eq("ctc: two frames, b then d: only the path b,d (0.6 × 0.5)", approx(E.ctcLogLik(flat(rowsB.map(function(r){ return row(r.map); })), 2, V, ["b", "d"]), Math.log(0.30)), true);
+      eq("ctc: too few frames to spell it gives the floor, not a number near 0", E.ctcLogLik(flat(rowsB.map(function(r){ return row(r.map); })), 2, V, ["b", "d", "b"]) < -1e20, true);
+      var rowsC = [
+        { map: { "b": 0.5, "d": 0.2, "[PAD]": 0.3 } }, { map: { "b": 0.1, "d": 0.6, "[PAD]": 0.3 } },
+        { map: { "b": 0.4, "d": 0.3, "[PAD]": 0.3 } }, { map: { "b": 0.25, "d": 0.45, "[PAD]": 0.3 } },
+        { map: { "b": 0.35, "d": 0.15, "[PAD]": 0.5 } }];
+      var lpC = flat(rowsC.map(function(r){ return row(r.map); }));
+      [["b"], ["b", "d"], ["d", "b"], ["b", "b"], ["b", "d", "b"]].forEach(function(seq){
+        eq("ctc: five frames, " + seq.join(" ") + " matches the brute-force count of alignments",
+          approx(E.ctcLogLik(lpC, 5, V, seq), Math.log(brute(rowsC, seq)), 1e-9), true);
+      });
+      eq("ctc: a doubled phone needs a blank between (b b over 2 frames can't be spelled)",
+        E.ctcLogLik(flat(rowsA.map(function(r){ return row(r.map); })), 2, V, ["b", "b"]) < -1e20, true);
+
+      // -- logSoftmax and greedy --
+      var ls = E.logSoftmax([0, 0, 0, 0, 1, 2], 2, 3);
+      eq("logSoftmax: equal scores are equally likely", approx(ls[0], -Math.log(3)), true);
+      eq("logSoftmax: each frame's probabilities add to 1", approx(Math.exp(ls[3]) + Math.exp(ls[4]) + Math.exp(ls[5]), 1), true);
+      eq("logSoftmax: the biggest score stays the biggest", ls[5] > ls[4] && ls[4] > ls[3], true);
+      var hot = function(tok){ var m = {}; m[tok] = 0.9; var rest = 0.1 / (V - 1); var r = []; for(var k = 0; k < V; k++) r.push(Math.log(rest)); r[E.VOCAB[tok]] = Math.log(0.9); return r; };
+      var say = function(toks){ return flat(toks.map(hot)); };
+      eq("greedy: repeats collapse, blanks drop", j(E.greedy(say(["b", "b", "[PAD]", "æ", "æ"]), 5, V)), j(["b", "æ"]));
+      eq("greedy: a blank between two of the same keeps both", j(E.greedy(say(["b", "[PAD]", "b"]), 3, V)), j(["b", "b"]));
+      eq("greedy: space and word-break tokens are not shown", j(E.greedy(say(["b", " ", "|", "æ"]), 4, V)), j(["b", "æ"]));
+
+      // -- the verdict --
+      var frames = function(phones){   // each phone held two frames, a blank between
+        var out = [];
+        phones.forEach(function(p){ out.push(p, p, "[PAD]"); });
+        return out;
+      };
+      var asRead = function(word){ var f = frames(E.phonesOf(word)); return { lp: say(f), T: f.length }; };
+      var good = asRead("pab"), sc = E.score(good.lp, good.T, V, "pab", LIST);
+      eq("verdict: pab read as pab is right", sc.right, true);
+      eq("verdict: …with a positive margin", sc.margin > 0, true);
+      eq("verdict: …margin = target score − best competitor's", approx(sc.margin, sc.ll - sc.best.ll), true);
+      eq("verdict: the model's own transcript is the phones read", j(sc.greedy), j(["p", "æ", "b"]));
+      var bad = asRead("peb"), sb = E.score(bad.lp, bad.T, V, "pab", LIST);
+      eq("verdict: pab read as peb is not right", sb.right, false);
+      eq("verdict: …the best competitor is the word that was read", sb.best.word, "peb");
+      eq("verdict: …and the margin is negative", sb.margin < 0, true);
+      var padRead = asRead("pad"), sbd = E.score(padRead.lp, padRead.T, V, "pab", ["pad"]);
+      eq("verdict: a list word one sound away (pad) is a competitor too, and wins when read", sbd.right === false && sbd.best.word === "pad" && sbd.best.kind === "list", true);
+      eq("verdict: a word with no phones gets no verdict", E.score(good.lp, good.T, V, "qab", LIST), null);
+      eq("verdict: the line is strict (margin must be above 0, not equal to it)", (function(){ var s = E.score(good.lp, good.T, V, "pab", LIST); return s.right === (s.margin > E.MARGIN); })(), true);
+
+      // -- audio arithmetic --
+      var sine = function(hz, rate, secs, amp){ var a = new Float32Array(Math.round(rate * secs)); for(var i = 0; i < a.length; i++) a[i] = (amp || 0.5) * Math.sin(2 * Math.PI * hz * i / rate); return a; };
+      var nz = E.normalize(sine(300, 16000, 0.5, 0.2)), sum = 0, sq = 0;
+      for(var i = 0; i < nz.length; i++){ sum += nz[i]; sq += nz[i] * nz[i]; }
+      eq("normalize: zero mean", approx(sum / nz.length, 0, 1e-4), true);
+      eq("normalize: unit variance", approx(sq / nz.length, 1, 1e-3), true);
+      eq("normalize: silence stays silence (no NaN)", Array.prototype.every.call(E.normalize(new Float32Array(100)), function(x){ return x === 0; }), true);
+      var down = E.resample(sine(1000, 48000, 0.5), 48000, 16000), want = sine(1000, 16000, 0.5), worst = 0;
+      for(var k = 200; k < down.length - 200; k++) worst = Math.max(worst, Math.abs(down[k] - want[k]));
+      eq("resample: 48 kHz to 16 kHz keeps a 1 kHz tone (worst error " + worst.toFixed(4) + ")", worst < 0.01, true);
+      eq("resample: …in a third of the samples", down.length, 8000);
+      var alias = E.resample(sine(11000, 48000, 0.5), 48000, 16000), peak = 0;
+      for(var m = 200; m < alias.length - 200; m++) peak = Math.max(peak, Math.abs(alias[m]));
+      eq("resample: a 11 kHz tone, above the new limit, is removed rather than folded into the speech (left " + peak.toFixed(3) + ")", peak < 0.05, true);
+      eq("resample: 44.1 kHz gives the right length", E.resample(new Float32Array(44100), 44100, 16000).length, 16000);
+      eq("resample: the same rate is a copy", E.resample(new Float32Array([1, 2, 3]), 16000, 16000).join(","), "1,2,3");
+      eq("resample: a steady level stays that level, even at the ends", approx(E.resample(new Float32Array(4800).fill(0.25), 48000, 16000)[0], 0.25, 1e-6), true);
+      eq("toHex", E.toHex(new Uint8Array([0, 15, 16, 255]).buffer), "000f10ff");
+
+      // -- the endpointer, in frames of 20 ms --
+      function feed(ep, seq){ seq.forEach(function(x){ ep.push(x); }); return ep; }
+      function rep(v, n){ var a = []; for(var i = 0; i < n; i++) a.push(v); return a; }
+      var QUIET = 0.001, LOUD = 0.1;
+      var e1 = feed(E.makeEndpointer(), rep(QUIET, 30).concat(rep(LOUD, 20), rep(QUIET, 40)));
+      eq("endpointer: a word, then 600 ms of quiet, ends", e1.phase() + " " + e1.reason(), "done end");
+      eq("endpointer: the speech starts at the first loud frame", e1.span().startMs, 600);
+      eq("endpointer: …and ends after the last (frames 30 to 49)", e1.span().endMs, 1000);
+      var e2 = feed(E.makeEndpointer(), rep(QUIET, 30).concat(rep(LOUD, 20), rep(QUIET, 29)));
+      eq("endpointer: 580 ms of quiet is not yet the end", e2.phase(), "speech");
+      eq("endpointer: one more frame is", e2.push(QUIET), "done");
+      var e3 = feed(E.makeEndpointer({ waitMs: 1000 }), rep(QUIET, 60));
+      eq("endpointer: no speech for the whole wait ends with nothing", e3.phase() + " " + e3.reason() + " " + e3.span(), "done nothing null");
+      var e4 = feed(E.makeEndpointer(), rep(QUIET, 20).concat(rep(LOUD, 400)));
+      eq("endpointer: speech that never stops is cut at the cap (3 s)", e4.phase() + " " + e4.reason(), "done cap");
+      eq("endpointer: …exactly 3 s after it began", e4.frames() * 20 - e4.span().startMs, 3000);
+      var e5 = feed(E.makeEndpointer(), rep(1, 8).concat(rep(QUIET, 30), rep(LOUD, 20), rep(QUIET, 40)));
+      eq("endpointer: a loud click in the first 300 ms (the Enter key) is not speech", e5.span().startMs, 760);
+      var e6 = feed(E.makeEndpointer(), rep(QUIET, 20).concat(rep(LOUD, 3), rep(QUIET, 40)));
+      eq("endpointer: a 60 ms burst is thrown away and listening goes on", e6.phase() + " " + e6.span(), "wait null");
+      eq("endpointer: …and a word after it is still caught", feed(e6, rep(LOUD, 20).concat(rep(QUIET, 40))).reason(), "end");
+      var e7 = feed(E.makeEndpointer(), rep(QUIET, 20).concat(rep(LOUD, 15), rep(0.006, 5), rep(QUIET, 40)));
+      eq("endpointer: the soft release of a last sound still counts as speech (ends at frame 40)", e7.span().endMs, 800);
+      var e8 = feed(E.makeEndpointer(), rep(QUIET, 20).concat(rep(LOUD, 10)));
+      eq("endpointer: Stop mid-word keeps what was heard", e8.stop() + " " + e8.reason() + " " + (e8.span() !== null), "done stopped true");
+      var e9 = feed(E.makeEndpointer(), rep(QUIET, 20));
+      eq("endpointer: Stop with nothing heard says so", e9.stop() + " " + e9.reason(), "done nothing");
+      var e10 = feed(E.makeEndpointer(), rep(0.01, 30));
+      var floorBefore = e10.floor(); e10.reset();
+      eq("endpointer: reset starts a new word but keeps what it learned about the room", e10.floor() === floorBefore && e10.phase() === "wait" && e10.frames() === 0, true);
+      var noisy = feed(E.makeEndpointer(), rep(0.02, 60));
+      eq("endpointer: a steadily noisy room is learned and is not speech (floor " + noisy.floor().toFixed(3) + ")", noisy.phase() === "wait" && noisy.span() === null, true);
+      eq("endpointer: a word 6 × louder than a noisy room still is", feed(noisy, rep(0.12, 10)).phase(), "speech");
+
+      // -- cutting the clip --
+      var r1 = E.clipRange(48000 * 3, 48000, { startMs: 1000, endMs: 1500 }, 300, 3000);
+      eq("clip: the speech with 300 ms either side", j([r1.from, r1.to]), j([48000 * 0.7, 48000 * 1.8]));
+      var r2 = E.clipRange(48000, 48000, { startMs: 100, endMs: 900 }, 300, 3000);
+      eq("clip: never past either end", j([r2.from, r2.to]), j([0, 48000]));
+      var r3 = E.clipRange(16000 * 5, 16000, null, 300, 3000);
+      eq("clip: with no speech found, the last 3 s", j([r3.from, r3.to]), j([32000, 80000]));
+      var r4 = E.clipRange(16000, 16000, null, 300, 3000);
+      eq("clip: …or all of it if it is shorter", j([r4.from, r4.to]), j([0, 16000]));
+    }catch(e){ results.push({ pass:false, desc: "phoneme-check.js — threw", detail: String(e && e.stack || e) }); }
   })();
 
   // ---- render ----

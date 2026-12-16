@@ -18,7 +18,7 @@ const arg = (n, d) => (process.argv.slice(2).find((a) => a.startsWith(`--${n}=`)
 const BASE = arg("url", "https://jhoffmanteacher.github.io/EnglishIntensive/").replace(/\/?$/, "/");
 const WAIT = Number(arg("wait", "0")) * 1000;
 /* What a browser is served: pages, scripts, styles and the files they use. */
-const SITE = /^([^/]+\.(html|js|css|svg)|(audio|fonts|data)\/.+)$/;
+const SITE = /^([^/]+\.(html|js|css|svg)|(audio|fonts|data|vendor)\/.+)$/;
 
 const files = execFileSync("git", ["ls-files", "-z"], { cwd: ROOT, encoding: "utf8" }).split("\0").filter((f) => SITE.test(f));
 const sha = (b) => crypto.createHash("sha256").update(b).digest("hex");
