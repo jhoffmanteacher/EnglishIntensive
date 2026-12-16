@@ -1,7 +1,8 @@
 # English Intensive
 
 Plain static HTML/JS games and activities for English language practice.
-No build step, no dependencies. The audience is **9th–10th graders in
+No build step, no dependencies (one exception, in a teacher-only page:
+`vendor/onnxruntime-web/`, see "The sound check"). The audience is **9th–10th graders in
 reading intervention** — older students practising skills usually taught
 younger, so every visual and line of copy stays age-respectful:
 arcade/neon fictions, no grade labels, no elementary-coded imagery or
@@ -1020,7 +1021,9 @@ margin on a three-sound word:
 
 What it still forgives is a wrong short vowel said as a real word — "pin"
 for *pon* — because that is also exactly what the recogniser returns for a
-correct reading. A transcript can't tell those apart; the cards can.
+correct reading. A transcript can't tell those apart; the cards can. (Nor
+can any rule on a transcript: see "The sound check" for the experiment on
+judging these words by sound instead.)
 `say-nonsense` and `say-nonsense-twin` in `tools/boot-check.html` drive
 this through the real engine and the list's real config.
 
@@ -1392,6 +1395,139 @@ The default run's virtual counts are pinned in
 the check (and CI) red until it is re-pinned on purpose with `--measure`.
 About 45 seconds; `--list` names the modes, families, lists, rules and fake
 faults; the header of the file has the rest.
+
+### The sound check
+
+**`sound-check.html`** is a teacher-only page (the same auth wall as
+`mic-takes.html`, linked from nowhere) for finding out whether a phoneme
+model can do what Chrome's recogniser cannot: tell a right reading of a
+made-up word from a wrong one. **Nothing a student sees uses it yet.** It
+exists so the teacher can try it on a school Chromebook and read three
+things off the page: does the model download and start, how long a word
+takes, and whether the verdict matches what was read. Files:
+`sound-check.html` / `sound-check.js` (the page), `sound-check-worklet.js`
+(microphone frames), `phoneme-check.js` (the pure half, `window.EIPhoneme`,
+also `require`-able from Node, tested in `tests.html`).
+
+**Why.** Chrome's recogniser returns only real words, so "vab" comes back as
+"fab" or "verb". On the teacher's real takes of the Nonsense list
+(`mic-takes.html`, one adult speaker) it accepted **7 of 40** correct reads
+and **7 of 40** vowel-swap misreads: no rule on its transcript can separate
+the two. The same 40 + 40 reads, offline, through a phoneme CTC model and
+scored by forced choice, were accepted **31 of 40** (right) and **2 of 40**
+(wrong), and 0 of the 4 noise items. Through this page's own endpointing,
+trimming and resampling (48 kHz decoded from the same recordings) it is
+**30 of 40** and **2 of 40**, and the vendored onnxruntime-web running in
+Chromium gives the same counts on those clips (1 of 84 verdicts differs from
+Python's onnxruntime, a noise item; margins differ by up to 0.9, because the
+INT8 kernels are not bit-identical across backends). These are one speaker,
+offline, nothing yet measured on a Chromebook's microphone: that is what the
+page is for.
+
+**Forced choice.** The model's own transcript of a made-up word is full of
+near misses ("pab" comes out "h ɑ b"), so comparing it to the word fails.
+Instead the page asks which of a short list of candidate words best explains
+the audio. The target is spelled as phones (consonants as written, `c`=k,
+`x`=k s, `j`=ʤ, `r`=ɹ, `y`=j; `a e i o u` = æ ɛ ɪ ɑ ə), and the competitors
+are the same word with each of the other four short vowels plus any other
+Nonsense word one phone away (read from `WordLists`, not copied). Each gets
+the CTC forward log-likelihood of its exact phone sequence;
+`margin = ll(target) − max ll(competitor)`; the read is **right when
+`margin > MARGIN`** (`EIPhoneme.MARGIN`, 0). An accent or a noisy room moves
+every candidate's score together, which is why the ranking holds when the
+transcript does not. The scoring was checked three ways: `tests.html` counts
+every alignment by brute force on small matrices; a one-off script ran
+`phoneme-check.js` over the offline experiment's 84 saved score matrices and
+reproduced its margins to 1e-13 and its 31/40 and 2/40 exactly (that script
+and the recordings are not in the repo); and the page was driven end to end
+in headless Chromium (real model, real onnxruntime-web, Chromium's fake
+microphone playing the recordings).
+
+**The model.** `robg/speako-phoneme-recognizer` on Hugging Face,
+`onnx/model_quantized.onnx` (355,216,594 bytes): an ONNX export, INT8 on the
+MatMuls only, of `vitouphy/wav2vec2-xls-r-300m-timit-phoneme`, a wav2vec2
+XLS-R 300M fine-tuned for TIMIT phones. **Apache-2.0.** The page downloads it
+from a URL pinned to commit `ad0f63cd58fc1bb1e9c261a3b4135997a31c2e58` and
+refuses it unless its SHA-256 is
+`1e03fc69aa5be1f365a94ffa17c060feafdadb626b8a662b7ba6b36cb9f0577e`. Both
+live in `EIPhoneme.MODEL`; to move to another revision change them together
+and redo the check below. The 44-score vocabulary (CTC blank `[PAD]` = 41) is
+copied into `phoneme-check.js` from that revision's `vocab.json` (SHA-256
+`27effdfa…b6d76d`) rather than fetched. Input is 16 kHz mono float32,
+normalised to zero mean and unit variance over the clip, shape `[1, N]`
+(input `input_values`, output `logits`).
+The download starts only when the teacher presses **Load the model**, is
+checked, and is kept in the browser's Cache Storage (`ei-sound-check-model-v1`)
+so the next visit does not download it again; a saved copy is re-checked every
+time it is read and dropped if it fails. Stored as a `Blob`: Chrome refuses
+`put(new Response(<355 MB Uint8Array>))` with "Unexpected internal error".
+A private window has a small quota, so the copy may not keep there; the page
+says so and carries on. **Memory is the thing to watch on a small
+Chromebook.** The file is held whole, copied to hash it and copied again into
+the runtime; in headless Chromium on Linux the browser's processes held about
+1.2 GB more than an idle page (summed resident size, so it overcounts shared
+pages) and stayed there while the model was loaded. A 4 GB Chromebook may
+struggle; the page shows the browser's reported memory and any load error.
+
+**The one dependency.** This site has no libraries; this page needs a
+WebAssembly runtime, and writing one is not an option. `vendor/onnxruntime-web/1.31.1/`
+holds onnxruntime-web **1.31.1** (MIT, Microsoft; from the npm tarball,
+`sha512-5GeH+bWQ…k82URw==`), only what the CPU/WebAssembly backend needs:
+`ort.wasm.min.js` (54 KB), `ort-wasm-simd-threaded.mjs` (25 KB),
+`ort-wasm-simd-threaded.wasm` (14.8 MB), and `LICENSE` (the npm package
+ships none; this is the repo's MIT text at tag v1.31.1). It is vendored and
+pinned rather than loaded from a CDN so the page works on a school network
+that blocks one, behaves the same every day, and the CSP can stay narrow
+(`script-src 'self' 'wasm-unsafe-eval'`). To update: take the three files from
+`dist/` of the new tarball, change the path in `sound-check.html` and `ORT_DIR`
+in `sound-check.js`, and redo the checks. WebGPU is not offered: it needs a
+second 29 MB runtime build, ONNX Runtime's WebGPU backend has no kernel for the
+INT8 ops this model uses (`MatMulInteger`, `DynamicQuantizeLinear`; they would
+fall back to the CPU one op at a time), and many Chromebooks have no WebGPU.
+**Threads:** more than one needs `SharedArrayBuffer`, which needs the page
+served with COOP and COEP headers, and GitHub Pages cannot send headers. So
+`numThreads` is 1 unless `crossOriginIsolated`, and the page says "1 thread".
+In headless Chromium on a 4-core PC that is about 1 s of model time per
+1 s of audio.
+
+**What the page does.** It reads the Nonsense list in order or shuffled, as
+written ("right") or as a wrong reading to say on purpose (the `twin` /
+`vowel` reading `tools/wrong-readings.js` makes for `mic-takes.html`, so the
+answer key is known). It opens the microphone with echo cancellation and noise
+suppression on, takes 20 ms frames from an AudioWorklet, and waits for the
+word with an energy endpointer (`EIPhoneme.makeEndpointer`): the first 300 ms
+of each word are ignored (the real takes open with a loud burst, most likely
+the Enter key, louder than the word itself; without this it was taken for
+speech), speech starts after three loud
+frames, a soft tail still counts, a burst under 100 ms is dropped, it stops
+600 ms after the speech ends or 3 s after it began (8 s of nothing gives up),
+and the clip is the speech plus 300 ms each side. Enter or the Stop button
+ends listening at once; Enter again moves on; A records the word again.
+It shows the verdict, margin, next-best word, the model's own transcript, the
+target's phones, the model time and the clip length, and a running tally
+against the answer key. **Download results** saves one JSON
+(`ei-sound-check/1`): every item's target, script, verdict, margin, scores,
+transcript, timings and stop reason, plus the device, runtime and model
+details. **No audio**: the page keeps the clip in memory only until it has
+been judged. Nothing is uploaded, nothing is written to Firestore; the one
+request that leaves the machine is the model download (no cookies, no
+referrer).
+
+**CSP.** `mic-takes.html`'s, plus `'wasm-unsafe-eval'` in `script-src`
+(compiling WebAssembly), `https://huggingface.co https://*.hf.co` in
+`connect-src` (the pinned URL answers with a redirect to Hugging Face's file
+servers, today `us.aws.cdn.hf.co`, and every hop of a redirect is checked;
+the subdomain has changed before and varies by region), and `media-src` cut to
+`'self'` (nothing is played). `tools/check-pages.sh` lists every `*.html` itself, so this page is
+covered without being added anywhere; it must stay clean, so nothing heavy
+may happen before a click. The
+script tag for `ort.wasm.min.js` only defines `ort`; the `.wasm` is fetched
+when the model is loaded. `tools/live-check.mjs` now includes `vendor/`.
+
+**Not done / next.** Nothing here feeds a game. If the Chromebook trial shows
+the time and the verdicts hold up, wiring it into a mode is a listening rule
+and changes only with a before/after from `tools/listen-loop.mjs`, per
+`CLAUDE.md`.
 
 ### Which part went wrong
 
