@@ -1,0 +1,3735 @@
+{
+ "schema": "ei-mic-takes/1",
+ "tool": "mic-takes.html",
+ "recordedAt": "2026-12-16T21:48:46.000Z",
+ "listId": "nonsense",
+ "listTitle": "Nonsense Words · Say it",
+ "family": "nonsense",
+ "script": "wrong",
+ "variant": "site",
+ "biased": false,
+ "config": {
+  "lang": "en-US",
+  "continuous": true,
+  "interimResults": true,
+  "maxAlternatives": null,
+  "processLocally": false,
+  "phrases": null,
+  "startTrack": false
+ },
+ "listFlags": {
+  "list": {
+   "phonetic": true,
+   "join": false,
+   "homophones": false,
+   "soundalikes": false,
+   "irregular": false,
+   "blend": "start",
+   "blendLength": 0,
+   "sound": null,
+   "speak": false
+  },
+  "say": {
+   "phonetic": true,
+   "join": false,
+   "homophones": false,
+   "soundalikes": false,
+   "irregular": false,
+   "blend": "start",
+   "blendLength": 0,
+   "sound": null,
+   "speak": false
+  }
+ },
+ "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+ "room": "",
+ "skipped": [],
+ "items": [
+  {
+   "n": 0,
+   "target": "pab",
+   "entry": "pab",
+   "script": "wrong",
+   "asked": {
+    "say": "peb",
+    "how": "its twin on the list",
+    "kind": "twin",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:48:46.037Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.6,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 137.3,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 1636.4,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 1636.4,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 2969.7,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2969.7,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2969.7,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 3010.5,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 1,
+   "target": "baz",
+   "entry": "baz",
+   "script": "wrong",
+   "asked": {
+    "say": "bez",
+    "how": "e as in bet instead of a",
+    "kind": "vowel",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:48:49.048Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.6,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 105.5,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 1205.3,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 1205.3,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 4028.3,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 4028.3,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 4028.3,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 4084.3,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 2,
+   "target": "wat",
+   "entry": "wat",
+   "script": "wrong",
+   "asked": {
+    "say": "wet",
+    "how": "e as in bet instead of a",
+    "kind": "vowel",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:48:53.134Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.2,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.6,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 100.3,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 1100.6,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 1100.6,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1600.2,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "wet",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2165.4,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "wet",
+         "confidence": 0.9497255682945251
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 3200.3,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 3200.3,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 3200.3,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 3262.8,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 3,
+   "target": "gan",
+   "entry": "gan",
+   "script": "wrong",
+   "asked": {
+    "say": "gen",
+    "how": "e as in bet instead of a",
+    "kind": "vowel",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:48:56.397Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.7,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 106.2,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 806.6,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 806.6,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1525.4,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "Jen",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 3258.7,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 3258.7,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 3258.7,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 3307.7,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 4,
+   "target": "vab",
+   "entry": "vab",
+   "script": "wrong",
+   "asked": {
+    "say": "veb",
+    "how": "e as in bet instead of a",
+    "kind": "vowel",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:48:59.706Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.9,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 107.5,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 708.1,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 708.1,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1426.9,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "web",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1901.7,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "web",
+         "confidence": 0.591062605381012
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2342.6,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2342.6,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2342.7,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2376.7,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 5,
+   "target": "sab",
+   "entry": "sab",
+   "script": "wrong",
+   "asked": {
+    "say": "seb",
+    "how": "e as in bet instead of a",
+    "kind": "vowel",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:49:02.084Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.2,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.6,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 99.7,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 700.1,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 700.1,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1400.4,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "SE",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1498.9,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "Seb",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1791.7,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "sub",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 3387.6,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 3387.6,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 3387.6,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 3432.3,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 6,
+   "target": "raz",
+   "entry": "raz",
+   "script": "wrong",
+   "asked": {
+    "say": "rez",
+    "how": "e as in bet instead of a",
+    "kind": "vowel",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:49:05.517Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.2,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.8,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 106.8,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 706.8,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 706.8,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1355.6,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "re",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1537.9,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "res",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 3277.1,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 3277.1,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 3277.1,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 3323.1,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 7,
+   "target": "taf",
+   "entry": "taf",
+   "script": "wrong",
+   "asked": {
+    "say": "tef",
+    "how": "e as in bet instead of a",
+    "kind": "vowel",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:49:08.841Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.7,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 102.7,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 702.7,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 702.7,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 3414.9,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 3414.9,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 3414.9,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 3468.4,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 8,
+   "target": "sem",
+   "entry": "sem",
+   "script": "noise",
+   "asked": {
+    "say": "",
+    "how": "Say nothing. Wait for the next item.",
+    "kind": "silence",
+    "src": "noise"
+   },
+   "shownAt": "2026-12-16T21:49:12.311Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.6,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 103.2,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 6465.5,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 6532.7,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 9,
+   "target": "sem",
+   "entry": "sem",
+   "script": "wrong",
+   "asked": {
+    "say": "sim",
+    "how": "i as in pin instead of e",
+    "kind": "vowel",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:49:18.845Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.2,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.9,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 98.8,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 1798.9,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 1798.9,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 2941.2,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2941.2,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2941.3,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2980.6,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 10,
+   "target": "ted",
+   "entry": "ted",
+   "script": "wrong",
+   "asked": {
+    "say": "tid",
+    "how": "i as in pin instead of e",
+    "kind": "vowel",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:49:21.826Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.2,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.7,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 107.3,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 1107.4,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 1107.4,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 3365.8,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 3365.8,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 3365.9,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 3406.8,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 11,
+   "target": "bem",
+   "entry": "bem",
+   "script": "wrong",
+   "asked": {
+    "say": "bim",
+    "how": "i as in pin instead of e",
+    "kind": "vowel",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:49:25.234Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.5,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 99.7,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 699.9,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 699.9,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1434.7,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "them",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 3031.6,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 3031.6,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 3031.7,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 3076,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 12,
+   "target": "heg",
+   "entry": "heg",
+   "script": "wrong",
+   "asked": {
+    "say": "hig",
+    "how": "i as in pin instead of e",
+    "kind": "vowel",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:49:28.311Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.2,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.6,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 103.4,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 702.4,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 702.4,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 3044.9,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 3044.9,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 3044.9,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 3085,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 13,
+   "target": "peb",
+   "entry": "peb",
+   "script": "wrong",
+   "asked": {
+    "say": "pab",
+    "how": "its twin on the list",
+    "kind": "twin",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:49:31.397Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.6,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 107.5,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 807,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 807,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1530.5,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "PAB",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 3414.7,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 3414.7,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 3414.7,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 3460.1,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 14,
+   "target": "yed",
+   "entry": "yed",
+   "script": "wrong",
+   "asked": {
+    "say": "yid",
+    "how": "i as in pin instead of e",
+    "kind": "vowel",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:49:34.858Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.5,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 106.1,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 705.7,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 705.7,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1398.4,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "get",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1764.3,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "did",
+         "confidence": 0.48218175768852234
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1980.7,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 1980.7,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 1980.7,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2027.1,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 15,
+   "target": "leb",
+   "entry": "leb",
+   "script": "wrong",
+   "asked": {
+    "say": "lib",
+    "how": "i as in pin instead of e",
+    "kind": "vowel",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:49:36.885Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.5,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 108.3,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 808.5,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 808.5,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1500.3,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "Li",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1669.6,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "lib",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2628,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2628,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2628,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2685.4,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 16,
+   "target": "ren",
+   "entry": "ren",
+   "script": "wrong",
+   "asked": {
+    "say": "rin",
+    "how": "i as in pin instead of e",
+    "kind": "vowel",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:49:39.571Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.2,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.5,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 102,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 702,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 702,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 2517.2,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2517.2,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2517.2,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2569.7,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 17,
+   "target": "lif",
+   "entry": "lif",
+   "script": "noise",
+   "asked": {
+    "say": "(cough)",
+    "how": "Cough once, away from the mic if you like.",
+    "kind": "cough",
+    "src": "noise"
+   },
+   "shownAt": "2026-12-16T21:49:42.142Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.5,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 101.4,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 1201.7,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 1201.7,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 2737.9,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2737.9,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2738,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2782.2,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 18,
+   "target": "lif",
+   "entry": "lif",
+   "script": "wrong",
+   "asked": {
+    "say": "lof",
+    "how": "o as in hot instead of i",
+    "kind": "vowel",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:49:44.925Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.5,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 108.7,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 908.9,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 908.9,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1707.8,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "laugh",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2596.9,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2596.9,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2596.9,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2631.8,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 19,
+   "target": "vip",
+   "entry": "vip",
+   "script": "wrong",
+   "asked": {
+    "say": "vop",
+    "how": "its twin on the list",
+    "kind": "twin",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:49:47.557Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.6,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 106.5,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 706,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 706,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1424.4,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "thop",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1501.4,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "stop",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1760.8,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "stop",
+         "confidence": 0.5230289101600647
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1874.6,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 1874.6,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 1874.6,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 1916.6,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 20,
+   "target": "pid",
+   "entry": "pid",
+   "script": "wrong",
+   "asked": {
+    "say": "pod",
+    "how": "o as in hot instead of i",
+    "kind": "vowel",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:49:49.475Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.2,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.6,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 108.9,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 708.9,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 708.9,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1405.5,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "pod",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1867.6,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 1867.6,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 1867.7,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 1878.5,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "pod",
+         "confidence": 0.6837908625602722
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1878.7,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 21,
+   "target": "tix",
+   "entry": "tix",
+   "script": "wrong",
+   "asked": {
+    "say": "tox",
+    "how": "o as in hot instead of i",
+    "kind": "vowel",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:49:51.354Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.5,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 109.6,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 709.6,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 709.6,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1240.8,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "talk",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1427.3,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "talks",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1962.3,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "talks",
+         "confidence": 0.8998139500617981
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2347.9,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2347.9,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2347.9,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2393.7,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 22,
+   "target": "rit",
+   "entry": "rit",
+   "script": "wrong",
+   "asked": {
+    "say": "rot",
+    "how": "o as in hot instead of i",
+    "kind": "vowel",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:49:53.749Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.5,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 105.2,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 804.8,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 804.8,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1453.1,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "Ro",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1499.2,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "rot",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1866,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "rot",
+         "confidence": 0.53550124168396
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2561.6,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2561.6,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2561.6,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2621.4,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 23,
+   "target": "sig",
+   "entry": "sig",
+   "script": "wrong",
+   "asked": {
+    "say": "sug",
+    "how": "its twin on the list",
+    "kind": "twin",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:49:56.371Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.5,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 102.6,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 802.7,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 802.7,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 3047,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 3047,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 3047,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 3082.2,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 24,
+   "target": "lim",
+   "entry": "lim",
+   "script": "wrong",
+   "asked": {
+    "say": "lom",
+    "how": "o as in hot instead of i",
+    "kind": "vowel",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:49:59.454Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.6,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 110,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 809.4,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 809.4,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1493.2,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "mom",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1963.3,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "mom",
+         "confidence": 0.6998292207717896
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2605.3,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2605.3,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2605.3,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2649.5,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 25,
+   "target": "zid",
+   "entry": "zid",
+   "script": "wrong",
+   "asked": {
+    "say": "zod",
+    "how": "o as in hot instead of i",
+    "kind": "vowel",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:50:02.104Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.6,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 109.3,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 709.1,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 709.1,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1537,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "Z",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1627,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "zond",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2679.5,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2679.5,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2679.6,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2713.7,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 26,
+   "target": "vop",
+   "entry": "vop",
+   "script": "noise",
+   "asked": {
+    "say": "um",
+    "how": "Say \"um\" and nothing else.",
+    "kind": "um",
+    "src": "noise"
+   },
+   "shownAt": "2026-12-16T21:50:04.819Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.2,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.6,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 105.1,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 805,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 805,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 2257.7,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2257.7,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2257.7,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2304.4,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 27,
+   "target": "vop",
+   "entry": "vop",
+   "script": "wrong",
+   "asked": {
+    "say": "vip",
+    "how": "its twin on the list",
+    "kind": "twin",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:50:07.124Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.6,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 99.6,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 1099.7,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 1099.7,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 2527.5,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2527.5,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2527.6,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2568.8,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 28,
+   "target": "pon",
+   "entry": "pon",
+   "script": "wrong",
+   "asked": {
+    "say": "pun",
+    "how": "u as in cup instead of o",
+    "kind": "vowel",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:50:09.693Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.2,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.7,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 100.6,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 1100.1,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 1100.1,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1921.2,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "pun",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2417,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2417,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2417.1,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2453.4,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 29,
+   "target": "com",
+   "entry": "com",
+   "script": "wrong",
+   "asked": {
+    "say": "cum",
+    "how": "u as in cup instead of o",
+    "kind": "vowel",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:50:12.147Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.2,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.6,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 106.4,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 805.9,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 806,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1505.9,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "come",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1774.2,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 1774.2,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 1774.2,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 1808.2,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "come",
+         "confidence": 0.8526986241340637
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1808.4,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 30,
+   "target": "fod",
+   "entry": "fod",
+   "script": "wrong",
+   "asked": {
+    "say": "fud",
+    "how": "u as in cup instead of o",
+    "kind": "vowel",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:50:13.956Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.6,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 107.3,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 1106.4,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 1106.4,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1765.2,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "fud",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2705.9,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2705.9,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2705.9,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2754.2,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 31,
+   "target": "hom",
+   "entry": "hom",
+   "script": "wrong",
+   "asked": {
+    "say": "hum",
+    "how": "u as in cup instead of o",
+    "kind": "vowel",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:50:16.712Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.2,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.8,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 102,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 801.8,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 801.8,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1591.7,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "hum",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2094,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2094,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2094.1,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2145.2,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 32,
+   "target": "rof",
+   "entry": "rof",
+   "script": "wrong",
+   "asked": {
+    "say": "ruf",
+    "how": "u as in cup instead of o",
+    "kind": "vowel",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:50:18.858Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.2,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.6,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 106.3,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 806,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 806,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1492.2,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "rough",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1753,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "rough",
+         "confidence": 0.7677788138389587
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2426.4,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2426.4,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2426.4,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2478.8,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 33,
+   "target": "jom",
+   "entry": "jom",
+   "script": "wrong",
+   "asked": {
+    "say": "jum",
+    "how": "u as in cup instead of o",
+    "kind": "vowel",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:50:21.337Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.2,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.6,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 106.8,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 907.1,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 907.1,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 3964.8,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 3964.8,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 3964.8,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 4007,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 34,
+   "target": "loz",
+   "entry": "loz",
+   "script": "wrong",
+   "asked": {
+    "say": "luz",
+    "how": "u as in cup instead of o",
+    "kind": "vowel",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:50:25.345Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.6,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 108.4,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 708.5,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 708.5,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 3263.1,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 3263.1,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 3263.1,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 3302.7,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 35,
+   "target": "bup",
+   "entry": "bup",
+   "script": "noise",
+   "asked": {
+    "say": "I don't know",
+    "how": "Say \"I don't know\".",
+    "kind": "idk",
+    "src": "noise"
+   },
+   "shownAt": "2026-12-16T21:50:28.649Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.5,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 105.3,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 1304.2,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 1304.2,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1597.3,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "I don't",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1750,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "I don't know",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2177.1,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "I don't",
+         "confidence": 0.8999999761581421
+        }
+       ]
+      },
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": " know",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2268.8,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "I don't know",
+         "confidence": 0.8999999761581421
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2471.4,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "I don't know",
+         "confidence": 0.9721954464912415
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 3239.4,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 3239.4,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 3239.5,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 3296,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 36,
+   "target": "bup",
+   "entry": "bup",
+   "script": "wrong",
+   "asked": {
+    "say": "bap",
+    "how": "a as in cat instead of u",
+    "kind": "vowel",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:50:31.945Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.6,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 107.8,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 1808.4,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 1808.4,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 2554.8,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "B",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2599.9,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "bap",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2966.8,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "bap",
+         "confidence": 0.6750155687332153
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 3856.6,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 3856.7,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 3856.7,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 3893.9,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 37,
+   "target": "rup",
+   "entry": "rup",
+   "script": "wrong",
+   "asked": {
+    "say": "rap",
+    "how": "a as in cat instead of u",
+    "kind": "vowel",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:50:35.840Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.6,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 103.3,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 803.4,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 803.4,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1289.7,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "rap",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1873.3,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "rap",
+         "confidence": 0.9455464482307434
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2143.6,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2143.6,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2143.7,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2205.2,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 38,
+   "target": "sug",
+   "entry": "sug",
+   "script": "wrong",
+   "asked": {
+    "say": "sig",
+    "how": "its twin on the list",
+    "kind": "twin",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:50:38.046Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.6,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 107.1,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 1106.8,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 1106.8,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 3354.8,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 3354.8,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 3354.8,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 3403.8,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 39,
+   "target": "lun",
+   "entry": "lun",
+   "script": "wrong",
+   "asked": {
+    "say": "lan",
+    "how": "a as in cat instead of u",
+    "kind": "vowel",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:50:41.451Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.7,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 102.4,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 702.1,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 702.2,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1611.8,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "land",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1995.9,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "land",
+         "confidence": 0.6013528108596802
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2807.6,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2807.6,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2807.6,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2851.4,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 40,
+   "target": "sud",
+   "entry": "sud",
+   "script": "wrong",
+   "asked": {
+    "say": "sad",
+    "how": "a as in cat instead of u",
+    "kind": "vowel",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:50:44.303Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.2,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.6,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 100.1,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 1700,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 1700,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 2225.6,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "sad",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2657,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "sad",
+         "confidence": 0.9044396877288818
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 3294.6,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 3294.6,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 3294.6,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 3358.7,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 41,
+   "target": "hux",
+   "entry": "hux",
+   "script": "wrong",
+   "asked": {
+    "say": "hax",
+    "how": "a as in cat instead of u",
+    "kind": "vowel",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:50:47.663Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.3,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 1.3,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 100.9,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 1300.6,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 1300.6,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1922.9,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "hack",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2152.8,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "hack",
+         "confidence": 0.73847496509552
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2957.2,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2957.2,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2957.2,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 3009.9,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 42,
+   "target": "gud",
+   "entry": "gud",
+   "script": "wrong",
+   "asked": {
+    "say": "gad",
+    "how": "a as in cat instead of u",
+    "kind": "vowel",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:50:50.674Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.5,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 99.6,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 900,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 900,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1677.1,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "Gad",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2726.1,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2726.1,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2726.1,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2757,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 43,
+   "target": "muv",
+   "entry": "muv",
+   "script": "wrong",
+   "asked": {
+    "say": "mav",
+    "how": "a as in cat instead of u",
+    "kind": "vowel",
+    "src": "rule"
+   },
+   "shownAt": "2026-12-16T21:50:53.432Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.2,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.6,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 101.3,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 1101.6,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 1101.6,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1799.2,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "MAV",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 3154.5,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 3154.5,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 3154.6,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 3199.5,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  }
+ ]
+}
