@@ -1,0 +1,4160 @@
+{
+ "schema": "ei-mic-takes/1",
+ "tool": "mic-takes.html",
+ "recordedAt": "2026-12-17T22:25:59.659Z",
+ "listId": "multisyllable",
+ "listTitle": "Multisyllable · Say it",
+ "family": "multi",
+ "script": "right",
+ "variant": "site",
+ "biased": false,
+ "config": {
+  "lang": "en-US",
+  "continuous": true,
+  "interimResults": true,
+  "maxAlternatives": null,
+  "processLocally": false,
+  "phrases": null,
+  "startTrack": false
+ },
+ "listFlags": {
+  "list": {
+   "phonetic": false,
+   "selfCheck": false,
+   "join": true,
+   "homophones": false,
+   "soundalikes": false,
+   "irregular": false,
+   "blend": "start",
+   "blendLength": 0,
+   "sound": null,
+   "speak": true
+  },
+  "say": {
+   "phonetic": false,
+   "selfCheck": false,
+   "join": true,
+   "homophones": false,
+   "soundalikes": false,
+   "irregular": false,
+   "blend": "start",
+   "blendLength": 0,
+   "sound": null,
+   "speak": true
+  }
+ },
+ "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+ "room": "",
+ "skipped": [],
+ "items": [
+  {
+   "n": 0,
+   "target": "public",
+   "entry": "pub·lic",
+   "script": "right",
+   "asked": null,
+   "shownAt": "2026-12-17T22:25:59.659Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 3.2,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 29.1,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 190.4,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 1389.9,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 1389.9,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1892.2,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "public",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2399.5,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2399.5,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2399.6,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2449.7,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "public",
+         "confidence": 0.9714394807815552
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2449.9,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 1,
+   "target": "goblin",
+   "entry": "gob·lin",
+   "script": "right",
+   "asked": null,
+   "shownAt": "2026-12-17T22:26:02.109Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.2,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.7,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 141,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 740.4,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 740.4,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1381.7,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "go",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1472.6,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "gob",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1642.1,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "Goblin",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1790.2,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 1790.3,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 1790.3,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 1874.2,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "Goblin",
+         "confidence": 0.9505245685577393
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1874.4,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 2,
+   "target": "fabric",
+   "entry": "fab·ric",
+   "script": "right",
+   "asked": null,
+   "shownAt": "2026-12-17T22:26:03.983Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.9,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 147.2,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 747,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 747,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1247,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "Fab",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1415.8,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "fabric",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1663.7,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 1663.8,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 1663.8,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 1715.8,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "fabric",
+         "confidence": 0.9721954464912415
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1715.9,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 3,
+   "target": "gossip",
+   "entry": "gos·sip",
+   "script": "right",
+   "asked": null,
+   "shownAt": "2026-12-17T22:26:05.699Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.5,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 144.2,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 744.2,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 744.2,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1361.1,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "go",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1515.8,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "Goss",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1624.6,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "gossip",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2021.3,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2021.3,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2021.3,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2021.4,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "gossip",
+         "confidence": 0.9708454012870789
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2021.5,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 4,
+   "target": "napkin",
+   "entry": "nap·kin",
+   "script": "right",
+   "asked": null,
+   "shownAt": "2026-12-17T22:26:07.721Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 4.3,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 152.9,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 1249.8,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 1249.8,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1249.8,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "nap",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1480.4,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "napkin",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1914,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 1914,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 1914,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 1959.6,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "napkin",
+         "confidence": 0.9721954464912415
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1959.9,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 5,
+   "target": "sunlit",
+   "entry": "sun·lit",
+   "script": "right",
+   "asked": null,
+   "shownAt": "2026-12-17T22:26:09.680Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 2.4,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 148.1,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 747.9,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 747.9,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 4478.1,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "Sun",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 7729.2,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "Sun",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 8127.3,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "sunlet",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 8296.9,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "sunlit",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 8357,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 8357,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 8357,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 8410.7,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "sunlit",
+         "confidence": 0.689529538154602
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 8410.9,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 6,
+   "target": "submit",
+   "entry": "sub·mit",
+   "script": "right",
+   "asked": null,
+   "shownAt": "2026-12-17T22:26:18.091Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.6,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 142.5,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 942.9,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 943,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1478.1,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "sub",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1629.8,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "subm",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1709.1,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "submit",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2003.3,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "submit",
+         "confidence": 0.6686186194419861
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2673.6,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2673.6,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2673.6,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2723.8,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 7,
+   "target": "antic",
+   "entry": "an·tic",
+   "script": "right",
+   "asked": null,
+   "shownAt": "2026-12-17T22:26:20.815Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.2,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.7,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 152.4,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 851.7,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 851.7,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1477.7,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "ant",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1616.7,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "antic",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1999.6,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "antic",
+         "confidence": 0.8456746339797974
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2223.3,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2223.3,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2223.3,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2250.6,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 8,
+   "target": "onset",
+   "entry": "on·set",
+   "script": "right",
+   "asked": null,
+   "shownAt": "2026-12-17T22:26:23.066Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.6,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 145.6,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 745.4,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 745.4,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1375.3,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "on",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1620.7,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "ons",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1636.4,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "onset",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1927.5,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "onset",
+         "confidence": 0.8998113870620728
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2068,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2068.1,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2068.1,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2104.3,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 9,
+   "target": "subset",
+   "entry": "sub·set",
+   "script": "right",
+   "asked": null,
+   "shownAt": "2026-12-17T22:26:25.170Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.2,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.7,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 146.4,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 845.7,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 845.7,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1345.9,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "sub",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1460.2,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "Subs",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1583.4,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "subset",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1938.8,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 1938.8,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 1938.8,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2012.3,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "subset",
+         "confidence": 0.9642060995101929
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2012.4,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 10,
+   "target": "hubcap",
+   "entry": "hub·cap",
+   "script": "right",
+   "asked": null,
+   "shownAt": "2026-12-17T22:26:27.183Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.4,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 150.4,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 750.2,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 750.3,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1248.8,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "hub",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1446.9,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "hubc",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1462.3,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "hubcap",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1886.8,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 1886.8,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 1886.8,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 1904.6,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "hubcap",
+         "confidence": 0.9492266178131104
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1905,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 11,
+   "target": "picnic",
+   "entry": "pic·nic",
+   "script": "right",
+   "asked": null,
+   "shownAt": "2026-12-17T22:26:29.088Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.6,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 153.4,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 953.2,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 953.2,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1256.4,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "pic",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1425.4,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "picn",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1453,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "picnic",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2003.1,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "picnic",
+         "confidence": 0.9721954464912415
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 3111.5,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 3111.5,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 3111.6,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 3162.2,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 12,
+   "target": "attic",
+   "entry": "at·tic",
+   "script": "right",
+   "asked": null,
+   "shownAt": "2026-12-17T22:26:32.250Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.5,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 141.1,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 741.3,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 741.3,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1312,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "ATT",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1417.9,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "attic",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1879.6,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "attic",
+         "confidence": 0.9287800192832947
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2237.3,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2237.3,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2237.3,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2262.2,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 13,
+   "target": "until",
+   "entry": "un·til",
+   "script": "right",
+   "asked": null,
+   "shownAt": "2026-12-17T22:26:34.512Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.5,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 140.1,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 739.6,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 739.6,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1225.4,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "until",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1714.7,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "until",
+         "confidence": 0.8999999761581421
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2005.9,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "until",
+         "confidence": 0.9721954464912415
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2266,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2266,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2266.1,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2318.8,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 14,
+   "target": "cabin",
+   "entry": "cab·in",
+   "script": "right",
+   "asked": null,
+   "shownAt": "2026-12-17T22:26:36.831Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.6,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 144.9,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 744.3,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 744.3,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1368.3,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "cabin",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2326.4,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2326.4,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2326.4,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2382.1,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 15,
+   "target": "index",
+   "entry": "in·dex",
+   "script": "right",
+   "asked": null,
+   "shownAt": "2026-12-17T22:26:39.213Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.2,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.7,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 149.5,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 749.5,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 749.5,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1278.2,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "IND",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1349.6,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "index",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2004.1,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2004.1,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2004.1,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2010,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "index",
+         "confidence": 0.9721954464912415
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2010.1,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 16,
+   "target": "mascot",
+   "entry": "mas·cot",
+   "script": "right",
+   "asked": null,
+   "shownAt": "2026-12-17T22:26:41.223Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.2,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 1,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 143.2,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 1261,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 1261,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1261,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "Mas",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1498.2,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "mascot",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2217.7,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "mascot",
+         "confidence": 0.9721954464912415
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2383.3,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2383.3,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2383.3,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2431.7,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 17,
+   "target": "unfit",
+   "entry": "un·fit",
+   "script": "right",
+   "asked": null,
+   "shownAt": "2026-12-17T22:26:43.655Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.2,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.7,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 153.7,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 753.6,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 753.6,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1377.3,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "un",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1562.5,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "UNF",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1607.8,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "unfit",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1916.7,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "unfit",
+         "confidence": 0.9299825429916382
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2194.8,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2194.8,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2194.8,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2244.6,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 18,
+   "target": "habit",
+   "entry": "hab·it",
+   "script": "right",
+   "asked": null,
+   "shownAt": "2026-12-17T22:26:45.899Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.8,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 147.5,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 746.9,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 746.9,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1232.4,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "Hab",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1310,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "habit",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1780.5,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 1780.5,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 1780.6,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 1813.8,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "habit",
+         "confidence": 0.9615849256515503
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1813.8,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 19,
+   "target": "panic",
+   "entry": "pan·ic",
+   "script": "right",
+   "asked": null,
+   "shownAt": "2026-12-17T22:26:47.713Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.2,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.7,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 142.5,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 741.9,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 741.9,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1215.7,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "pan",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1306.3,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "panic",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1768.7,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "panic",
+         "confidence": 0.9721954464912415
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2409.1,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2409.1,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2409.1,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2424.8,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 20,
+   "target": "exam",
+   "entry": "ex·am",
+   "script": "right",
+   "asked": null,
+   "shownAt": "2026-12-17T22:26:50.138Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.2,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.8,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 137.3,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 837.7,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 837.7,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1231.5,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "EX",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1401.6,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "exam",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1929,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 1929,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 1929,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 1987.9,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "exam",
+         "confidence": 0.9721954464912415
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1988,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 21,
+   "target": "hectic",
+   "entry": "hec·tic",
+   "script": "right",
+   "asked": null,
+   "shownAt": "2026-12-17T22:26:52.126Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.6,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 150.5,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 749.9,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 749.9,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1377.6,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "hect",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1513.7,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "hectic",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2003.2,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "hectic",
+         "confidence": 0.9721954464912415
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2166.5,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2166.6,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2166.6,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2219,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 22,
+   "target": "comic",
+   "entry": "com·ic",
+   "script": "right",
+   "asked": null,
+   "shownAt": "2026-12-17T22:26:54.345Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.7,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 137.7,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 837.6,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 837.6,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1297.5,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "com",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1405.7,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "comic",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1758.4,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 1758.4,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 1758.4,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 1849.5,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "comic",
+         "confidence": 0.9661115407943726
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1849.7,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 23,
+   "target": "victim",
+   "entry": "vic·tim",
+   "script": "right",
+   "asked": null,
+   "shownAt": "2026-12-17T22:26:56.195Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.7,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 151.7,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 751.4,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 751.4,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1289,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "vict",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1472.8,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "victim",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2010.7,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "victim",
+         "confidence": 0.9081361889839172
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2198.3,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2198.3,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2198.4,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2240,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 24,
+   "target": "robin",
+   "entry": "rob·in",
+   "script": "right",
+   "asked": null,
+   "shownAt": "2026-12-17T22:26:58.435Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.6,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 137.2,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 736.8,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 736.8,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1227.6,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "Robin",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1790.4,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "Robin",
+         "confidence": 0.9682073593139648
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2052.5,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2052.6,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2052.6,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2107.2,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 25,
+   "target": "muffin",
+   "entry": "muf·fin",
+   "script": "right",
+   "asked": null,
+   "shownAt": "2026-12-17T22:27:00.542Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.6,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 144,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 744.2,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 744.2,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1292.3,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "muff",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1413.7,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "muffin",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1890,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "muffin",
+         "confidence": 0.917873740196228
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2203.8,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2203.8,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2203.8,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2274.4,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 26,
+   "target": "bobbin",
+   "entry": "bob·bin",
+   "script": "right",
+   "asked": null,
+   "shownAt": "2026-12-17T22:27:02.816Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.2,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.6,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 139.6,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 738.8,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 738.8,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1326.1,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "Bob",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1601.8,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "bobbin",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1818.4,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "bobbin",
+         "confidence": 0.9403093457221985
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2072.8,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2072.8,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2072.8,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2121.2,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 27,
+   "target": "upset",
+   "entry": "up·set",
+   "script": "right",
+   "asked": null,
+   "shownAt": "2026-12-17T22:27:04.938Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.6,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 142.8,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 941.5,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 941.5,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1430.3,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "up",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1506.5,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "upset",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1901,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "upset",
+         "confidence": 0.9487144351005554
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2065.8,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2065.8,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2065.9,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2114.2,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 28,
+   "target": "fantastic",
+   "entry": "fan·tas·tic",
+   "script": "right",
+   "asked": null,
+   "shownAt": "2026-12-17T22:27:07.052Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.6,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 143,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 842.8,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 842.8,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1442.7,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "Fant",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1619.7,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "fantastic",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2210.6,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "fantastic",
+         "confidence": 0.8999999761581421
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2274.3,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2274.3,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2274.3,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2334.6,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "fantastic",
+         "confidence": 0.9721954464912415
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2334.9,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 29,
+   "target": "volcanic",
+   "entry": "vol·can·ic",
+   "script": "right",
+   "asked": null,
+   "shownAt": "2026-12-17T22:27:09.387Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.7,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 150.2,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 750.5,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 750.5,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1332.1,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "vol",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1515.6,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "Volcan",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1636.3,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "volcanic",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2035.2,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2035.2,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2035.2,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2071.5,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "volcanic",
+         "confidence": 0.9721954464912415
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2071.6,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 30,
+   "target": "inhibit",
+   "entry": "in·hib·it",
+   "script": "right",
+   "asked": null,
+   "shownAt": "2026-12-17T22:27:11.458Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.5,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 144.4,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 744.7,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 744.7,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1194.5,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "in",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1437.7,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "inhib",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1444.5,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "inhibit",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1972,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "inhibit",
+         "confidence": 0.9721954464912415
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2039.9,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2039.9,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2039.9,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2054.2,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 31,
+   "target": "magnetic",
+   "entry": "mag·net·ic",
+   "script": "right",
+   "asked": null,
+   "shownAt": "2026-12-17T22:27:13.513Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.4,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 1.7,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 142.4,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 743,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 743,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1315.4,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "magn",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1468.5,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "magnet",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1483.3,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "magnetic",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1931.1,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 1931.1,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 1931.1,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2002.5,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "magnetic",
+         "confidence": 0.9721954464912415
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2002.7,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 32,
+   "target": "inhabit",
+   "entry": "in·hab·it",
+   "script": "right",
+   "asked": null,
+   "shownAt": "2026-12-17T22:27:15.515Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.5,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 138.3,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 738.3,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 738.3,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1238.2,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "in",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1384.8,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "inhab",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1438.9,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "inhabit",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2117.6,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "inhabit",
+         "confidence": 0.9720011949539185
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2420.9,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2420.9,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2420.9,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2459.7,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 33,
+   "target": "disgusted",
+   "entry": "dis·gust·ed",
+   "script": "right",
+   "asked": null,
+   "shownAt": "2026-12-17T22:27:17.975Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.6,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 139.5,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 739.4,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 739.4,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1435.4,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "dis",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1480.8,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "disgust",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1572.9,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "disgusted",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2001.9,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "disgusted",
+         "confidence": 0.9571977257728577
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2232.3,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2232.3,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2232.4,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2252,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 34,
+   "target": "maximum",
+   "entry": "max·i·mum",
+   "script": "right",
+   "asked": null,
+   "shownAt": "2026-12-17T22:27:20.227Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0.1,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.5,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 147.7,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 847.3,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 847.3,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1447.4,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "Max",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1479.2,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "Maxim",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1526.1,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "maximum",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2177.8,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2177.8,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2177.9,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2204.7,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "maximum",
+         "confidence": 0.9721954464912415
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2204.9,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  },
+  {
+   "n": 35,
+   "target": "minimum",
+   "entry": "min·i·mum",
+   "script": "right",
+   "asked": null,
+   "shownAt": "2026-12-17T22:27:22.432Z",
+   "again": 0,
+   "sessions": 1,
+   "events": [
+    {
+     "t": 0,
+     "session": 1,
+     "type": "start-called"
+    },
+    {
+     "t": 0.5,
+     "session": 1,
+     "type": "start"
+    },
+    {
+     "t": 151.9,
+     "session": 1,
+     "type": "audiostart"
+    },
+    {
+     "t": 951.5,
+     "session": 1,
+     "type": "soundstart"
+    },
+    {
+     "t": 951.5,
+     "session": 1,
+     "type": "speechstart"
+    },
+    {
+     "t": 1485.5,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "min",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 1545.2,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": false,
+       "alts": [
+        {
+         "transcript": "minimum",
+         "confidence": 0.009999999776482582
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2113,
+     "session": 1,
+     "type": "result",
+     "resultIndex": 0,
+     "results": [
+      {
+       "isFinal": true,
+       "alts": [
+        {
+         "transcript": "minimum",
+         "confidence": 0.9721954464912415
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "t": 2415.2,
+     "session": 1,
+     "type": "speechend"
+    },
+    {
+     "t": 2415.2,
+     "session": 1,
+     "type": "soundend"
+    },
+    {
+     "t": 2415.3,
+     "session": 1,
+     "type": "audioend"
+    },
+    {
+     "t": 2472.4,
+     "session": 1,
+     "type": "end"
+    }
+   ]
+  }
+ ]
+}
