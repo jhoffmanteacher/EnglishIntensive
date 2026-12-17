@@ -72,6 +72,11 @@ Each event: `t` (ms since the word appeared, 0.1 ms resolution), `session`
 - `note`: something the recorder itself wants on the record (a refused
   setting).
 
-The loop replays `result` and `error` events, each session as its own stream,
-at their own times after the word appears in the engine; the rest are kept
-for reading.
+The loop replays `result`, `error` and `end` events, each session as its own
+stream, at their own times after the word appears in the engine; the rest are
+kept for reading. A session's `end` ends the engine's live session (its
+`onend` fires, as when Chrome closes one after a silence) only if that stream
+had already sent that session a result; an `end` for a stream that never
+reached the live session is dropped, like any event with no session to receive
+it. This is how a take shows the loop a session Chrome closed holding only an
+interim, never a final.
