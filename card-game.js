@@ -30,7 +30,9 @@
  * the mic keeps whatever the student said while the card was face up and
  * shows it on the back — the game SUGGESTS a rating and the student still
  * presses it. Off by default, and off is the state everything above
- * describes.
+ * describes. A list that sets cfg.selfCheck (Nonsense Words: a recogniser
+ * can't judge a made-up word, so nothing it suggested could be trusted)
+ * doesn't offer the toggle at all.
  *
  *   CardGame.start({
  *     title: "Red Words 🃏",
@@ -78,21 +80,12 @@ window.CardGame = (function(){
   /* ---- which flips are timed ----
      A flip's time goes into the word's running average, and a word whose
      average is over adaptive.js's SLOW_MS (2.5 s) doesn't count toward
-     finishing a list. One long pause used to hold a word over that line
-     for five more right answers. So a flip's time is capped at
-     MAX_FLIP_MS: still well over the slow line, so a student who really
-     takes ten seconds a word is still told apart from a fluent one (a
-     dropped time would have made them look fluent), but one 30-second
-     pause on a word read in a second keeps it slow for one more answer,
-     not five. A flip where the student left the tab while the card was
-     face down carries no time at all: that clock measured a student who
-     was somewhere else. Either way the answer still counts. */
-  var MAX_FLIP_MS = 5000;
-  function timedMs(ms, wasAway){
-    ms = Math.round(Number(ms) || 0);
-    if(wasAway || ms <= 0) return 0;
-    return Math.min(ms, MAX_FLIP_MS);
-  }
+     finishing a list. The rule (capped at MAX_FLIP_MS, and no time at all
+     for a flip where the student left the tab) is in game-core.js now,
+     because Say it on the Nonsense list times its Check the same way; the
+     explanation went with it. */
+  var MAX_FLIP_MS = Core.MAX_FLIP_MS;
+  var timedMs = Core.timedMs;
 
   /* ---- words in context ----
      Once a word is solid on its own, the next thing worth asking is
@@ -262,10 +255,9 @@ window.CardGame = (function(){
   .cardstage > .popup{top:26px}
   .cardstage > .confetti-piece{pointer-events:none}
 
-  .rate{display:flex;justify-content:center;gap:12px;margin-top:22px;flex-wrap:wrap}
-  .btn.yes{background:var(--good);color:#08231a}
-  .btn.no{background:var(--bad);color:#2a0a0a}
-  .rate .key{opacity:.7;font-weight:700;font-size:14px;margin-left:8px}
+  /* .rate, .btn.yes, .btn.no and .rate .key — the two rating buttons —
+     are in blend-game.css now: Say it and Blend it on the Nonsense list
+     rate themselves with the same two buttons. */
 
   /* ---- the fast pill ----
      Only ever shown for a fast answer, never for a slow one. "You were
@@ -451,6 +443,16 @@ window.CardGame = (function(){
        silences the word itself. */
     var SPEAK = cfg.speak !== false;
 
+    /* selfCheck (the Nonsense list, 2026-12-16): no Listen. The recogniser
+       returns only real words, so on a made-up one it scored a right
+       reading and a wrong one alike (14 vs 15 of 40 on the teacher's real
+       takes), and a hint that pulses the wrong button is worse than none.
+       So the toggle is not offered, nothing starts the recogniser or asks
+       for the microphone, and a "Listen: On" left in this browser's
+       storage by an earlier version is ignored. The cards were already a
+       self-rating; this only takes the mic hint away. */
+    var SELF_CHECK = !!cfg.selfCheck;
+
     /* Syllable-dotted entries ("fan·tas·tic") arrive from the word list.
        The deck only ever holds the PLAIN word, so every rating reported,
        every stat key stored and every spoken read matches the rest of the
@@ -625,7 +627,7 @@ window.CardGame = (function(){
        Enabled with the Listen toggle and nowhere else: that is where the
        microphone prompt happens, and a game that asked for the mic on its
        own would be asking for it from a student who chose not to use it. */
-    var selfRec = Core.selfRecorder();
+    var selfRec = SELF_CHECK ? null : Core.selfRecorder();
     var haveSelf = false;
     // Counts only the cards that COULD have shown a sentence, so "one in
     // three" means one in three of those and not one in three of the round.
@@ -1222,7 +1224,7 @@ window.CardGame = (function(){
        Off by default and remembered per device, like Shuffle and Voice.
        Off is not a degraded mode: it is what this game has always been,
        and everything about the flip works the same without a mic. */
-    function listenAvailable(){ return !!(window.EIListen && window.EIListen.available()); }
+    function listenAvailable(){ return !SELF_CHECK && !!(window.EIListen && window.EIListen.available()); }
 
     function listenNote(text, bad){
       var el = $("listenNote");

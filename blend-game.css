@@ -211,6 +211,19 @@ h1{font-size:clamp(28px,5vw,46px);margin:0 0 6px;letter-spacing:-.5px}
 .chunkword .chunk-b{color:var(--ink)}
 .chunkword .chunk-sep{color:var(--muted);margin:0 1px;font-weight:400}
 
+/* ---- rating yourself: Got it / Not yet ----
+   The flash cards' two buttons, and Say it and Blend it's on the Nonsense
+   list (where the student checks themselves: no microphone). Here rather
+   than in card-game.js because three engines draw them. */
+.rate{display:flex;justify-content:center;gap:12px;margin-top:22px;flex-wrap:wrap}
+.btn.yes{background:var(--good);color:#08231a}
+.btn.no{background:var(--bad);color:#2a0a0a}
+.rate .key{opacity:.7;font-weight:700;font-size:14px;margin-left:8px}
+/* A card the student marked "Not yet": red like the miss it is, without
+   .wrong's shake. A self-rating is not a thing to be startled for. */
+.wordcard.notyet{border-color:var(--bad);box-shadow:0 0 0 4px rgba(255,107,107,.16),0 24px 60px rgba(0,0,0,.45)}
+.wordcard.notyet .miclabel b{color:var(--bad)}
+
 /* ---- mic button ---- */
 .micwrap{display:flex;flex-direction:column;align-items:center;gap:10px;margin-top:8px}
 .mic{

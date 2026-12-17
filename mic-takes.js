@@ -123,7 +123,7 @@
     var l = WordLists.byId(listId), out = { list: {}, say: null };
     function pick(cfg){
       cfg = cfg || {};
-      return { phonetic: !!cfg.phonetic, join: !!cfg.join, homophones: !!(cfg.homophones && cfg.homophones.length),
+      return { phonetic: !!cfg.phonetic, selfCheck: !!cfg.selfCheck, join: !!cfg.join, homophones: !!(cfg.homophones && cfg.homophones.length),
                soundalikes: !!cfg.soundalikes, irregular: !!cfg.irregular, blend: cfg.blend || null,
                blendLength: cfg.blendLength === undefined ? null : cfg.blendLength, sound: cfg.sound || null, speak: cfg.speak !== false };
     }

@@ -52,9 +52,11 @@
      at elements that are gone. A page load each is the only honest
      isolation, and tools/check-pages.sh runs them in a loop. */
   /* Say it on ONE chosen word, through the list's real config — the
-     switches a list sets (phonetic, join, irregular, soundalikes) only
+     switches a list sets (join, irregular, soundalikes) only
      mean anything if they reach the engine, and tests.html calls the
-     matcher directly and so can't tell. `steps(rec, card, mic, wait)`
+     matcher directly and so can't tell. (This is for the lists that
+     LISTEN. Nonsense Words no longer does: its Say it is checked by the
+     student, and has its own cases, say-nonsense*.) `steps(rec, card, mic, wait)`
      gets the fake recogniser and the two things worth asserting on. */
   function sayOne(list, word, steps){
     return { engine: "BlendGame", list: list, fake: true,
@@ -71,6 +73,64 @@
       } };
   }
   function must(cond, msg){ if(!cond) throw new Error(msg); }
+  /* Nothing may listen. The Nonsense list is checked by the student
+     (2026-12-16): no recogniser, no microphone, no permission prompt.
+     These counters see every way a page could reach the mic — a
+     SpeechRecognition (FakeSR counts its constructions), getUserMedia
+     (the mic-check meter and the recorder behind "Hear yourself" both
+     use it), a MediaRecorder, and listen.js's start (the cards' Listen).
+     The stand-ins make each of them LOOK available, so a check passes
+     only because the engine didn't ask, never because the browser
+     couldn't. */
+  function watchMic(){
+    window.__mic = { streams: 0, recorders: 0, listens: 0 };
+    if(navigator.mediaDevices){
+      navigator.mediaDevices.getUserMedia = function(){
+        window.__mic.streams++;
+        return Promise.reject(new Error("a test: there is no microphone"));
+      };
+    }
+    window.MediaRecorder = function(){ window.__mic.recorders++; };
+    if(window.EIListen){
+      window.EIListen.available = function(){ return true; };
+      window.EIListen.start = function(){ window.__mic.listens++; };
+    }
+  }
+  function mustNotListen(what){
+    var m = window.__mic;
+    must(window.FakeSR.made === 0 && !window.FakeSR.last, what + " opened a recogniser");
+    must(m.streams === 0, what + " asked for the microphone");
+    must(m.recorders === 0, what + " recorded the student");
+    must(m.listens === 0, what + " started the cards' Listen");
+  }
+  /* The sound clips, stood in for: this page is in tools/, where
+     audio/ph/ is out of reach, and a headless page can't be trusted to
+     play audio. Every press, and every sound a Check plays, is recorded
+     in __played; each takes a few ms so "one after another" is real. */
+  function clipsStandIn(ms){
+    window.__played = [];
+    window.GameCore.phonemeAudio = function(){
+      var gen = 0;
+      return Promise.resolve({
+        estimate: function(){ return ms || 30; },
+        has: function(){ return true; },
+        tokens: [],
+        cancel: function(){ gen++; },
+        play: function(t){
+          var mine = ++gen;
+          window.__played.push(t.join("+"));
+          return new Promise(function(r){ setTimeout(function(){ r(mine === gen); }, ms || 30); });
+        }
+      });
+    };
+  }
+  // What the engine reports, with the time the cards' rating carries.
+  function recordTimed(c){
+    window.__results = []; window.__finished = null;
+    c.onResult = function(w, ok, tries, opts){ window.__results.push([w, ok, opts && opts.ms || 0]); };
+    c.onFinish = function(s){ window.__finished = s; };
+  }
+  function key(k){ document.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true })); }
   // Polls until cond() is true, or fails with `what` after `ms`.
   function until(cond, ms, what){
     var t0 = Date.now();
@@ -120,7 +180,7 @@
      round (w); it ends with End game and Play Again onto two words, and
      whatever the first round left running must not move the second. */
   function blendItAgain(play){
-    return { engine: "BlendItGame", list: "nonsense-1-blendit", fake: true,
+    return { engine: "BlendItGame", list: "blends-start-1-blendit", fake: true,
       cfg: function(c){
         var w = c.words.map(function(e){ return window.GameCore.parseEntry(e).word; });
         window.__w = w;
@@ -230,23 +290,118 @@
   var GAMES = {
     "say":        { engine: "BlendGame",   list: "initial-blends" },
 
-    /* A made-up word is judged by sound — but once, on the whole of what
-       was said, so chatter doesn't read the card. */
-    "say-nonsense": sayOne("nonsense", "rup", function(rec, card, mic, wait){
-      rec.emit(0, "i give up", true);   // "up" is one sound from "rup"
-      must(card().indexOf("correct") === -1, "\"I give up\" was taken as a reading of rup");
-      return wait(1000).then(function(){
-        rec.emit(1, "rap", true);
-        must(card().indexOf("correct") !== -1, "\"rap\" didn't count for rup — the list's phonetic switch isn't reaching Say it");
-      });
-    }),
+    /* Say it on the Nonsense list is checked by the student (2026-12-16):
+       a recogniser returns only real words, so it could not tell a made-up
+       word read right from one read wrong. Read it aloud, press Check, see
+       the sounds, press Got it or Not yet — as on the flash cards. Two
+       words, shuffle off so the order is known. Got it is right and carries
+       the time to Check; Not yet is a miss and carries none. A recogniser
+       is stood in for, so "it never opened one" means the engine didn't
+       ask. */
+    "say-nonsense": { engine: "BlendGame", list: "nonsense", fake: true,
+      cfg: function(c){
+        c.words = ["rup", "sug"];
+        watchMic(); clipsStandIn(10); recordTimed(c);
+        window.__said = [];
+        if(window.speechSynthesis){ window.speechSynthesis.speak = function(u){ window.__said.push(String(u.text)); }; }
+      },
+      drive: function(q, click, wait){
+        if(q("#shufLbl").textContent !== "Off") click(q("#btnShuffle"));
+        click(q("#btnStart"));
+        must(q("#s-play").classList.contains("on"), "Start didn't go straight to the first word");
+        must(!document.querySelector("#s-check"), "a self-check built a mic-check screen");
+        must(q("#uiWord").textContent === "rup", "the first word is " + q("#uiWord").textContent);
+        must(q("#uiHint").textContent === "Read this word out loud", "the prompt is " + q("#uiHint").textContent);
+        must(q("#btnCheck").style.display !== "none", "no Check button");
+        must(q("#btnGot").style.display === "none" && q("#btnMiss").style.display === "none", "the ratings showed before Check");
+        must(!q("#uiWord").querySelector(".tapbit"), "the sounds were showing before Check");
+        // Let the card stand a moment first: a time would show by now.
+        return wait(60).then(function(){
+          click(q("#btnCheck"));
+          must(q("#btnGot").style.display !== "none" && q("#btnMiss").style.display !== "none", "Check didn't show Got it and Not yet");
+          must(q("#btnCheck").style.display === "none", "Check stayed after it was pressed");
+          must(window.__results.length === 0, "Check reported an answer: " + JSON.stringify(window.__results));
+          must(q("#uiScore").textContent === "0", "Check scored");
+          must(q("#uiWord").querySelectorAll(".tapbit").length === 3, "the sounds of rup aren't showing as three pieces: " + q("#uiWord").textContent);
+          return wait(120);
+        }).then(function(){
+          must(window.__played.join(" ") === "R UH P", "Check played " + (window.__played.join(" ") || "no sounds"));
+          click(q("#btnGot"));
+          must(window.__results.length === 1 && window.__results[0][0] === "rup" && window.__results[0][1] === true,
+            "Got it reported " + JSON.stringify(window.__results));
+          must(window.__results[0][2] === 0, "Got it carried a time: " + window.__results[0][2]);
+          must(/correct/.test(q("#wordCard").className), "Got it didn't turn the card green");
+          must(q("#uiScore").textContent === "10" && q("#uiStreak").textContent === "1", "Got it scored " + q("#uiScore").textContent);
+          return wait(1000);
+        }).then(function(){
+          must(q("#uiWord").textContent === "sug" && q("#uiCount").textContent === "2/2", "the next word is " + q("#uiWord").textContent);
+          must(q("#btnCheck").style.display !== "none" && q("#btnGot").style.display === "none", "the new word began checked");
+          click(q("#btnCheck"));
+          click(q("#btnMiss"));
+          must(window.__results.length === 2 && window.__results[1][0] === "sug" && window.__results[1][1] === false,
+            "Not yet reported " + JSON.stringify(window.__results));
+          must(window.__results[1][2] === 0, "a Not yet carried a time: " + window.__results[1][2]);
+          must(/notyet/.test(q("#wordCard").className) && !/wrong/.test(q("#wordCard").className), "Not yet is " + q("#wordCard").className);
+          must(q("#uiStreak").textContent === "0" && q("#uiScore").textContent === "10", "Not yet scored or kept the streak");
+          must(/comes back/.test(q("#uiMic").textContent), "Not yet said: " + q("#uiMic").textContent);
+          return wait(1700);
+        }).then(function(){
+          must(q("#s-end").classList.contains("on"), "the round didn't end");
+          must(q("#uiSummary").textContent === "You read 1 of 2 words right (50%).", "the summary is " + q("#uiSummary").textContent);
+          must(window.__finished && window.__finished.right === 1 && window.__finished.total === 2, "the round saved " + JSON.stringify(window.__finished));
+          must(q("#uiMissed").textContent === "sug", "the missed list is " + q("#uiMissed").textContent);
+          must(!window.__said.length, "something was spoken: " + JSON.stringify(window.__said));
+          mustNotListen("Say it");
+        });
+      } },
+
+    /* The keys: Space or Enter checks, 1 and 2 rate — and the focus must
+       not land on Got it, or the Space that checked the card, pressed
+       once more, would rate it (the cards' trap, see card-game.js). */
+    "say-nonsense-keys": { engine: "BlendGame", list: "nonsense", fake: true,
+      cfg: function(c){ c.words = ["rup", "sug", "vab"]; clipsStandIn(10); recordTimed(c); },
+      drive: function(q, click, wait){
+        if(q("#shufLbl").textContent !== "Off") click(q("#btnShuffle"));
+        click(q("#btnStart"));
+        must(document.activeElement && document.activeElement.id === "btnCheck", "Check doesn't have the focus on a new word");
+        key("1");
+        must(window.__results.length === 0 && q("#btnGot").style.display === "none", "1 rated a word that hadn't been checked");
+        key(" ");
+        must(q("#btnGot").style.display !== "none", "Space didn't check");
+        var at = document.activeElement;
+        must(!at || (at.id !== "btnGot" && at.id !== "btnMiss"), "Check left the focus on " + at.id + ", so Space would rate the card");
+        key(" "); key("Enter");
+        must(window.__results.length === 0 && !/correct|notyet/.test(q("#wordCard").className), "Space or Enter rated a checked card");
+        // A click on a button leaves the focus on a button; 1 still works.
+        q("#btnMiss").focus();
+        q("#btnMiss").dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }));
+        must(window.__results.length === 1 && window.__results[0][1] === true, "1 didn't rate Got it with a button in focus");
+        return wait(1000).then(function(){
+          must(q("#uiWord").textContent === "sug", "the next word is " + q("#uiWord").textContent);
+          key("Enter");
+          must(q("#btnGot").style.display !== "none", "Enter didn't check");
+          key("2");
+          must(window.__results.length === 2 && window.__results[1][1] === false, "2 didn't rate Not yet");
+          return wait(1700);
+        }).then(function(){
+          must(q("#uiWord").textContent === "vab", "the third word is " + q("#uiWord").textContent);
+          // Skip is a miss, as on the cards.
+          click(q("#btnSkip"));
+          must(window.__results.length === 3 && window.__results[2][1] === false, "Skip wasn't a miss: " + JSON.stringify(window.__results));
+          return wait(100);
+        }).then(function(){
+          must(q("#s-end").classList.contains("on"), "the round didn't end after the last word");
+        });
+      } },
+
     /* The computer never says a made-up word: it would guess, and read
-       the student a wrong answer. No Hear it, no H key, nothing in the
-       reveal — though the coach still talks, which is what proves the
-       stub was listening. */
+       the student a wrong answer. No Hear it, no H key, no coach, nothing
+       said in play at all — the sounds are recorded clips. The Read-aloud
+       button for the directions is the stub's own proof that it listens. */
     "say-nonsense-quiet": { engine: "BlendGame", list: "nonsense", fake: true,
       cfg: function(c){
         c.words = ["vab"];
+        clipsStandIn(10); recordTimed(c);
         window.__said = [];
         if(window.speechSynthesis){
           window.speechSynthesis.speak = function(u){ window.__said.push(String(u.text)); };
@@ -254,33 +409,57 @@
       },
       drive: function(q, click, wait){
         if(!window.speechSynthesis) throw new Error("no speechSynthesis here, so this checked nothing");
-        // The coach is off by default; on, it would say the reveal.
-        if(q("#voiceLbl").textContent !== "On") click(q("#btnVoice"));
+        click(q("#btnDirections"));
+        must(window.__said.length, "the directions weren't spoken, so the stub checked nothing");
+        var spoken = window.__said.length;
+        must(!document.querySelector("#btnVoice"), "a Voice coach is offered on a list the student checks");
         click(q("#btnStart"));
+        must(!document.querySelector("#btnHear"), "Hear it is showing on a word the computer can't say");
+        key("h"); key("H");
+        document.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyH", bubbles: true }));
+        click(q("#btnCheck"));
+        return wait(100).then(function(){
+          // Pressing a sound plays that sound — and nothing else.
+          q("#uiWord .tapbit").click();
+          return wait(60);
+        }).then(function(){
+          must(window.__played.join(" ") === "V AE B V", "the sounds played were " + window.__played.join(" "));
+          click(q("#btnMiss"));
+          return wait(1800);
+        }).then(function(){
+          must(window.__said.length === spoken, "the game said something: " + JSON.stringify(window.__said.slice(spoken)));
+        });
+      } },
+
+    /* No microphone, no recogniser, no permission prompt: through a whole
+       round, and with the stand-ins looking available. The control below
+       proves the counters see a listening game. */
+    "nomic-say-nonsense": { engine: "BlendGame", list: "nonsense", fake: true,
+      cfg: function(c){ c.words = ["rup", "sug"]; watchMic(); clipsStandIn(10); recordTimed(c); },
+      drive: function(q, click, wait){
+        try{ localStorage.setItem("blendVoice", "1"); }catch(e){}
+        click(q("#btnStart"));
+        click(q("#btnCheck"));
+        click(q("#btnGot"));
+        return wait(1000).then(function(){
+          click(q("#btnSkip"));
+          must(window.__results.length === 2 && window.__results[1][1] === false, "Skip wasn't a miss: " + JSON.stringify(window.__results));
+          must(!document.querySelector("#btnMic, .mic, #s-check, #btnPlay, #btnBack, #btnHear, #btnSelf, #btnVoice"), "the page has a mic control");
+          mustNotListen("Say it on the nonsense words");
+        });
+      } },
+    // The control: Say it on a real list DOES ask, so the counters can see it.
+    "nomic-control": { engine: "BlendGame", list: "initial-blends", fake: true,
+      cfg: function(c){ c.words = ["blip"]; watchMic(); },
+      drive: function(q, click, wait){
+        click(q("#btnStart"));
+        must(window.__mic.streams === 1, "the mic check didn't ask for the microphone, so the counters see nothing");
         q("#btnPlay").disabled = false;
         click(q("#btnPlay"));
         return wait(400).then(function(){
-          must(q("#btnHear").style.display === "none", "Hear it is showing on a word the computer can't say");
-          document.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyH", bubbles: true }));
-          var rec = window.FakeSR.last;
-          rec.emit(0, "fab", true);
-          return wait(1200).then(function(){
-            rec.emit(1, "fab", true);
-            return wait(600);
-          });
-        }).then(function(){
-          must(window.__said.length, "nothing was spoken, so this checked nothing");
-          window.__said.forEach(function(t){
-            must(!/\bvab\b/i.test(t), "said \"" + t + "\" — the word itself");
-          });
+          must(window.FakeSR.made >= 1, "a listening game opened no recogniser, so the counters see nothing");
         });
       } },
-    /* …and never a reading that is another word on the list, even when
-       that word isn't in this round. The round here is one word. */
-    "say-nonsense-twin": sayOne("nonsense", "sug", function(rec, card){
-      rec.emit(0, "sig", true);
-      must(card().indexOf("wrong") !== -1, "\"sig\" passed for sug because sig wasn't in the round");
-    }),
     /* A mishearing in the ACCEPT table counts in Say It — it didn't, and
        an entry a teacher added changed nothing here. A dropped sound is
        not a mishearing and still misses. */
@@ -335,26 +514,36 @@
       });
     }),
 
-    /* Say it back on a made-up word: nothing is read aloud, so nothing
-       used to restart the mic, and the student still talking from the
-       miss came back as two "Not quite"s before they had read the reveal.
-       The session that heard the miss must be closed, and the say-back
-       judged on a new one. */
-    "say-back-nonsense": sayOne("nonsense", "vab", function(rec, card, mic, wait){
-      rec.emit(0, "dog", true);
-      return wait(1000).then(function(){
-        rec.emit(1, "dog", true);
-        return wait(1300);
-      }).then(function(){
-        must(/Now you say it/.test(mic.textContent), "no say-back after two misses: " + mic.textContent);
-        rec.emit(2, "dog", true);       // the old session, still talking
-        must(!/one more time|move on/.test(mic.textContent), "talk from before the reveal was judged as the say-back: " + mic.textContent);
-        var now = window.FakeSR.last;
-        must(now !== rec, "the say-back is listening on the session that heard the miss");
-        now.emit(0, "vab", true);
-        must(/Good/.test(mic.textContent), "saying it back right got: " + mic.textContent);
+    /* Say it back on a list the computer can't say but still LISTENS to:
+       nothing is read aloud, so nothing used to restart the mic, and the
+       student still talking from the miss came back as two "Not quite"s
+       before they had read the reveal. The session that heard the miss
+       must be closed, and the say-back judged on a new one.
+
+       No list uses this today. It was Nonsense Words until the student
+       began checking themselves (selfCheck, 2026-12-16), so this runs the
+       engine on that list's old config — by sound, read-aloud off,
+       listening — to keep the path honest for the day a list needs it. */
+    "say-back-quiet": (function(){
+      var g = sayOne("nonsense", "vab", function(rec, card, mic, wait){
+        rec.emit(0, "dog", true);
+        return wait(1000).then(function(){
+          rec.emit(1, "dog", true);
+          return wait(1300);
+        }).then(function(){
+          must(/Now you say it/.test(mic.textContent), "no say-back after two misses: " + mic.textContent);
+          rec.emit(2, "dog", true);       // the old session, still talking
+          must(!/one more time|move on/.test(mic.textContent), "talk from before the reveal was judged as the say-back: " + mic.textContent);
+          var now = window.FakeSR.last;
+          must(now !== rec, "the say-back is listening on the session that heard the miss");
+          now.emit(0, "vab", true);
+          must(/Good/.test(mic.textContent), "saying it back right got: " + mic.textContent);
+        });
       });
-    }),
+      var base = g.cfg;
+      g.cfg = function(c){ base(c); c.selfCheck = false; c.phonetic = true; };
+      return g;
+    })(),
 
     /* Endings: the reveal after two misses is pressable sound by sound,
        and the -ed of "jumped" is one piece that plays /t/, the sound the
@@ -690,10 +879,49 @@
                       click(q("#btnFlip"));
                       click(q("#btnGot"));
                     } },
-    "cards-nonsense": { engine: "CardGame", list: "nonsense-1-cards", drive: function(q, click){
+    /* The cards on the Nonsense list are a self-rating with no Listen
+       (2026-12-16): the toggle is not offered, a "Listen: On" left in this
+       browser's storage by an earlier version is ignored, and nothing
+       pulses a button. The stand-ins make a recogniser LOOK available. */
+    "cards-nonsense": { engine: "CardGame", list: "nonsense-1-cards", fake: true,
+                    cfg: function(c){
+                      c.words = ["rup", "sug"];
+                      watchMic(); recordTimed(c);
+                      try{ localStorage.setItem("cardListen", "1"); }catch(e){}
+                    },
+                    drive: function(q, click, wait){
+                      must(q("#btnListen").style.display === "none", "the Listen toggle is offered on the nonsense words");
+                      must(q("#listenNote").hidden, "a Listen note is showing");
+                      if(q("#shufLbl").textContent !== "Off") click(q("#btnShuffle"));
                       click(q("#btnStart"));
-                      click(q("#btnFlip"));
-                      click(q("#btnMiss"));
+                      must(q("#uiWord").textContent === "rup", "the first card is " + q("#uiWord").textContent);
+                      return wait(60).then(function(){
+                        click(q("#btnFlip"));
+                        must(!q("#btnGot").classList.contains("suggest") && !q("#btnMiss").classList.contains("suggest"), "a rating button pulses");
+                        must(q("#uiHeard").hidden, "the back says what the mic heard");
+                        click(q("#btnGot"));
+                        must(window.__results[0][0] === "rup" && window.__results[0][1] === true && window.__results[0][2] >= 50,
+                          "Got it reported " + JSON.stringify(window.__results));
+                        return wait(1000);
+                      }).then(function(){
+                        click(q("#btnFlip"));
+                        click(q("#btnMiss"));
+                        must(window.__results[1][0] === "sug" && window.__results[1][1] === false && window.__results[1][2] === 0,
+                          "Not yet reported " + JSON.stringify(window.__results));
+                        mustNotListen("the nonsense cards");
+                      });
+                    } },
+    // The control: the same stand-ins and the same stored "Listen: On"
+    // on a real list. The toggle is offered and the cards start listening,
+    // so the counters can see it.
+    "cards-listen": { engine: "CardGame", list: "red-1-cards", fake: true,
+                    cfg: function(c){
+                      watchMic();
+                      try{ localStorage.setItem("cardListen", "1"); }catch(e){}
+                    },
+                    drive: function(q, click){
+                      must(q("#btnListen").style.display !== "none", "Listen isn't offered on a real list");
+                      must(window.__mic.listens >= 1, "a stored Listen: On didn't start listening, so the counters see nothing");
                     } },
     /* Got it sits one key away from the flip. After a flip the focus
        must not be ON it — Space, the key that flipped the card, would
@@ -917,11 +1145,18 @@
           must(/couldn't listen/.test(q("#uiSummary").textContent), "the end screen didn't say: " + q("#uiSummary").textContent);
         });
       } },
+    // Blend it on the Nonsense list boots (checked by the student: see the blendit-nonsense cases).
     "blendit":    { engine: "BlendItGame", list: "nonsense-1-blendit" },
-    /* Blend it with no microphone: the same stop, message and free Skip
+    /* Blend it that LISTENS. Nonsense Words no longer does (the student
+       checks themselves, 2026-12-16), but Blend it is still on the two
+       blends lists, retired: a student who holds it plays it, and it
+       listens. So the engine's mic cases below run on Starting Blends ·
+       Blend it.
+
+       With no microphone: the same stop, message and free Skip
        as Say it. The clips are stood in for: this checks the mic, not
        the sounds, and a headless page can't be trusted to play audio. */
-    "blendit-nomic": { engine: "BlendItGame", list: "nonsense-1-blendit", fake: true,
+    "blendit-nomic": { engine: "BlendItGame", list: "blends-start-1-blendit", fake: true,
       cfg: function(c){
         c.words = c.words.slice(0, 2);
         recordInto(c);
@@ -959,7 +1194,7 @@
       } },
     /* Blend it's twin of say-skip: a Skip with the mic working is a miss,
        one while reconnecting is not, and one with the mic muted is. */
-    "blendit-skip": { engine: "BlendItGame", list: "nonsense-1-blendit", fake: true,
+    "blendit-skip": { engine: "BlendItGame", list: "blends-start-1-blendit", fake: true,
       cfg: function(c){
         c.words = c.words.slice(0, 3);
         recordInto(c);
@@ -995,6 +1230,116 @@
             "a Skip with the mic muted wasn't a miss: " + JSON.stringify(window.__results));
           must(/You blended 0 of 2 words/.test(q("#uiSummary").textContent), "the round total is wrong: " + q("#uiSummary").textContent);
           must(window.__finished && window.__finished.total === 2, "the saved round total is wrong: " + JSON.stringify(window.__finished));
+        });
+      } },
+
+    /* Blend it on the Nonsense list is checked by the student: the sounds
+       play, they say the word aloud and press Check, the word appears with
+       its sounds lit, and they press Got it or Not yet. No recogniser, no
+       microphone. Check waits for the sounds; the ratings wait for the
+       reveal's sounds, so a rating can't move the game on while the old
+       word's letters are still being lit. Nothing is timed. */
+    "blendit-nonsense": { engine: "BlendItGame", list: "nonsense-1-blendit", fake: true,
+      cfg: function(c){ c.words = c.words.slice(0, 2); watchMic(); clipsStandIn(30); recordTimed(c); },
+      drive: function(q, click, wait){
+        return until(function(){ return !q("#btnStart").disabled; }, 500, "Start never came on").then(function(){
+          must(!/mic/i.test(document.querySelector("#s-start .steps").textContent), "the start screen still asks for a mic");
+          click(q("#btnStart"));
+          must(q("#s-play").classList.contains("on") && !document.querySelector("#s-check"), "Start didn't go straight to the first word");
+          must(q("#btnCheck").disabled, "Check was on while the sounds were still playing");
+          key(" ");
+          must(q("#btnGot").style.display === "none" && q("#btnCheck").style.display !== "none", "Space checked a word before its sounds had played");
+          return until(function(){ return !q("#btnCheck").disabled; }, 1500, "Check never came on after the sounds");
+        }).then(function(){
+          must(q("#uiHint").textContent === "Say the word", "the prompt is " + q("#uiHint").textContent);
+          must(q("#uiWord").textContent === "", "the word showed before Check: " + q("#uiWord").textContent);
+          click(q("#btnCheck"));
+          must(q("#btnGot").style.display === "none", "the ratings showed while the reveal's sounds played");
+          must(q("#btnCheck").style.display === "none", "Check stayed after it was pressed");
+          return until(function(){ return q("#btnGot").style.display !== "none"; }, 1500, "the ratings never appeared");
+        }).then(function(){
+          var w = q("#uiWord").textContent;
+          must(/^[a-z]{3}$/.test(w), "the word after Check is \"" + w + "\"");
+          must(window.__results.length === 0, "Check reported an answer");
+          var at = document.activeElement;
+          must(!at || (at.id !== "btnGot" && at.id !== "btnMiss"), "Check left the focus on " + at.id + ", so Space would rate the card");
+          key(" "); key("Enter");
+          must(window.__results.length === 0, "Space or Enter rated a checked card");
+          window.__first = w;
+          click(q("#btnGot"));
+          must(window.__results.length === 1 && window.__results[0][0] === w && window.__results[0][1] === true && window.__results[0][2] === 0,
+            "Got it reported " + JSON.stringify(window.__results));
+          must(/correct/.test(q("#wordCard").className) && q("#uiScore").textContent === "10", "Got it didn't score");
+          return wait(1000);
+        }).then(function(){
+          must(q("#uiCount").textContent === "2/2", "the next word didn't come up: " + q("#uiCount").textContent);
+          must(q("#uiWord").textContent === "" && q("#btnGot").style.display === "none" && q("#btnCheck").style.display !== "none",
+            "the next word began checked: " + q("#uiHint").textContent + " " + q("#uiWord").textContent);
+          return until(function(){ return !q("#btnCheck").disabled; }, 1500, "Check never came on for word 2");
+        }).then(function(){
+          key("1");
+          must(window.__results.length === 1, "1 rated a word that hadn't been checked");
+          key("Enter");
+          return until(function(){ return q("#btnGot").style.display !== "none"; }, 1500, "the ratings never appeared for word 2");
+        }).then(function(){
+          key("2");
+          must(window.__results.length === 2 && window.__results[1][1] === false && window.__results[1][0] !== window.__first,
+            "Not yet reported " + JSON.stringify(window.__results));
+          must(/notyet/.test(q("#wordCard").className) && !/wrong/.test(q("#wordCard").className), "Not yet is " + q("#wordCard").className);
+          must(q("#uiStreak").textContent === "0", "Not yet kept the streak");
+          return wait(1700);
+        }).then(function(){
+          must(q("#s-end").classList.contains("on"), "the round didn't end");
+          must(q("#uiSummary").textContent === "You blended 1 of 2 words (50%).", "the summary is " + q("#uiSummary").textContent);
+          must(window.__finished && window.__finished.right === 1 && window.__finished.total === 2, "the round saved " + JSON.stringify(window.__finished));
+          mustNotListen("Blend it on the nonsense words");
+        });
+      } },
+    // …and End game inside the reveal, then Play Again: the old round's
+    // pauses must not move the new one (the round guard, as in the listening game).
+    "blendit-nonsense-again": { engine: "BlendItGame", list: "nonsense-1-blendit", fake: true,
+      cfg: function(c){
+        c.words = [c.words[0]];
+        var w = c.words[0], w2 = "zid";
+        c.nextRound = function(){ return [w, w2]; };
+        clipsStandIn(30); recordTimed(c);
+      },
+      drive: function(q, click, wait){
+        return until(function(){ return !q("#btnStart").disabled; }, 500, "Start never came on").then(function(){
+          click(q("#btnStart"));
+          return until(function(){ return !q("#btnCheck").disabled; }, 1500, "Check never came on");
+        }).then(function(){
+          click(q("#btnCheck"));
+          click(q("#btnQuit"));         // inside the reveal's sounds
+          must(q("#s-end").classList.contains("on"), "End game didn't end the round");
+          click(q("#btnAgain"));
+          must(q("#uiCount").textContent === "1/2", "Play Again started at " + q("#uiCount").textContent);
+          return wait(400);
+        }).then(function(){
+          must(q("#uiCount").textContent === "1/2", "the old round's timer moved the new one: " + q("#uiCount").textContent);
+          must(q("#btnGot").style.display === "none", "the old reveal's ratings showed on the new card");
+          must(q("#uiWord").textContent === "" || !/^[a-z]{3}$/.test(q("#uiWord").textContent) || q("#uiHint").textContent !== "The word is",
+            "the new card shows the old reveal: " + q("#uiHint").textContent + " " + q("#uiWord").textContent);
+          must(window.__results.length === 0, "End game reported the unrated word: " + JSON.stringify(window.__results));
+        });
+      } },
+    /* Blend it's mic proof, on the Nonsense list. */
+    "nomic-blendit-nonsense": { engine: "BlendItGame", list: "nonsense-1-blendit", fake: true,
+      cfg: function(c){ c.words = c.words.slice(0, 2); watchMic(); clipsStandIn(30); recordTimed(c); },
+      drive: function(q, click, wait){
+        return until(function(){ return !q("#btnStart").disabled; }, 500, "Start never came on").then(function(){
+          click(q("#btnStart"));
+          return until(function(){ return !q("#btnCheck").disabled; }, 1500, "Check never came on");
+        }).then(function(){
+          click(q("#btnCheck"));
+          return until(function(){ return q("#btnGot").style.display !== "none"; }, 1500, "the ratings never appeared");
+        }).then(function(){
+          click(q("#btnMiss"));
+          return wait(1700);
+        }).then(function(){
+          click(q("#btnSkip"));
+          must(!document.querySelector("#btnMic, .mic, #s-check, #btnPlay, #btnBack"), "the page has a mic control");
+          mustNotListen("Blend it on the nonsense words");
         });
       } },
 
@@ -1046,7 +1391,8 @@
   /* Stands in for Chrome's SpeechRecognition. Only what the engine
      touches: the handlers it assigns, and results shaped the way
      onresult reads them. */
-  function FakeSR(){ FakeSR.last = this; }
+  function FakeSR(){ FakeSR.last = this; FakeSR.made++; }
+  FakeSR.made = 0;
   FakeSR.prototype.start = function(){};
   FakeSR.prototype.stop = function(){};
   FakeSR.prototype.abort = function(){};

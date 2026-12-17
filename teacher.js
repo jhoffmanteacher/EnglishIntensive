@@ -1227,7 +1227,7 @@
           return '<label class="check' + (ret ? " retiredBox" : "") + '"' +
             (ret ? ' title="' + RETIRED_TIP + '"' : "") + ">" + box(id) + "<span>" + esc(m.icon + " " + m.title) +
             '<span class="sub2">' + WordLists.wordsOf(id).length + " words" +
-            (m.needs ? " · " + esc(m.needs) : "") + "</span></span></label>";
+            (WordLists.needsOf(fam.key, m.key) ? " · " + esc(WordLists.needsOf(fam.key, m.key)) : "") + "</span></span></label>";
         }).join("") + "</div>";
       }
 

@@ -41,6 +41,13 @@
    next word (README "A late result stays with its own word"); an item nobody got right is Skipped 2.5 s after its last
    event (the student gives up). The other modes play one item per case.
 
+   WHAT IT NO LONGER COVERS (2026-12-16). Nonsense Words' Say it, Blend it and Cards are checked by the student
+   (`selfCheck` in word-lists.js): they open no recogniser, so there is nothing for this loop to replay into, and
+   they are not cases. The real takes of the Nonsense list are what showed why (a right reading and a vowel-swapped
+   misreading scored right equally often in every game), and they still replay, now into One minute on that list: it
+   is retired, but a student who holds it still gets it, listening as before (KEEP_RETIRED, below). tools/boot-check.html
+   drives the selfCheck flow and proves nothing listens.
+
    THE ANSWER KEY is the script: `right` (the word read as written), `wrong` (a specific misreading, made by rule from
    the list's data — tools/wrong-readings.js, shared with the recorder), `noise` (nothing, a cough, "um", "I don't
    know"). Verdicts: accept, reject, again (asked again, no try lost), none (nothing happened).
@@ -236,12 +243,28 @@ function loadData(){
 }
 const D = loadData();
 
-// Every (family, list number) -> { mode: listId } for the modes that listen, retired modes left out.
+/* Every (family, list number) -> { mode: listId } for the modes that listen, retired modes left out — with two
+   rules that follow what a student actually meets (2026-12-16, README "The sound check" and "Retired modes"):
+
+   NOT A LISTENING CASE: a list that sets `selfCheck`. Nonsense Words' Say it, Blend it and Cards are checked by the
+   student: nothing listens, so there is no verdict to read off, and to run them anyway would be to measure an
+   engine that never opens a recogniser. Their real takes are the measurement that retired the listening (Say it 7 vs
+   7 accepted, Cards 14 vs 15, Blend it 15 vs 15, One minute 9 vs 7: a right reading and a vowel-swapped misreading
+   alike). The engines' selfCheck flow is driven in tools/boot-check.html (say-nonsense*, blendit-nonsense*,
+   cards-nonsense, nomic-*), which also proves no recogniser or microphone is ever started.
+
+   STILL A LISTENING CASE, THOUGH RETIRED: One minute on Nonsense Words (KEEP_RETIRED). It is offered nowhere now, but
+   a student who already holds it still plays it, and it still listens, by sound, exactly as before; the takes of the
+   nonsense list replay into it. The other retired modes (Blend it and One minute on the two blends lists) stay out,
+   as they always were: this loop has never counted them. */
 const LISTEN_MODES = { say: "say", cards: "cards", fluency: "fluency", blendit: "blendit" };
+const KEEP_RETIRED = new Set(["nonsense/fluency"]);
 function idsByList(){
   const out = {};
   for(const l of D.L.all){
-    if(l.retired || !LISTEN_MODES[l.mode]) continue;
+    if(!LISTEN_MODES[l.mode]) continue;
+    if(l.retired && !KEEP_RETIRED.has(l.family + "/" + l.mode)) continue;
+    if(l.config && l.config.selfCheck) continue;
     const k = l.family + "#" + l.listNum;
     (out[k] = out[k] || { family: l.family, listNum: l.listNum, ids: {} }).ids[l.mode] = l.id;
   }

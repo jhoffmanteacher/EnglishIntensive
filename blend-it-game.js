@@ -22,6 +22,15 @@
  *
  * Without audio/ph/manifest.json there is no game here at all, and the
  * start screen says so rather than playing silence at a student.
+ *
+ * With cfg.selfCheck (the Nonsense list, 2026-12-16) the game does not
+ * listen. The sounds play as ever, the student says the word aloud and
+ * presses Check, the word appears with its sounds lit, and they rate
+ * themselves Got it / Not yet, as on the flash cards. No microphone, no
+ * permission prompt, no recogniser. Chrome's recogniser returns only real
+ * words, so on a made-up one it scored a right reading and a wrong one
+ * alike; see `selfCheck` in word-lists.js for the measurement. The
+ * listening code below stays for any list that is judged by ear.
  */
 window.BlendItGame = (function(){
   "use strict";
@@ -86,11 +95,15 @@ window.BlendItGame = (function(){
       <div id="compatWarn" class="warn" style="display:none"></div>
       ${cfg.note ? `<div class="note"><div class="tag">Good to know</div>${cfg.note}</div>` : ""}
       <button class="btn ghost" id="btnDirections" type="button" style="margin-bottom:16px">🔊 Read directions aloud</button>
-      <ol class="steps">
+      <ol class="steps">${cfg.selfCheck ? `
+        <li>Put on <b>headphones</b>.</li>
+        <li>Listen to the <b>sounds</b>.</li>
+        <li>Say the <b>whole word</b> out loud.</li>
+        <li>Press <b>Check</b>. Then click <b>Got it</b> or <b>Not yet</b>.</li>` : `
         <li>Put on <b>headphones with a mic</b>.</li>
         <li>Click <b>Allow</b> for the mic.</li>
         <li>Listen to the <b>sounds</b>.</li>
-        <li>Say the <b>whole word</b> out loud.</li>
+        <li>Say the <b>whole word</b> out loud.</li>`}
       </ol>
       ${window.GameCore.readingViewButton()}
       <div class="row" style="margin-top:26px">
@@ -100,8 +113,9 @@ window.BlendItGame = (function(){
   </section>
 
   <!-- Copied from blend-game.js. What is worth having twice is the
-       ordering: the permission prompt happens before the first word. -->
-  <section id="s-check" class="screen">
+       ordering: the permission prompt happens before the first word.
+       A self-check has no permission to ask for, so no such screen. -->
+  ${cfg.selfCheck ? "" : `<section id="s-check" class="screen">
     <div class="card">
       <h1>Mic check 🎙️</h1>
       <p class="sub">Say your name out loud. The bar should jump past the line and turn green.</p>
@@ -114,7 +128,7 @@ window.BlendItGame = (function(){
         <button class="btn ghost" id="btnBack">Back</button>
       </div>
     </div>
-  </section>
+  </section>`}
 
   <section id="s-play" class="screen">
     <div class="hud">
@@ -128,11 +142,17 @@ window.BlendItGame = (function(){
       <div class="popup" id="popup"></div>
       <div class="hint" id="uiHint">Listen</div>
       <div class="dots" id="uiDots"></div>
-      <div class="revealword" id="uiWord"></div>
+      <div class="revealword" id="uiWord"></div>${cfg.selfCheck ? `
+      <div class="rate" id="rateRow" tabindex="-1" role="group" aria-label="Check yourself" style="outline:none">
+        <button class="btn" id="btnCheck" type="button" disabled>Check</button>
+        <button class="btn yes" id="btnGot" type="button" style="display:none">✓ Got it<span class="key">1</span></button>
+        <button class="btn no" id="btnMiss" type="button" style="display:none">✗ Not yet<span class="key">2</span></button>
+      </div>
+      <div class="keyhint" id="uiMicState" role="status" style="margin-top:14px">Wait for the sounds.</div>` : `
       <div class="micwrap">
         <button class="mic" id="btnMic" aria-label="Mute or unmute the microphone">${MIC_SVG}</button>
         <div class="keyhint" id="uiMicState" role="status">Listening…</div>
-      </div>
+      </div>`}
       <div class="miclabel" id="uiMic" aria-live="polite">Wait for the sounds.</div>
     </div>
 
@@ -170,6 +190,10 @@ window.BlendItGame = (function(){
     var WORDS = (cfg.words || []).map(function(e){ return Core.parseEntry(e).word; });
     var MATCH_OPTS = { homophones: cfg.homophones || null, phonetic: !!cfg.phonetic };
     var SPEAK = cfg.speak !== false;   // nonsense words are never said aloud
+    /* selfCheck: nothing listens (header). Every mic path below is closed
+       behind this one flag, so no later edit can open a recogniser on a
+       list the student checks themselves. */
+    var SELF_CHECK = !!cfg.selfCheck;
     var prog = Core.progress(cfg.theme || "race");
 
     Core.injectStyle(STYLE_ID, STYLE);
@@ -179,6 +203,7 @@ window.BlendItGame = (function(){
       title: cfg.title,
       intro: cfg.intro || "Hear the sounds, then say the word.",
       note: cfg.note || "",
+      selfCheck: SELF_CHECK,
       progress: prog.markup()
     });
     // The Reading view panel is markup the core supplied; the core wires it.
@@ -203,6 +228,7 @@ window.BlendItGame = (function(){
     var queue = [], idx = 0, score = 0, streak = 0, best = 0, right = 0;
     var missed = [], tries = 0, busy = true, playing = false;
     var answered = false;   // this word already counted (right, or revealed): End game must keep it
+    var checked = false;    // self-check: Check was pressed on the word now on screen
     /* Which round this is. Every pause after an answer is a timer, and
        End game then Play Again inside that pause used to let the old
        round's timer move the NEW round on a word (or say the old word
@@ -299,6 +325,13 @@ window.BlendItGame = (function(){
       busy = true;
       $("uiHint").textContent = "Listen";
       $("uiMic").textContent = "Sounds, one at a time…";
+      if(SELF_CHECK){
+        checked = false;
+        $("btnCheck").style.display = ""; $("btnCheck").disabled = true;
+        $("btnGot").style.display = "none"; $("btnMiss").style.display = "none";
+        $("btnHear").style.display = "";
+        $("uiMicState").textContent = "Wait for the sounds.";
+      }
       $("uiWord").innerHTML = "";
       var word = queue[idx];
       renderDots(spansOf(word).length);
@@ -311,6 +344,14 @@ window.BlendItGame = (function(){
       }).then(function(ok){
         if(ok === false || !playingNow()) return false;
         $("uiHint").textContent = "Say the word";
+        if(SELF_CHECK){
+          $("uiMic").textContent = "Say the whole word out loud. Then press Check.";
+          $("uiMicState").innerHTML = "Press <kbd>Space</kbd> to check.";
+          $("btnCheck").disabled = false;
+          $("btnCheck").focus();
+          busy = false;
+          return true;
+        }
         // With the mic down, the reason stays on screen: it is why Skip
         // is the only way on, and why a Skip then isn't a miss.
         if(micFault) $("uiMic").innerHTML = micFault;
@@ -347,13 +388,13 @@ window.BlendItGame = (function(){
       idx = 0; score = 0; streak = 0; best = 0; right = 0; missed = []; tries = 0;
       unheard = 0;
       prog.reset();
-      micOn = !!SR;
+      micOn = !SELF_CHECK && !!SR;
       // A fresh try: a mic still broken says so again, and a connection
       // that gave out last round gets its retries back.
       micFault = ""; micStop.ok(); net.ok();
       show("s-play");
       render();
-      startMicLoop();
+      if(!SELF_CHECK) startMicLoop();
     }
 
     function next(){
@@ -394,6 +435,87 @@ window.BlendItGame = (function(){
       }
       var r = round;
       setTimeout(function(){ if(!sameRound(r)) return; busy = false; next(); }, 1200);
+    }
+
+    /* ---------------- self-check ----------------
+       Check: the sounds once more, slowly, with the letters lit as each
+       one plays (the same reveal a second miss gets), then the word, then
+       the two ratings. The rating buttons wait for the sounds to end, so
+       a rating can never move the game on while the old word's letters
+       are still being lit.
+
+       The focus goes to the row, not to "Got it": Space, the key that just
+       checked the card, would otherwise be a click on it, and Space-Space
+       would rate every word as known (card-game.js has the trap and the
+       fix). Nothing is timed: this game's clock would be the sounds, the
+       blending and the saying together, which is not a number the
+       scheduler's slow line was drawn for. */
+    function selfCheck(){
+      if(!SELF_CHECK || busy || checked || !playingNow()) return;
+      checked = true;
+      busy = true;
+      var word = queue[idx], r = round;
+      $("btnCheck").style.display = "none";
+      $("btnHear").style.display = "none";
+      $("uiHint").textContent = "The word is";
+      $("uiMic").textContent = "";
+      $("uiMicState").textContent = "";
+      $("uiWord").className = "revealword shown";
+      snd.beep([520,720],0.09);
+      playSounds(word, SLOW_GAP, true).then(function(){
+        if(!sameRound(r) || queue[idx] !== word) return;
+        $("uiWord").textContent = word;
+        $("uiHint").textContent = "Did you say it right?";
+        $("uiMicState").innerHTML = "Press <kbd>1</kbd> if you got it, <kbd>2</kbd> if you didn't.";
+        $("btnGot").style.display = "";
+        $("btnMiss").style.display = "";
+        busy = false;
+        $("rateRow").focus();
+      });
+    }
+
+    function selfRate(gotIt){
+      if(!SELF_CHECK || busy || !checked || answered) return;
+      busy = true;
+      answered = true;
+      var word = queue[idx], r = round;
+      report(word, gotIt, 0);
+      if(gotIt){
+        right++;
+        streak++;
+        if(streak > best) best = streak;
+        var pts = pointsFor(streak);
+        var mult = comboMultiplier(streak);
+        var milestone = streak % 5 === 0;
+        score += pts;
+        $("wordCard").className = "wordcard correct";
+        $("uiMic").innerHTML = "<b>+" + pts + " points</b>" + (mult > 1 ? " <b>(×" + mult + " combo)</b>" : "");
+        $("uiScore").textContent = score;
+        $("uiStreak").textContent = streak;
+        renderCombo();
+        if(milestone){
+          prog.celebrate();
+          Core.popup($("popup"), "🔥 " + streak + " in a row!", "#ffc94d", true);
+          Core.confettiBurst($("wordCard"), 18);
+          snd.combo();
+        } else {
+          Core.popup($("popup"), "✓ +" + pts, "#3ddc97");
+          snd.good();
+        }
+        setTimeout(function(){ if(!sameRound(r)) return; busy = false; next(); }, 900);
+      } else {
+        streak = 0;
+        $("uiStreak").textContent = 0;
+        renderCombo();
+        if(missed.indexOf(word) === -1) missed.push(word);
+        $("wordCard").className = "wordcard notyet";
+        // No scolding: a word you didn't get yet is the reason to be here,
+        // and it is coming back either way.
+        $("uiMic").innerHTML = "<b>That one comes back.</b> Say it once more.";
+        Core.popup($("popup"), "✗", "#ff6b6b");
+        snd.bad();
+        setTimeout(function(){ if(!sameRound(r)) return; busy = false; next(); }, 1600);
+      }
     }
 
     function handleWrong(heardText){
@@ -453,7 +575,7 @@ window.BlendItGame = (function(){
       $("uiFRight").textContent = right + "/" + total;
       $("uiFStreak").textContent = best;
       var pctv = total ? Math.round(right/total*100) : 0;
-      $("uiTitle").textContent = !total ? "Mic problem"
+      $("uiTitle").textContent = !total ? (SELF_CHECK ? "Good practice! 💪" : "Mic problem")
                                : pctv >= 90 ? "You can hear it! 🏆"
                                : pctv >= 70 ? "Nice work! 🎉"
                                : "Good practice! 💪";
@@ -521,6 +643,7 @@ window.BlendItGame = (function(){
     function audioBusy(){ return speaking || now() < holdUntil; }
 
     function holdMic(ms){
+      if(SELF_CHECK) return;      // nothing is listening, so nothing to hold off
       var until = now() + (ms || 0);
       if(until > holdUntil) holdUntil = until;
       stopListening();
@@ -557,6 +680,7 @@ window.BlendItGame = (function(){
     }
 
     function armMic(){
+      if(SELF_CHECK) return;      // never: see SELF_CHECK, above
       if(!SR || !micOn || listening || busy) return;
       if(!playingNow() || audioBusy()) return;
       try{ rec = new SR(); }
@@ -751,6 +875,7 @@ window.BlendItGame = (function(){
     }
 
     function stopMicCheck(){
+      if(SELF_CHECK) return;      // there is no mic-check screen
       checkToken++;
       if(meterRAF){ cancelAnimationFrame(meterRAF); meterRAF = null; }
       if(meterSrc){ try{ meterSrc.disconnect(); }catch(e){} meterSrc = null; }
@@ -765,10 +890,10 @@ window.BlendItGame = (function(){
 
     /* ---------------- screens and events ---------------- */
     function show(id){
-      ["s-start","s-check","s-play","s-end"].forEach(function(s){ $(s).classList.toggle("on", s===id); });
+      ["s-start","s-check","s-play","s-end"].forEach(function(s){ if($(s)) $(s).classList.toggle("on", s===id); });
     }
 
-    if(!SR){
+    if(!SR && !SELF_CHECK){
       var warn = $("compatWarn");
       warn.style.display = "block";
       warn.innerHTML = "<b>This browser can't listen.</b> Open this page in <b>Google Chrome</b> on the Chromebook. " +
@@ -789,17 +914,24 @@ window.BlendItGame = (function(){
                       "(audio/ph/), and they aren't on the server. Every other game still works.";
         return;
       }
-      if(SR) $("btnStart").disabled = false;
+      if(SR || SELF_CHECK) $("btnStart").disabled = false;
     });
 
     if(!window.speechSynthesis) $("btnDirections").disabled = true;
     else $("btnDirections").addEventListener("click", function(){ sayParts(Core.directionParts($("s-start"))); });
 
-    $("btnStart").addEventListener("click", function(){ snd.click(); startMicCheck(); });
-    $("btnBack").addEventListener("click", function(){ stopMicCheck(); show("s-start"); });
-    $("btnPlay").addEventListener("click", function(){ stopMicCheck(); startGame(WORDS); });
+    // A self-check has no mic-check screen: Start goes straight to the first word.
+    $("btnStart").addEventListener("click", function(){ snd.click(); if(SELF_CHECK) startGame(WORDS); else startMicCheck(); });
+    if(!SELF_CHECK){
+      $("btnBack").addEventListener("click", function(){ stopMicCheck(); show("s-start"); });
+      $("btnPlay").addEventListener("click", function(){ stopMicCheck(); startGame(WORDS); });
+    } else {
+      $("btnCheck").addEventListener("click", selfCheck);
+      $("btnGot").addEventListener("click", function(){ selfRate(true); });
+      $("btnMiss").addEventListener("click", function(){ selfRate(false); });
+    }
     $("btnHear").addEventListener("click", function(){
-      if(!playingNow() || busy) return;
+      if(!playingNow() || busy || checked) return;
       playSounds(queue[idx], SLOW_GAP, false);
     });
     $("btnSkip").addEventListener("click", function(){
@@ -818,7 +950,7 @@ window.BlendItGame = (function(){
       queue = queue.slice(0, answered ? idx + 1 : idx);
       finish();
     });
-    $("btnMic").addEventListener("click", micSwitch);
+    if(!SELF_CHECK) $("btnMic").addEventListener("click", micSwitch);
     $("btnAgain").addEventListener("click", function(){
       var list = null;
       if(nextRound){ try{ list = nextRound(); }catch(e){ list = null; } }
@@ -827,6 +959,21 @@ window.BlendItGame = (function(){
 
     document.addEventListener("keydown", function(e){
       if(!playingNow()) return;
+      if(SELF_CHECK){
+        if(e.ctrlKey || e.metaKey || e.altKey) return;
+        // A focused button handles Space and Enter natively — stepping in
+        // there would fire the same action twice. 1 and 2 are the game's
+        // own and have to work wherever the focus is.
+        var onButton = e.target && e.target.tagName === "BUTTON";
+        if(e.key === " " || e.code === "Space" || e.key === "Enter"){
+          if(onButton) return;
+          e.preventDefault();
+          selfCheck();
+        } else if(checked && e.key === "1"){ e.preventDefault(); selfRate(true); }
+        else if(checked && e.key === "2"){ e.preventDefault(); selfRate(false); }
+        else if((e.key === "h" || e.key === "H") && !onButton){ e.preventDefault(); if(!busy && !checked) playSounds(queue[idx], SLOW_GAP, false); }
+        return;
+      }
       if(e.target && e.target.tagName === "BUTTON") return;
       if(e.key === "h" || e.key === "H"){ e.preventDefault(); if(busy) return; playSounds(queue[idx], SLOW_GAP, false); }
       else if(e.key === " "){ e.preventDefault(); micSwitch(); }

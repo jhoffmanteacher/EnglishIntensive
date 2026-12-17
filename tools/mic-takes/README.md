@@ -18,6 +18,12 @@ from nowhere a student can reach), record, press **Download takes**, and put
 the file in this folder. Then run `node tools/listen-loop.mjs --source=takes`
 to see what the engines make of it.
 
+**Nonsense Words takes.** The Nonsense list's Say it, Blend it and Cards are
+self-checked since 2026-12-16 and do not listen, so the loop no longer replays
+its takes into them (`tools/listen-loop.mjs`, `idsByList()`); they replay into
+One minute only, which a student can still hold. The takes stay: they are the
+measurement behind that decision (README, *The sound check* and *Self-check*).
+
 ## The schema (`ei-mic-takes/1`)
 
 One JSON object per file.
@@ -32,7 +38,7 @@ One JSON object per file.
 | `variant` | the recogniser settings: `site` (exactly Say It's), `nbest5`, `on-device`, `biased-phrases`. The loop reports each variant in its own table. |
 | `biased` | `true` for `biased-phrases`: the recogniser was told to expect the word on screen. Never a site setting. |
 | `config` | the settings the session used: `lang`, `continuous`, `interimResults`, `maxAlternatives` (null = Chrome's default, 1), `processLocally`, `phrases`, `startTrack` (always false: start() with no track, as Say It) |
-| `listFlags` | `{ list, say }`: the switches the chosen list, and the same list's Say It entry, pass to the engines — `phonetic`, `join`, `homophones`, `soundalikes`, `irregular`, `blend`, `blendLength`, `sound`, `speak` |
+| `listFlags` | `{ list, say }`: the switches the chosen list, and the same list's Say It entry, pass to the engines — `phonetic`, `selfCheck` (absent in takes recorded before 2026-12-16), `join`, `homophones`, `soundalikes`, `irregular`, `blend`, `blendLength`, `sound`, `speak` |
 | `userAgent` | `navigator.userAgent` of the recording machine |
 | `room` | the free-text room/mic note |
 | `skipped` | words of a `wrong` script with no misreading to ask for |
