@@ -995,6 +995,23 @@ the miss and tell a student who had read *crab* "Not quite — I heard: crab".
 Now it costs no try and asks for the word once more, a little louder; the
 same word twice is taken as read. (`say-quiet` in `tools/boot-check.html`.)
 
+**A session that ends holding only an interim.** Say It scores finals, since
+Chrome's interims always carry confidence 0.01 (under the quiet-read bar) and
+only a final can be a miss. But Chrome sometimes closes a session itself,
+after a silence, having sent an interim for the word and no final — and then
+a right read got no answer and the student had to say it again. In the
+recorded takes that happened on 6 right reads (*blip*, *snip*, *cabin*,
+*they*, *are*, and *would* heard as "wood", a listed homophone) and on 0 of
+21 wrong reads. So `rec.onend` in `blend-game.js` now takes the newest
+unfinalised interim for the word on screen (from results at or after
+`gate.from(ev)`; cleared by that slot's final, a new word, and a new session)
+and, if `isMatch` says it is the word, calls `handleCorrect()`. Confidence is
+ignored. It only ever accepts: an interim that doesn't match costs nothing and
+asks nothing. Our own aborts null `onend` first, so only Chrome's ends reach
+it. The loop sees this because it now replays a take's own per-session `end`
+events (`tools/listen-fake.js`, check F11); virtual streams have none, so the
+virtual pins did not move.
+
 A real word has to come back exactly right to be marked correct — no
 forgiving near-misses, since the student actually saying the word correctly
 is the whole point. A more forgiving phonetic matcher lives in

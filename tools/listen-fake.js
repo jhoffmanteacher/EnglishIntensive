@@ -127,10 +127,16 @@
          follows), as Chrome's does; continuous true: it runs until stopped.
        · an error event fires onerror, then ends the session.
        · abort()/stop() end the session; onend follows on the next tick.
+       · a stream's own "end" event (Chrome ending a session by itself after a
+         silence) ends the live session, onend following as with abort() — but
+         only if that stream had already reached that session (sent it a
+         result). One that never reached it is dropped, like any event with no
+         session to receive it: the engine had already moved on to a later
+         session, and the take's end belongs to a session the engine never had.
      What it does NOT do: invent anything. No result, timing, confidence or
-     error that is not in the stream. A real session also ends by itself after
-     a stretch of silence; the stream's own "end" events are not replayed (the
-     engines restart on end and the loop would only be testing the restart). */
+     error that is not in the stream. Takes carry their end events (they are
+     how Chrome sometimes closes a session holding only an interim, never a
+     final); virtual-reader streams have none. */
   var SR = { live: null, nextId: 0, log: [], onStart: null };
   function FakeSR(){
     this.lang = ""; this.continuous = false; this.interimResults = false; this.maxAlternatives = 1;
@@ -179,6 +185,11 @@
       if(s.onerror){ try{ s.onerror({ error: e.error, message: "" }); }catch(x){ reportError(x); } }
       endSession(s, "error");
       return { s: s._id, error: e.error };
+    }
+    if(e.type === "end"){
+      if(!(key in s._map)) return { dropped: true };
+      endSession(s, "chrome");
+      return { s: s._id, ended: true };
     }
     if(e.type !== "result") return { ignored: true };
     var ri = e.resultIndex | 0;
@@ -271,6 +282,17 @@
     deliver("b", { type: "result", resultIndex: 0, results: [R("grin", true)] });
     last = got[got.length - 1];
     must(last && last.resultIndex === 1 && last.results.length === 2, "F4 a second stream's slot 0 is the session's next slot (resultIndex 1)");
+    // F11: a stream's own "end" ends the session that stream reached, once; one that never reached it does nothing
+    var r3 = new FakeSR(); r3.continuous = true; r3.interimResults = true;
+    var ends3 = 0; r3.onend = function(){ ends3++; };
+    r3.start();
+    var d3 = deliver("never", { type: "end" });
+    must(d3.dropped === true && r3._live === true, "F11 an end for a stream that never reached the live session does nothing");
+    deliver("e", { type: "result", resultIndex: 0, results: [R("cab", false)] });
+    d3 = deliver("e", { type: "end" });
+    must(d3.ended === true && r3._live === false && SR.live === null, "F11 a stream's end ends the session it reached");
+    while(nextTimer() && nextTimer().at <= clock.now) fire(nextTimer());
+    must(ends3 === 1, "F11 the stream's end fires onend once (got " + ends3 + ")");
     r.abort();
     var d = deliver("c", { type: "result", resultIndex: 0, results: [R("x", true)] });
     must(d.dropped === true, "F5 with no live session an event is dropped");

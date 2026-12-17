@@ -31,11 +31,11 @@
    turning correct or wrong, and the "say it one more time, a little louder" line (asked again); the cards — which
    rating button the flip pulses; One minute — the first per-word result it reports. Those wait for the end of the run
    (Done), and a run the engine won't keep (a network error, nothing heard) reports none, so its verdict is "none".
-   WHAT IS FAKE (tools/listen-fake.js; self-tested at the start of every run, checks F1-F10): the clock (virtual; the
+   WHAT IS FAKE (tools/listen-fake.js; self-tested at the start of every run, checks F1-F11): the clock (virtual; the
    earliest timer fires, then every promise settles), SpeechRecognition (replays the streams: one session per start(),
    results keep their slots for the session, finals frozen, at most maxAlternatives alternatives, interims dropped when
    interimResults is false, a non-continuous session ends after its first final, an event with no live session is
-   DROPPED), speechSynthesis / Audio / AudioContext / getUserMedia (silent stand-ins with durations), Math.random
+   DROPPED, and a take's own per-session "end" event ends the live session if that stream had reached it), speechSynthesis / Audio / AudioContext / getUserMedia (silent stand-ins with durations), Math.random
    (seeded). Voice is off, Shuffle off, Listen on, as a student would leave them.
    Say It plays ROUNDS of up to four items of one list, so one session spans words and a late final can land on the
    next word (README "A late result stays with its own word"); an item nobody got right is Skipped 2.5 s after its last
@@ -602,7 +602,7 @@ function takeCases(){
     const items = [];
     T.items.forEach((it, n) => {
       if(!["right", "wrong", "noise"].includes(it.script)) return;
-      const events = (it.events || []).filter((e) => e.type === "result" || e.type === "error").map((e) => ({
+      const events = (it.events || []).filter((e) => e.type === "result" || e.type === "error" || (e.type === "end" && e.session)).map((e) => ({
         // A take's item can hold more than one recogniser session (Chrome ends one after a silence and the recorder
         // opens the next, as Say It does): each session's results are numbered from 0, so each is its own stream.
         t: Math.max(0, Math.round(e.t)), type: e.type, error: e.error, resultIndex: e.resultIndex | 0, stream: e.session | 0,
@@ -713,6 +713,7 @@ function inStream(item){
 function keyLines(item){
   return item.events.map((e) => {
     if(e.type === "error") return `${e.t} error:${e.error}`;
+    if(e.type === "end") return `${e.t} end`;
     const r = e.results[e.results.length - 1] || { alts: [] };
     const a = r.alts[0] || { transcript: "", confidence: 0 };
     const more = r.alts.length > 1 ? " [" + r.alts.slice(1).map((x) => JSON.stringify(x.transcript)).join(" ") + "]" : "";
@@ -797,7 +798,7 @@ async function main(){
     red = true;
     console.log("FAKE SELF-TEST FAILED — nothing below can be trusted:");
     for(const f of fails) console.log("  x " + f);
-  } else console.log("fake self-test: F1-F10 held");
+  } else console.log("fake self-test: F1-F11 held");
 
   const rule = RULE ? { name: RULE, edits: RULES[RULE].edits } : null;
   const results = new Map();
@@ -838,6 +839,7 @@ async function main(){
           (it.why && it.why.length ? "  model: " + it.why.join(", ") : "") + (it.take ? `  take ${it.take.file} #${it.take.n}` : ""));
         for(const e of it.events){
           if(e.type === "error"){ console.log(`      +${e.t}ms error ${e.error}`); continue; }
+          if(e.type === "end"){ console.log(`      +${e.t}ms Chrome ends session ${e.stream}`); continue; }
           e.results.forEach((rr, j) => { if(j >= e.resultIndex) console.log(`      +${e.t}ms slot ${j} ${rr.isFinal ? "FINAL  " : "interim"} ` + rr.alts.map((a) => JSON.stringify(a.transcript) + " " + a.confidence).join(" | ")); });
         }
         const got = r.items && r.items[k];

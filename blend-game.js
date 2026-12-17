@@ -461,6 +461,7 @@ window.BlendGame = (function(){
     var unheard = 0;
     // Right-word-but-unsure results on the word now on screen. See onresult.
     var quietReads = 0, quietIdx = -1;
+    var lastInterim = null;   // { slot, idx, text }: the newest unfinalised guess for the word on screen (see rec.onend)
     /* Self-check only. `checked`: Check was pressed on the word now on
        screen, so the two ratings are showing. */
     var checked = false;
@@ -801,6 +802,7 @@ window.BlendGame = (function(){
       // Anything the recogniser is still saying about the last word stays
       // with the last word.
       gate.nextItem();
+      lastInterim = null;
       quietReads = 0;
       helped = false;
       revealPieces = []; revealWord = "";
@@ -1179,6 +1181,7 @@ window.BlendGame = (function(){
     function startSayBack(){
       sayBack = true; sayBackMisses = 0;
       gate.nextItem();
+      lastInterim = null;
       if(!speaking) stopListening();
       advance = setTimeout(function(){
         advance = null;
@@ -1289,6 +1292,7 @@ window.BlendGame = (function(){
       listening = true;
       restartOnEnd = true;
       gate.session();
+      lastInterim = null;
       quietIdx = -1;          // result indexes start again with the session
       sessionNetErr = false;
 
@@ -1308,6 +1312,12 @@ window.BlendGame = (function(){
           // alternative defeats the pronunciation check entirely. The
           // phonetic engine already supplies the intended tolerance.
           var alt = res[0];
+          if(!sayBack){
+            // Remembered for rec.onend, below: the latest guess for this word
+            // that has not had its final.
+            if(!res.isFinal) lastInterim = { slot: r, idx: idx, text: alt.transcript };
+            else if(lastInterim && lastInterim.slot <= r) lastInterim = null;
+          }
           if(sayBack){
             // Practice, so an unsure read of the right word is good enough.
             if(isMatch(alt.transcript, target)){ sayBackResult(true); return; }
@@ -1376,6 +1386,23 @@ window.BlendGame = (function(){
         updateMicUI();
         if(restartOnEnd && micOn){
           restartTimer = setTimeout(function(){ restartTimer = null; armMic(); }, 200);
+        }
+        /* Chrome sometimes closes a session after a silence having sent only
+           an interim for the word, never the final — and a final is the only
+           thing scored above, because an interim's confidence is always 0.01
+           (the quiet-read rule skips it) and only a final can be a miss. So
+           a right read got no answer at all and the student had to say it
+           again. In the recorded takes (tools/mic-takes/) that happened on 6
+           right reads (blip, snip, cabin, they, are, would) and on none of
+           the 21 wrong ones. So when the session ends with the last interim
+           for the word still on screen unfinalised, and it matches, take it
+           as read. This only ever accepts: if it doesn't match nothing
+           happens (no miss, no "again"), because an interim is a guess and
+           guesses are not held against anyone. This is rec.onend, which
+           only Chrome's own ends reach; our own aborts null it first. */
+        var li = lastInterim; lastInterim = null;
+        if(li && !busy && !sayBack && li.idx === idx && queue[idx] !== undefined && isMatch(li.text, queue[idx])){
+          handleCorrect();
         }
       };
 
