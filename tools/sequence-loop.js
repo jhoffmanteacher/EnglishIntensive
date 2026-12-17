@@ -491,7 +491,7 @@
      the table does not name (a retired one) goes after the named ones; an id the library does not know goes last.
      The table is the README's, written again here, never read from word-lists.js. */
   var ORDER = { "blends-start": ["match", "say", "cards", "spell"], "blends-end": ["match", "say", "cards", "spell"],
-                "nonsense": ["blendit", "say", "cards", "fluency"], "oi-oy": ["match", "say", "cards", "spell"],
+                "nonsense": ["blendit", "say", "cards"], "oi-oy": ["match", "say", "cards", "spell"],
                 "digraphs": ["match", "say", "cards", "spell"], "silent-e": ["match", "say", "cards", "spell"],
                 "r-vowels": ["match", "say", "cards", "spell"], "vowel-teams": ["match", "say", "cards", "spell"],
                 "endings": ["match", "say", "cards", "spell"],

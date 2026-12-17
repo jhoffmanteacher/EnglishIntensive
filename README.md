@@ -276,7 +276,7 @@ The eleven families:
 |---|---|---|
 | Starting Blends | 1 | 🎤 ⌨️ 🃏 🎯 (⏱ 🔊 retired) |
 | Blend Words | 1 | 🎤 ⌨️ 🃏 🎯 (⏱ 🔊 retired) |
-| Nonsense Words | 1 | 🎤 🃏 ⏱ 🔊 |
+| Nonsense Words | 1 | 🎤 🃏 🔊 (⏱ retired; 🎤 🃏 🔊 are self-checked, see *Self-check*) |
 | sh / ch / th | 1 | 🎤 ⌨️ 🃏 🎯 |
 | Silent e | 1 | 🎤 ⌨️ 🃏 🎯 |
 | ar / or / er | 1 | 🎤 ⌨️ 🃏 🎯 |
@@ -324,7 +324,7 @@ the family's `order` in `word-lists.js`:
 |---|---|
 | Starting Blends | 🎯 Match It → 🎤 Say it → 🃏 Cards → ⌨️ Spell it |
 | Blend Words | 🎯 Match It → 🎤 Say it → 🃏 Cards → ⌨️ Spell it |
-| Nonsense Words | 🔊 Blend it → 🎤 Say it → 🃏 Cards → ⏱ One minute |
+| Nonsense Words | 🔊 Blend it → 🎤 Say it → 🃏 Cards |
 | sh / ch / th | 🎯 Match It → 🎤 Say it → 🃏 Cards → ⌨️ Spell it |
 | Silent e | 🎯 Match It → 🎤 Say it → 🃏 Cards → ⌨️ Spell it |
 | ar / or / er | 🎯 Match It → 🎤 Say it → 🃏 Cards → ⌨️ Spell it |
@@ -359,11 +359,12 @@ no Spell it: there is no word to hear and type. Every one of its modes runs with
 pronouncing it; Say It has no Hear it button or H key, its reveal shows the
 word and says only the hint, and tap-to-hear plays the sounds but not the
 word; One minute lists the missed words without reading them back; Blend
-It's reveal plays the sounds and stops. The student reads, the computer only
-listens. Say It and One minute read the word aloud for a while. The
-one-minute run and Blend It are offered only on Nonsense Words (see
-*Retired modes*). Split It is only for the multisyllable list, the only list
-with syllable dots to check against. The **red words** got a say-it mode
+It's reveal plays the sounds and stops. The student reads, and since
+2026-12-16 **checks themselves**: the computer no longer listens to this
+list at all (see *Self-check*). One minute is retired here too, so it is
+offered nowhere (see *Retired modes*). Blend It is offered only on Nonsense
+Words, self-checked. Split It is only for the multisyllable list, the only
+list with syllable dots to check against. The **red words** got a say-it mode
 late, after the reason they lacked one proved wrong — see *Say It for the
 red words* below.
 
@@ -397,15 +398,23 @@ holds. Deleting the id instead would orphan their history and leave
 dangling ids in every stored assignment.
 
 Today that is **Blend it** and **One minute** on Starting Blends and
-Blend Words (25 list × mode combinations became 21). Reasons:
+Blend Words (25 list × mode combinations became 21), and **One minute** on
+Nonsense Words (2026-12-16), which leaves One minute offered on no list at
+all. Reasons:
 
 - **Blend it** is for blending sounds into a word. On a 28–31 word list
   of *real* words it is an easier Say it: a student who can read *clam*
   gains nothing from hearing /k/ /l/ /a/ /m/ first. It stays on Nonsense
-  Words, where blending is the point.
+  Words, where blending is the point (there the student checks themselves;
+  see *Self-check*).
 - **One minute** is a rate measure. A decent reader laps a 28–31 word
   list twice, so the number is mostly noise. Nonsense Words has 40 words,
-  and the rate of *decoding* is the real question there.
+  and the rate of *decoding* was the real question there, but its count
+  comes from the recogniser, which cannot tell a made-up word read right
+  from one read wrong (9 right readings scored correct against 7 wrong
+  ones, of 40 each, on the teacher's real takes; *The sound check*). A
+  rate built on that is noise, so it is retired there too. The engine, its
+  record and its sparkline stay for a student who still holds it.
 - **Red Words · Match It** is *not* retired. It is the only red-word
   activity with no microphone and no self-report. It carries a teacher
   tooltip instead (`hints` on the family, shown by `hintOf`): red words
@@ -996,18 +1005,22 @@ it is not dead code: the encoder underneath tells a student which part of a
 word went wrong (below), names the phoneme clips in `audio/ph/`, and is what
 the flash cards use to judge a spoken answer.
 
-**The nonsense list is the one exception, in every mic mode.** A recogniser
+**The nonsense list was the one exception, in every mic mode, and since
+2026-12-16 it is not listened to at all** (*Self-check*, below). A recogniser
 handed "vab" has no dictionary entry to return, so it returns the nearest
 real word — "verb" — and a letter-perfect match is a bar no student could
 clear. A list that sets `phonetic: true` is judged by sound: within one sound
 of the word. Say It, One minute and Blend It set it for the nonsense words
-and nothing else (the cards' Listen gets the same rule from `speak: false`).
-Say It and One minute went without the switch for a while and marked correct
-readings wrong. `x` and `qu` are opened out into two sounds for this
+and nothing else (the cards' Listen got the same rule from `speak: false`).
+Today only **One minute** on Nonsense Words still sets it, for a student who
+holds that retired mode; Say It and Blend It there use `selfCheck` instead,
+and the cards hide Listen. The engines' phonetic code and its tests stay,
+because One minute still runs it, and because a list that *can* be judged by
+ear may want it again. `x` and `qu` are opened out into two sounds for this
 comparison, or "ticks" could never match *tix*.
 
-In Say It, "by sound" is fenced three ways, because one sound is a wide
-margin on a three-sound word:
+In Say It, "by sound" (when a list sets it) is fenced three ways, because one
+sound is a wide margin on a three-sound word:
 
 - **Once, on the whole transcript** with its fillers out — not on each word
   of it, the way an exact match is. "it" is one sound from *rit*, "on" from
@@ -1024,8 +1037,11 @@ for *pon* — because that is also exactly what the recogniser returns for a
 correct reading. A transcript can't tell those apart; the cards can. (Nor
 can any rule on a transcript: see "The sound check" for the experiment on
 judging these words by sound instead.)
-`say-nonsense` and `say-nonsense-twin` in `tools/boot-check.html` drive
-this through the real engine and the list's real config.
+`say-back-quiet` in `tools/boot-check.html` still drives Say It's phonetic
+path through the real engine, by switching the nonsense config's `selfCheck`
+off and `phonetic` on (no list uses that combination today); the twin guard
+and the other fences are pinned by the matcher tests in `tests.html` and by
+the listen loop's directed cases on One minute.
 
 **`ACCEPT` is the other exception, and it applies to every list.** It holds
 transcripts the recogniser returns for a word that was read right — *tent*
@@ -1055,7 +1071,7 @@ Three scripts in `tools/` run the checks headlessly, against a plain
 | `tools/run-tests.sh` | `tests.html` in headless Chrome; prints the summary line |
 | `tools/check-pages.sh <pages…>` | loads each page and reports console errors and CSP violations |
 | `tools/boot-check.sh` | **starts every engine** against its real list and clicks a few steps through it |
-| `tools/listen-loop.mjs` | replays recogniser output through the four engines that listen and counts false rejects and false accepts (below) |
+| `tools/listen-loop.mjs` | replays recogniser output through the engines that listen (not Nonsense Words' self-checked games) and counts false rejects and false accepts (below) |
 
 The last one exists for the gap the other two leave: `tests.html` covers
 pure logic, and page loads stop at the sign-in wall, so an engine's `start()`
@@ -1396,15 +1412,39 @@ the check (and CI) red until it is re-pinned on purpose with `--measure`.
 About 45 seconds; `--list` names the modes, families, lists, rules and fake
 faults; the header of the file has the rest.
 
+**What it no longer covers (2026-12-16).** Nonsense Words' Say it, Blend it
+and Cards do not listen (*Self-check*), so there is no recogniser behaviour
+to measure there: `idsByList()` skips any list whose config sets `selfCheck`,
+and skips retired modes except `nonsense/fluency` (`KEEP_RETIRED`), which a
+student can still hold and which still listens. The Nonsense takes in
+`tools/mic-takes/` are replayed into One minute only. The change took 1604
+items down to 1226 in 826 cases (377 removed: the nonsense Say it, Cards and
+Blend it items, 84 take items each and 41–42 virtual ones each), and **no
+verdict on any remaining item moved** (the other 1226 matched one for one;
+false rejects 29 of 770 and false accepts 75 of 456 on what is left). The
+literal `--against=` refused the comparison, as it should, because the case
+set is different by design, so the before and after were joined on (source,
+mode, list, take file and number, target, kind, what was said). The re-pin
+(`--measure`) removed exactly three mode/family cells from
+`tools/listen-loop-pinned.json`: `say/nonsense`, `cards/nonsense` and
+`blendit/nonsense`, each with its right, wrong and noise rows (24 cells
+became 21); no other cell changed. The measurements that decided it are the
+ones in *The sound check*; they came from this loop's takes, before the
+change.
+
 ### The sound check
 
 **`sound-check.html`** is a teacher-only page (the same auth wall as
 `mic-takes.html`, linked from nowhere) for finding out whether a phoneme
 model can do what Chrome's recogniser cannot: tell a right reading of a
-made-up word from a wrong one. **Nothing a student sees uses it yet.** It
-exists so the teacher can try it on a school Chromebook and read three
-things off the page: does the model download and start, how long a word
-takes, and whether the verdict matches what was read. Files:
+made-up word from a wrong one. **Nothing a student sees uses it, and
+nothing will:** on 2026-12-16 the teacher judged it not accurate enough to
+build a game on and decided that students **check themselves** on Nonsense
+Words instead (*Self-check*, below). It stays as a teacher-only page, kept
+as the record of the attempt, for anyone who wants to try a better model.
+It lets the teacher try it on a school Chromebook and read three things off
+the page: does the model download and start, how long a word takes, and
+whether the verdict matches what was read. Files:
 `sound-check.html` / `sound-check.js` (the page), `sound-check-worklet.js`
 (microphone frames), `phoneme-check.js` (the pure half, `window.EIPhoneme`,
 also `require`-able from Node, tested in `tests.html`).
@@ -1524,10 +1564,87 @@ may happen before a click. The
 script tag for `ort.wasm.min.js` only defines `ort`; the `.wasm` is fetched
 when the model is loaded. `tools/live-check.mjs` now includes `vendor/`.
 
-**Not done / next.** Nothing here feeds a game. If the Chromebook trial shows
-the time and the verdicts hold up, wiring it into a mode is a listening rule
-and changes only with a before/after from `tools/listen-loop.mjs`, per
-`CLAUDE.md`.
+**Not done / next.** Nothing here feeds a game, and by the teacher's decision
+of 2026-12-16 nothing is planned to (*Self-check*). If a better model ever
+makes the verdicts hold up, wiring it into a mode is a listening rule and
+changes only with a before/after from `tools/listen-loop.mjs`, per
+`CLAUDE.md`; it would replace `selfCheck` on a list, not sit beside it.
+
+### Self-check (Nonsense Words)
+
+**What it is.** On the nonsense list the computer does not listen. A list
+whose `modeConfig` sets `selfCheck: true` for a mode (Say it, Blend it and
+Cards on Nonsense Words) is played by reading the word aloud and judging
+yourself. The engines read the flag (`cfg.selfCheck`, `SELF_CHECK` in each);
+none of them tests a family name, so a list that *can* be judged by ear
+would just not set it.
+
+**Why (2026-12-16, the teacher's decision).** The measurement under
+*The sound check*: on the teacher's real takes of this list a correct reading
+and a vowel-swapped misreading were about equally likely to be scored right,
+in every game: Say it 7 vs 7 of 40, Cards 14 vs 15, Blend it 15 vs 15, One
+minute 9 vs 7. Chrome's recogniser returns only real words, so nothing on a
+transcript can separate them. A phoneme model was tried on the same takes
+(`sound-check.html`) and was not accurate enough either. A mark that is right
+as often as it is wrong teaches a student nothing, so the nonsense words are
+kept (they are the only list where nothing can be read by sight) and the
+student is the judge.
+
+**The flow, Say it** (`blend-game.js`): no microphone, no permission prompt,
+no recogniser, no Voice button, no Hear it. The word shows. The student reads
+it aloud and presses **Check** (the button, or Space or Enter). The check
+plays the word's sounds, one clip at a time, the letters lighting as each
+plays (the same clips and `GameCore.tapPieces` as *Tap to hear*; never the
+whole word spoken, `speak: false`). Then **✓ Got it** (key 1) or **✗ Not yet**
+(key 2). Got it counts right, with the streak, points and stars of Say it;
+Not yet is a miss, and the word comes back in the round and the comeback pass.
+The result is reported like a card rating: `onResult(word, true, 0, null)` for
+Got it and `onResult(word, false, 0, null)` for Not yet. Neither carries a time
+(*Timing*, below). There is no `onHeard`
+and no error kind, because nothing was heard.
+
+**The flow, Blend it** (`blend-it-game.js`): the sounds play as before (spread
+out, then closer). The student says the whole word and presses **Check**
+(enabled once the sounds have played). The word appears with its sounds lit,
+as in Blend it's reveal, and then the same Got it / Not yet pair. It is not
+timed: the clock would include the prompt and the blending.
+
+**The flow, Cards** (`card-game.js`): the cards already were self-rated. Only
+the optional **Listen** hint goes: `listenAvailable()` is false under
+`selfCheck`, so no toggle, no pulse, no recogniser, and a stored
+`cardListen=1` is ignored. Other lists keep Listen.
+
+**Timing.** Say it and Blend it report no `ms` on Got it or Not yet. (Say it was
+timed to Check briefly on 2026-12-16 and was changed back.) The clock would run from the word showing to
+Check, which includes the student reading it aloud and reaching for the button.
+That puts most Got its over `adaptive.js` `SLOW_MS` (2.5 s), so words would
+never become solid and a sequence could stall on Nonsense Words. Say it sent no
+time before the self-check, and sends none now. `tools/boot-check.html`
+(`say-nonsense`) fails if a time comes back. The cards keep their own flip
+timing (`GameCore.timedMs`).
+
+**Keys.** After Check, focus moves to the rating row, not to Got it, so a
+second Space (or Enter) cannot rate the word the student has only just
+checked. The handler ignores Space and Enter whose target is a button;
+**1** and **2** work anywhere.
+
+**Dashboard and home.** `WordLists.needsOf(family, mode)` is the mode's
+`needs` ("mic", "headphones" or "") with the family's own override
+(`needs` on the family): Say it on Nonsense Words has none, Blend it keeps
+headphones. The home page's chip and the dashboard's picker read it. One
+minute on Nonsense is retired (*Retired modes*), so the order there is Blend
+it → Say it → Cards.
+
+**Tests.** `tests.html` pins the flag (which lists have it, that no other
+does, the intro copy) and `needsOf`. `tools/boot-check.html` drives the flow
+through the real engines with no recogniser: `say-nonsense`,
+`say-nonsense-keys`, `say-nonsense-quiet`, `blendit-nonsense`,
+`blendit-nonsense-again`, `cards-nonsense`, and three cases that count
+`FakeSR`, `getUserMedia` and `EIListen` and must see none (`nomic-say-nonsense`,
+`nomic-blendit-nonsense`, and `cards-nonsense` itself), against
+`nomic-control` and `cards-listen`, which prove the counters do see a
+listening game. The listen loop no longer replays Nonsense Say it, Blend it or
+Cards (*The listening loop*).
 
 ### Which part went wrong
 
@@ -1608,7 +1725,8 @@ ends the old one anyway; a made-up word has no spoken reveal, so
 the same with a 900 ms pause. Without that, whatever the student was still
 saying from the miss reached the say-back before they had seen the word,
 and Nonsense Words gave two quick "Not quite"s and moved on
-(`say-back-nonsense`, 2026-12-01).
+(`say-back-nonsense`, 2026-12-01; Nonsense Words has no say-back now, being
+self-checked, and `say-back-quiet` keeps the listening path under test).
 
 The end screen's missed-word chips carry the kind of error too, so a round
 that went wrong in four different ways looks different from one that went
@@ -1843,6 +1961,12 @@ Turning it on is where Chrome asks for the microphone, so the prompt
 happens on the start screen, not mid-card. A blocked mic snaps the toggle
 back to Off with the same message Say It gives, and the cards carry on.
 
+**Not offered on Nonsense Words** (2026-12-16): a list that sets `selfCheck`
+has no Listen toggle, never pulses a button and never starts the recogniser,
+and a `cardListen=1` left in `localStorage` from before is ignored there
+(`listenAvailable()` in `card-game.js`). The self-rating is the whole game on
+that list (*Self-check*). The cards' Listen is unchanged on every other list.
+
 `judgeHeard()` (pure, in `tests.html`) accepts four things, in order of how
 sure they are: the word; a homophone of it (the red lists pass their
 `RED_HOMOPHONES` groups — no recogniser separates *to* from *two*, and
@@ -1850,7 +1974,9 @@ neither does a listener); a mishearing already recorded for it in `ACCEPT`;
 and, **on the nonsense list only**, anything within one sound of it. That
 last one is off for real words on purpose: "bread" for "bred" is exactly
 the error worth catching, while "vab" has no dictionary entry to come back
-as and a letter-perfect match would be a bar no student could clear.
+as and a letter-perfect match would be a bar no student could clear. (Since
+2026-12-16 the nonsense list's cards never listen, so that branch is not
+reached on the site; it stays, tested, for a list that can be judged by ear.)
 
 The listening itself is `listen.js` (`EIListen`) — a small wrapper over
 `SpeechRecognition` with `start`/`stop`/`hold`/`onTranscript`. It is
@@ -1871,8 +1997,11 @@ student can be right about *would* every time and still take three seconds.
 `fluency-game.js` + `fluency-game.html`: the word list in rows of five,
 sixty seconds, the deck cycling so a fast reader never runs out. Space
 skips. Score: **correct words per minute**, plus the delta since last time,
-which is the reason to do it twice. Offered on the nonsense words only
-(retired on the two blends families; see *Retired modes*).
+which is the reason to do it twice. **Offered on no list** since 2026-12-16
+(retired on the two blends families and on Nonsense Words; see *Retired
+modes*). The engine, its record and its sparkline stay for a student who
+still holds it: it keeps playing and listening, with the nonsense list's
+`phonetic` rule, until the teacher unticks it.
 
 It is called a rate rather than *fluency* on purpose. A list of words
 measures **automaticity of word recognition** — whether a word comes back
@@ -2039,10 +2168,17 @@ reveal after a second miss), and each one notes the **round** it was made
 in. End game then Play Again inside that pause used to let the old round's
 timer move the new round on a word, or put the old word's letters on the new
 card; `playingNow()` couldn't tell the two rounds apart, and the round number
-can (`blendit-again`, `blendit-again-reveal` in `tools/boot-check.html`).
+can (`blendit-again`, `blendit-again-reveal` in `tools/boot-check.html`, which
+run on Starting Blends' Blend it, retired but still listening, so they keep
+the listening path under test; `blendit-nonsense-again` does the same for
+the self-checked one).
 
 Offered on the nonsense words only (retired on the two blends families;
-see *Retired modes*). `blend-it-game.js` + `blend-it-game.html`.
+see *Retired modes*), and there it is **self-checked** (*Self-check*): the
+sounds play, the student says the word and presses Check, the word appears
+with its sounds lit, and they press Got it or Not yet. No microphone. On a
+retired list a student still holds, it listens as above.
+`blend-it-game.js` + `blend-it-game.html`.
 
 ### Tap to hear
 

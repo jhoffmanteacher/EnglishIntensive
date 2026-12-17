@@ -2901,12 +2901,53 @@
     eq("no real-word Say it has the read-aloud off", ["initial-blends","final-blends","oi-oy-read","multisyllable","red-1-say"]
       .filter(function(id){ return W.byId(id).config.speak === false; }).length, 0);
 
-    /* Every mic mode of the nonsense list is judged by sound. Say it and
-       One minute went without the switch, so "verb" for "vab" — the only
-       thing a recogniser CAN return for it — was a miss. */
-    ["nonsense", "nonsense-1-fluency", "nonsense-1-blendit"].forEach(function(id){
-      eq(id + " is judged by sound, not spelling", W.byId(id).config.phonetic, true);
+    /* Say it, Blend it and Cards on the nonsense list are checked by the
+       student (2026-12-16): Chrome's recogniser returns only real words, so
+       on the teacher's real takes it scored a right reading and a wrong one
+       alike. They do not listen, so nothing about them is judged by sound
+       any more. One minute keeps listening for a student who still holds
+       it, and keeps judging by sound ("verb" for "vab" is the only thing a
+       recogniser CAN return for it). */
+    ["nonsense", "nonsense-1-cards", "nonsense-1-blendit"].forEach(function(id){
+      eq(id + " is checked by the student (selfCheck)", W.byId(id).config.selfCheck, true);
     });
+    ["nonsense", "nonsense-1-blendit"].forEach(function(id){
+      eq(id + " no longer sets the by-sound switch: nothing listens to judge", W.byId(id).config.phonetic, undefined);
+    });
+    eq("nonsense-1-fluency is not checked by the student: it still listens", W.byId("nonsense-1-fluency").config.selfCheck, undefined);
+    eq("…and is still judged by sound, for a student who holds it", W.byId("nonsense-1-fluency").config.phonetic, true);
+    eq("…with the read-aloud still off", W.byId("nonsense-1-fluency").config.speak, false);
+    eq("no other list is checked by the student", W.all.filter(function(l){ return l.config.selfCheck && l.family !== "nonsense"; }).length, 0);
+    eq("every Nonsense list that rates itself keeps the read-aloud off, since a synthesiser says \"verb\" for \"vab\"",
+       W.all.filter(function(l){ return l.config.selfCheck && l.config.speak !== false; }).length, 0);
+    eq("Say it, Blend it and Cards are the three that rate themselves",
+       W.all.filter(function(l){ return l.config.selfCheck; }).map(function(l){ return l.mode; }).join(","), "say,cards,blendit");
+    eq("the nonsense intros say Check, in short plain sentences",
+       ["nonsense", "nonsense-1-blendit"].every(function(id){
+         var t = W.byId(id).config.intro;
+         return /Check/.test(t) && t.split(/<br>|\. /).every(function(x){ return x.split(" ").length <= 8; });
+       }), true);
+    eq("…and the cards intro still asks for the flip", /flip the card/.test(W.byId("nonsense-1-cards").config.intro), true);
+    eq("no real-word list is checked by the student", ["initial-blends","final-blends","oi-oy-read","multisyllable","red-1-say","red-1-cards"]
+      .filter(function(id){ return W.byId(id).config.selfCheck; }).length, 0);
+
+    /* What a mode needs at the desk: the mode's own answer, unless the
+       family says otherwise. Nonsense Say it and Blend it lost the mic. */
+    eq("needsOf: Say it usually wants a mic", W.needsOf("red", "say"), "mic");
+    eq("…Spell it headphones", W.needsOf("red", "spell"), "headphones");
+    eq("…Cards nothing", W.needsOf("red", "cards"), "");
+    eq("…and One minute a mic, where it is still held", W.needsOf("nonsense", "fluency"), "mic");
+    eq("…but Nonsense Words' Say it needs nothing", W.needsOf("nonsense", "say"), "");
+    eq("…and its Blend it only headphones", W.needsOf("nonsense", "blendit"), "headphones");
+    eq("…and Blend it on the blends lists, which still listen, keeps the mic", W.needsOf("blends-start", "blendit"), "mic");
+    eq("an unknown family falls back on the mode", W.needsOf("nope", "say"), "mic");
+    eq("an unknown mode is empty", W.needsOf("red", "nope"), "");
+
+    /* The one clock rule, used by the cards' flip (Say it's self-check sends no time). */
+    eq("the shared timedMs is the cards' own", window.GameCore.timedMs === window.CardGame._internals.timedMs, true);
+    eq("…and so is the cap", window.GameCore.MAX_FLIP_MS === window.CardGame._internals.maxFlipMs, true);
+    eq("a time over the cap is capped", window.GameCore.timedMs(30000, false), window.GameCore.MAX_FLIP_MS);
+    eq("a time with the tab away carries none", window.GameCore.timedMs(900, true), 0);
     eq("the nonsense one-minute target is 40, as the README says", W.byId("nonsense-1-fluency").config.target, 40);
     eq("…and real words keep the default", W.byId("blends-end-1-fluency").config.target, undefined);
     eq("no real-word Say it is judged by sound", ["initial-blends","final-blends","oi-oy-read","multisyllable","red-1-say"]
@@ -2974,15 +3015,26 @@
     eq("offeredModesOf drops the retired ones", W.offeredModesOf("blends-start").map(function(m){ return m.key; }).join(","), "say,spell,cards,match");
     eq("…in the other blends family too", W.offeredModesOf("blends-end").map(function(m){ return m.key; }).join(","), "say,spell,cards,match");
     eq("a family with no retired key offers everything it has",
-       W.offeredModesOf("nonsense").map(function(m){ return m.key; }).join(","), W.modesOf("nonsense").map(function(m){ return m.key; }).join(","));
+       W.offeredModesOf("digraphs").map(function(m){ return m.key; }).join(","), W.modesOf("digraphs").map(function(m){ return m.key; }).join(","));
+    /* One minute is retired on Nonsense Words (2026-12-16), and it was
+       offered only there, so it is now offered nowhere. */
+    eq("One minute is retired on Nonsense Words: its modes are all still there", W.modesOf("nonsense").map(function(m){ return m.key; }).join(","), "say,cards,fluency,blendit");
+    eq("…but only three are offered", W.offeredModesOf("nonsense").map(function(m){ return m.key; }).join(","), "say,cards,blendit");
+    eq("…its fluency id still exists and resolves", W.exists("nonsense-1-fluency") && W.byId("nonsense-1-fluency").page === "fluency-game.html", true);
+    eq("…and is retired", W.isRetired("nonsense-1-fluency"), true);
+    eq("…it still has a page to play on", W.hrefOf("nonsense-1-fluency"), "fluency-game.html?list=nonsense-1-fluency");
+    eq("One minute is offered on no family at all",
+       W.families().filter(function(f){ return W.offeredModesOf(f.key).some(function(m){ return m.key === "fluency"; }); }).length, 0);
+    eq("…every id with a minute-run mode is retired", W.all.filter(function(l){ return l.mode === "fluency" && !l.retired; }).length, 0);
     eq("offeredModesOf of an unknown family is empty", W.offeredModesOf("nope").length, 0);
     eq("idsOfList leaves the retired out", W.idsOfList("blends-start", 1).join(","), "initial-blends,blends-start-1-spell,blends-start-1-cards,blends-start-1-match");
     eq("idsOfFamily leaves the retired out", W.idsOfFamily("blends-end").join(","), "final-blends,blends-end-1-spell,blends-end-1-cards,blends-end-1-match");
     eq("idFor still finds a retired id (the board needs it to show one)", W.idFor("blends-start", 1, "blendit"), "blends-start-1-blendit");
-    eq("nonsense keeps Blend it and One minute", W.idsOfList("nonsense", 1).join(","), "nonsense,nonsense-1-cards,nonsense-1-fluency,nonsense-1-blendit");
+    eq("nonsense keeps Say it, Cards and Blend it (One minute is retired)", W.idsOfList("nonsense", 1).join(","), "nonsense,nonsense-1-cards,nonsense-1-blendit");
+    eq("idsOfFamily leaves One minute out of Nonsense Words", W.idsOfFamily("nonsense").join(","), "nonsense,nonsense-1-cards,nonsense-1-blendit");
 
     /* ── the teaching order: one per family, set by the site (2026-11-27) ── */
-    var ORDERS = { "blends-start": "match,say,cards,spell", "blends-end": "match,say,cards,spell", "nonsense": "blendit,say,cards,fluency",
+    var ORDERS = { "blends-start": "match,say,cards,spell", "blends-end": "match,say,cards,spell", "nonsense": "blendit,say,cards",
                    "digraphs": "match,say,cards,spell", "silent-e": "match,say,cards,spell", "r-vowels": "match,say,cards,spell",
                    "vowel-teams": "match,say,cards,spell", "endings": "match,say,cards,spell",
                    "oi-oy": "match,say,cards,spell", "multi": "split,match,say,cards,spell", "red": "match,cards,say,spell" };
@@ -2996,8 +3048,12 @@
     eq("an unknown family has no order", W.orderOf("nope").length, 0);
     eq("inTeachingOrder puts a list's ways in its family's order",
        W.inTeachingOrder(["multisyllable", "multi-1-cards", "multi-1-split", "multi-1-match"]).join(","), "multi-1-split,multi-1-match,multisyllable,multi-1-cards");
-    eq("…Nonsense Words: Blend it, Say it, Cards, One minute",
+    eq("…Nonsense Words: Blend it, Say it, Cards",
+       W.inTeachingOrder(["nonsense", "nonsense-1-blendit", "nonsense-1-cards"]).join(","), "nonsense-1-blendit,nonsense,nonsense-1-cards");
+    eq("…and a One minute a student still holds goes after them",
        W.inTeachingOrder(["nonsense-1-fluency", "nonsense", "nonsense-1-blendit", "nonsense-1-cards"]).join(","), "nonsense-1-blendit,nonsense,nonsense-1-cards,nonsense-1-fluency");
+    eq("withSay on a Nonsense step still adds Say it, in that order",
+       W.withSay(["nonsense-1-cards", "nonsense-1-blendit"]).join(","), "nonsense-1-blendit,nonsense,nonsense-1-cards");
     eq("…a retired way a student still holds goes after the ordered ones",
        W.inTeachingOrder(["blends-start-1-fluency", "blends-start-1-cards", "initial-blends"]).join(","), "initial-blends,blends-start-1-cards,blends-start-1-fluency");
     eq("…an unknown id goes last, and nothing is lost or added",
@@ -3223,9 +3279,26 @@
        blendsIds(boxIds(T.pickerHtml("p", [], false))).join(","), "initial-blends,blends-start-1-spell,blends-start-1-cards,blends-start-1-match");
     eq("a picker that holds nothing has no box for a retired id at all",
        boxIds(T.pickerHtml("p", [], false)).filter(function(id){ return W.isRetired(id); }).length, 0);
-    eq("Nonsense Words still offers Blend it and One minute",
+    eq("Nonsense Words offers Say it, Cards and Blend it, and no One minute",
        boxIds(T.pickerHtml("p", [], false)).filter(function(id){ return id.indexOf("nonsense") === 0; }).join(","),
-       "nonsense,nonsense-1-cards,nonsense-1-fluency,nonsense-1-blendit");
+       "nonsense,nonsense-1-cards,nonsense-1-blendit");
+    eq("…unless the student already holds it: then it is there, ticked and marked retired",
+       (function(){
+         boxIds(T.pickerHtml("p", ["nonsense-1-fluency"], false));
+         var cb = host.querySelector('input[data-list="nonsense-1-fluency"]');
+         return !!cb && cb.checked && /Retired/.test(cb.title);
+       })(), true);
+    eq("the picker's note on Nonsense Say it no longer says mic",
+       (function(){
+         boxIds(T.pickerHtml("p", [], false));
+         var l = host.querySelector('input[data-list="nonsense"]').parentNode;
+         return /mic/.test(l.textContent);
+       })(), false);
+    eq("…and the picker's note on Nonsense Blend it says headphones",
+       (function(){
+         boxIds(T.pickerHtml("p", [], false));
+         return /headphones/.test(host.querySelector('input[data-list="nonsense-1-blendit"]').parentNode.textContent);
+       })(), true);
     var heldHtml = T.pickerHtml("p", ["blends-start-1-blendit"], false);
     eq("a retired id that is held still gets its box…",
        blendsIds(boxIds(heldHtml)).indexOf("blends-start-1-blendit") !== -1, true);

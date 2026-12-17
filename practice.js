@@ -504,7 +504,7 @@ window.EIPractice = (function(){
       row.innerHTML =
         '<span class="gIcon">' + esc(m.icon) + "</span>" +
         '<span class="gMeta"><span class="gTitle">' + esc(m.title) +
-          (m.needs ? '<span class="gNeeds">' + esc(m.needs) + "</span>" : "") + "</span>" +
+          (WordLists.needsOf(l.family, m.key) ? '<span class="gNeeds">' + esc(WordLists.needsOf(l.family, m.key)) + "</span>" : "") + "</span>" +
         '<span class="gProg">' + prog + "</span></span>" +
         '<span class="play">Play ▸</span>';
       d.appendChild(row);

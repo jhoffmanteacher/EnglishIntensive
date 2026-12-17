@@ -44,6 +44,27 @@ window.GameCore = (function(){
     return 10 * comboMultiplier(streak) + (streak > 0 && streak % 5 === 0 ? 25 : 0);
   }
 
+  /* ---------------- which self-rated answers are timed ----------------
+     Shared by the flash cards (the flip) and Say it on the Nonsense list,
+     which rates itself the same way (the Check, 2026-12-16), so the rule
+     lives in one place. A time goes into the word's running average, and a word
+     whose average is over adaptive.js's SLOW_MS (2.5 s) doesn't count
+     toward finishing a list. One long pause used to hold a word over that
+     line for five more right answers. So a time is capped at MAX_FLIP_MS:
+     still well over the slow line, so a student who really takes ten
+     seconds a word is still told apart from a fluent one (a dropped time
+     would have made them look fluent), but one 30-second pause on a word
+     read in a second keeps it slow for one more answer, not five. A time
+     where the student left the tab while the card was up carries no time
+     at all: that clock measured a student who was somewhere else. Either
+     way the answer still counts. */
+  var MAX_FLIP_MS = 5000;
+  function timedMs(ms, wasAway){
+    ms = Math.round(Number(ms) || 0);
+    if(wasAway || ms <= 0) return 0;
+    return Math.min(ms, MAX_FLIP_MS);
+  }
+
   // 0–3 stars: 3 at 90%+, 2 at 70%+, 1 at 50%+. Unearned slots still render
   // as dim outlines, so a 2-star finish visibly has room to grow.
   function starsFor(pct){
@@ -2140,6 +2161,8 @@ window.GameCore = (function(){
   return {
     comboMultiplier: comboMultiplier,
     pointsFor: pointsFor,
+    timedMs: timedMs,
+    MAX_FLIP_MS: MAX_FLIP_MS,
     starsFor: starsFor,
     renderStars: renderStars,
 

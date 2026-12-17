@@ -591,22 +591,55 @@ window.LIST_FAMILIES = [
        the answer key would be wrong. A list with no meanings can only be
        read, not heard. */
     modes: ["say", "cards", "fluency", "blendit"],
-    // Hear the sounds and blend them, read it aloud, read it alone, then fast.
-    order: ["blendit", "say", "cards", "fluency"],
+    /* One minute is retired here, so it is offered nowhere (2026-12-16).
+       It is a rate of reading these words aloud and counted by the
+       recogniser, and the recogniser cannot tell a made-up word read
+       right from one read wrong: on the teacher's real takes it scored
+       9 right readings and 7 wrong ones as correct (of 40 each; README,
+       "The sound check"). A rate built on that is noise. A
+       student who already holds it keeps it, and it still plays and
+       listens as before, until the teacher unticks it. */
+    retired: ["fluency"],
+    // Hear the sounds and blend them, read it aloud, then read it alone.
+    order: ["blendit", "say", "cards"],
     pages: { say: "nonsense-words-game.html" },
+    /* What the mode needs at the desk, where it is not what the mode
+       usually needs. Say it and Blend it lose their microphone here (see
+       selfCheck below); Blend it still plays real recorded sounds, so it
+       still wants headphones. practice.js and the dashboard's picker
+       read it through WordLists.needsOf(). */
+    needs: { say: "", blendit: "headphones" },
     modeConfig: {
-      /* phonetic: judged by sound, not by spelling. A recogniser handed
-         "vab" returns the nearest real word, so a letter-perfect match is
-         a bar no student could clear. Blend it has always set it; Say it
-         and One minute went without for a while, and marked correct
-         readings wrong.
+      /* selfCheck: true — the student reads the word aloud and checks
+         themselves; the computer does not listen (2026-12-16, the
+         teacher's decision). Chrome's recogniser returns only real words,
+         so it cannot tell a made-up word read right from one read wrong.
+         On the teacher's real takes of this list, a correct reading and
+         a vowel-swapped misreading were equally likely to be scored right
+         in every game: Say it 7 of 40 vs 7 of 40, Cards 14 vs 15, Blend
+         it 15 vs 15, One minute 9 vs 7. A phoneme model was tried
+         (sound-check.html, teacher-only) and was not accurate enough
+         either. So: no microphone, no permission prompt, no recogniser.
+         The student presses Check, sees the word's sounds (recorded
+         clips, the letters lighting as each plays), and presses Got it or
+         Not yet, as on the flash cards. Got it counts as right and is
+         not timed (the clock would be reading aloud plus reaching for
+         Check, which is not what the slow line measures); Not yet is a
+         miss. The cards keep their self-rating and
+         lose only the optional Listen hint.
+         This is a flag on the list, read by the engines, not a test of
+         the family name: a list that can be judged by ear would simply
+         not set it.
+         It replaces phonetic: true on Say it and Blend it, which judged
+         the transcript by sound and now judges nothing. (One minute keeps
+         it, below: a student who holds that mode still gets it as it was.)
          speak: false, for the reason Match It is missing: a synthesiser
          handed "vab" guesses, so "Hear it", the spoken reveal and the
          tap-to-hear would read the student the wrong answer. The student
-         reads; the computer only listens. */
+         reads; the computer only plays the sounds. */
       say: {
-        blend: "start", blendLength: 0, theme: "race", phonetic: true, speak: false,
-        intro: "These are made-up words. Sound them out in your head.<br>Then say the whole word out loud."
+        blend: "start", blendLength: 0, theme: "race", selfCheck: true, speak: false,
+        intro: "These are made-up words.<br>Read each one out loud. Then press Check."
       },
       // 40, not the 60 real words get: there is no sight-reading a word
       // nobody has seen before, so every one of these is decoded.
@@ -614,9 +647,14 @@ window.LIST_FAMILIES = [
       fluency: { phonetic: true, target: 40, speak: false },
       // Same reason again: the reveal plays the sounds, and then has
       // nothing to say — a synthesiser handed "vab" guesses "verb".
-      blendit: { speak: false, phonetic: true, theme: "race" },
+      blendit: {
+        selfCheck: true, speak: false, theme: "race",
+        intro: "Listen to the sounds.<br>Say the whole word. Then press Check."
+      },
       // Same reason as above: the flip shows the word, it doesn't say it.
+      // selfCheck here only means the Listen toggle is not offered.
       cards: {
+        selfCheck: true,
         speak: false,
         intro: "These are made-up words. Sound them out.<br>Then flip the card to check.",
         note: `
@@ -1112,6 +1150,16 @@ window.WordLists = (function(){
     hintOf: function(familyKey, modeKey){
       var fam = familyOf(familyKey);
       return (fam && fam.hints && fam.hints[modeKey]) || "";
+    },
+    /* What a mode needs at the desk ("mic", "headphones" or ""), for this
+       family. MODES say what the mode usually needs; a family whose
+       version of it is different (Nonsense Words' Say it and Blend it
+       have no microphone: see its `selfCheck`) names its own in `needs`.
+       Where `needs` is silent the mode's own answer stands. */
+    needsOf: function(familyKey, modeKey){
+      var fam = familyOf(familyKey), m = MODES[modeKey];
+      if(fam && fam.needs && Object.prototype.hasOwnProperty.call(fam.needs, modeKey)) return fam.needs[modeKey] || "";
+      return (m && m.needs) || "";
     },
     // True for an id whose mode its family has retired. Unknown ids: false.
     isRetired: function(id){

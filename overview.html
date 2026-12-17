@@ -474,7 +474,7 @@ footer p{max-width:66ch}
 <header class="masthead">
   <div class="topline">
     <p class="eyebrow">Reading intervention · grades 9–10</p>
-    <p class="updated">Updated 3 December 2026</p>
+    <p class="updated">Updated 17 December 2026</p>
   </div>
   <h1>English Intensive</h1>
   <p class="standfirst">A practice website for <b>high school students who are still learning to read words</b>. Students practice sounding out words and reading common irregular words on sight. A microphone listens to them read, and a teacher dashboard shows which students and which words need reteaching.</p>
@@ -511,7 +511,7 @@ footer p{max-width:66ch}
       <tbody>
         <tr><td class="famName">Starting Blends</td><td>Real words that start with two consonants said together — <i>blip, crop, clam</i>.</td><td class="plays">Say it · Spell it · Cards · Match It</td></tr>
         <tr><td class="famName">Blend Words</td><td>Real words that end with two consonants said together — <i>soft, pond, risk, milk</i>.</td><td class="plays">Say it · Spell it · Cards · Match It</td></tr>
-        <tr><td class="famName">Nonsense Words</td><td>Made-up three-letter words (consonant-vowel-consonant) — <i>vab, taf, raz</i>. There is no meaning to guess from, so every word has to be sounded out.</td><td class="plays">Say it · Cards · One minute · Blend it</td></tr>
+        <tr><td class="famName">Nonsense Words</td><td>Made-up three-letter words (consonant-vowel-consonant) — <i>vab, taf, raz</i>. There is no meaning to guess from, so every word has to be sounded out. Students check themselves here: the computer does not listen.</td><td class="plays">Blend it · Say it · Cards<br>The student reads or says the word, then marks <i>Got it</i> or <i>Not yet</i>. No microphone.</td></tr>
         <tr><td class="famName">sh / ch / th</td><td>Two letters that make one sound: <i>sh, ch, th, wh</i>, and <i>ck</i> at the end — <i>ship, chop, math, when, back</i>.</td><td class="plays">Say it · Spell it · Cards · Match It</td></tr>
         <tr><td class="famName">Silent e</td><td>A silent <i>e</i> at the end makes the vowel say its name — <i>make, bike, hope, cute</i>.</td><td class="plays">Say it · Spell it · Cards · Match It</td></tr>
         <tr><td class="famName">ar / or / er</td><td>An <i>r</i> after a vowel changes its sound; <i>er, ir</i> and <i>ur</i> sound the same — <i>car, fork, her, bird, burn</i>.</td><td class="plays">Say it · Spell it · Cards · Match It</td></tr>
@@ -523,12 +523,13 @@ footer p{max-width:66ch}
       </tbody>
     </table>
   </div>
-  <p>One minute and Blend it are offered on Nonsense Words only: on real-word lists they repeat Say it or are too short to give a useful rate.</p>
+  <p>Blend it is offered on Nonsense Words only: on real-word lists it repeats Say it. One minute is no longer offered on any list. A student who already has it keeps it until you untick it.</p>
   <div class="note">
     <span class="tag">Made-up words: the computer never says them</span>
     <p><b>No Match It.</b> Match It says a word out loud and the student finds it. A computer voice can't reliably say a made-up word — given <i>vab</i>, it often says "verb" — so the answer would be wrong.</p>
-    <p><b>No spoken word in any activity.</b> There is no Hear it button. After two misses the word is shown and the student can tap its sounds, but the whole word is never read aloud. In Say it the student still says it back once, from the letters. The student reads; the computer only listens.</p>
-    <p><b>Graded by sound.</b> Speech recognition always writes down the closest real word. So a made-up word counts as right if it is within one sound of the target. Real words must match what was written, apart from words that sound alike (<i>to</i> and <i>two</i>) and a few mishearings the site has learned to allow. A dropped or swapped sound is still a miss.</p>
+    <p><b>No spoken word in any activity.</b> There is no Hear it button. The student can hear the word's sounds, but the whole word is never read aloud.</p>
+    <p><b>Students check themselves.</b> Speech recognition writes down only real words, so it can't tell a made-up word read right from one read wrong. In our own recordings of one adult reading this list, a correct reading and a wrong one were about equally likely to be marked right in every activity. Marks that are right as often as wrong would teach nothing, so on Nonsense Words the computer does not listen at all: no microphone and no permission prompt.</p>
+    <p><b>In Say it,</b> the student reads the word out loud and presses <b>Check</b>. The computer plays the word's sounds, lighting the letters as it goes, and the student marks <i>Got it</i> or <i>Not yet</i>. <b>In Blend it,</b> the student hears the sounds, says the whole word, presses <b>Check</b> to see it, then marks it the same way. <b>Cards</b> work as they always have, without the optional Listen switch. <i>Got it</i> counts as right and <i>Not yet</i> as a miss, the same as a card. Real-word lists are graded by the microphone as before.</p>
   </div>
 </section>
 
@@ -536,7 +537,7 @@ footer p{max-width:66ch}
 
 <section id="activities">
   <h2>The seven activities</h2>
-  <p class="deck">Every activity except One minute is scored the same way: points, streaks, and 0–3 stars.</p>
+  <p class="deck">Every activity except One minute is scored the same way: points, streaks, and 0–3 stars. One minute is no longer offered on any list.</p>
   <div class="scroller">
     <table>
       <thead>
@@ -545,8 +546,8 @@ footer p{max-width:66ch}
       <tbody>
         <tr>
           <td class="modeName"><span class="ic">🎤</span>Say it</td>
-          <td>Reads the word aloud. The computer listens. After two misses it shows the word, reads it aloud, and points out the part that was wrong. Then the student says it back once before moving on. Saying it back is practice: it doesn't change the score or the record.</td>
-          <td class="needs">mic</td>
+          <td>Reads the word aloud. The computer listens. After two misses it shows the word, reads it aloud, and points out the part that was wrong. Then the student says it back once before moving on. Saying it back is practice: it doesn't change the score or the record. On Nonsense Words the computer does not listen: the student presses <b>Check</b> to see the word's sounds, then marks <i>Got it</i> or <i>Not yet</i>.</td>
+          <td class="needs">mic (none on Nonsense Words)</td>
         </tr>
         <tr>
           <td class="modeName"><span class="ic">⌨️</span>Spell it</td>
@@ -555,7 +556,7 @@ footer p{max-width:66ch}
         </tr>
         <tr>
           <td class="modeName"><span class="ic">🃏</span>Cards</td>
-          <td>Flash cards. Reads the word, flips the card, and marks it <i>Got it</i> or <i>Not yet</i>. The computer says the word only <i>after</i> the flip, so the student has to read it first. An optional <b>Listen</b> switch turns the microphone on and shows what it heard, but the student still marks the card.</td>
+          <td>Flash cards. Reads the word, flips the card, and marks it <i>Got it</i> or <i>Not yet</i>. The computer says the word only <i>after</i> the flip, so the student has to read it first. An optional <b>Listen</b> switch turns the microphone on and shows what it heard, but the student still marks the card. Nonsense Words has no Listen switch.</td>
           <td class="needs">— (mic if Listen is on)</td>
         </tr>
         <tr>
@@ -565,13 +566,13 @@ footer p{max-width:66ch}
         </tr>
         <tr>
           <td class="modeName"><span class="ic">⏱</span>One minute</td>
-          <td>Reads down a list aloud for 60 seconds. Scored in correct words per minute, with the change since last time. Offered on Nonsense Words only.</td>
+          <td>Reads down a list aloud for 60 seconds. Scored in correct words per minute, with the change since last time. <b>No longer offered on any list.</b> It was on Nonsense Words only, and the computer can't judge those words. A student who already has it keeps it, and it still plays, until you untick it.</td>
           <td class="needs">mic</td>
         </tr>
         <tr>
           <td class="modeName"><span class="ic">🔊</span>Blend it</td>
-          <td>Hears the separate sounds — /k/ /r/ /a/ /b/ — spaced out, then closer together, then says the word. Nothing is on screen to read; the word appears after the attempt. Offered on Nonsense Words only.</td>
-          <td class="needs">mic</td>
+          <td>Hears the separate sounds — /k/ /r/ /a/ /b/ — spaced out, then closer together, then says the word. Nothing is on screen to read; the word appears after the attempt. Offered on Nonsense Words only, where the student presses <b>Check</b> to see the word, then marks <i>Got it</i> or <i>Not yet</i>. The computer does not listen.</td>
+          <td class="needs">headphones</td>
         </tr>
         <tr>
           <td class="modeName"><span class="ic">✂️</span>Split it</td>
@@ -605,7 +606,7 @@ footer p{max-width:66ch}
   <p><b>Red words don't have this.</b> Their spelling doesn't match their sounds, so sounding them out would teach the wrong thing. Red word cards have no tap-to-hear, and Say it doesn't point out a wrong part on a red word. Instead, the card shows which letters to memorize (see <i>Red words</i> below).</p>
 
   <h3>Hear yourself</h3>
-  <p>In Say it, and in Cards with Listen on, a button after each word plays back the last few seconds of the student reading, then reads the word correctly (on made-up words only the recording plays). The other games don't record the student. <b>The recording is never saved or uploaded.</b> It is deleted when the next word appears.</p>
+  <p>In Say it, and in Cards with Listen on, a button after each word plays back the last few seconds of the student reading, then reads the word correctly (on made-up words only the recording plays). The other games don't record the student, and on Nonsense Words nothing is recorded at all. <b>The recording is never saved or uploaded.</b> It is deleted when the next word appears.</p>
 </section>
 
 <hr class="rule">
@@ -677,7 +678,7 @@ footer p{max-width:66ch}
     <li><b>Right and wrong are shown, not only heard</b> — a green ✓ or red ✗ over the word — so nothing depends on hearing. The spoken coach is off by default.</li>
     <li><b>Silence is never wrong</b>, and neither is a cough or an "um." The microphone activities ignore noise instead of marking the word wrong.</li>
     <li><b>A broken microphone doesn't count against the student.</b> If the microphone is blocked, missing, or offline, Say it, Blend it and One minute say so on screen. In Say it and Blend it, a word the student skips while the microphone is down isn't counted at all.</li>
-    <li><b>Activities without a microphone.</b> Cards and Match It work in a loud room or on a Chromebook with a broken microphone.</li>
+    <li><b>Activities without a microphone.</b> Cards and Match It work in a loud room or on a Chromebook with a broken microphone. So does everything on Nonsense Words (Say it, Blend it and Cards), because the student checks themselves there.</li>
   </ul>
 </section>
 
@@ -713,7 +714,7 @@ footer p{max-width:66ch}
 
   <h3 id="order">Word lists in order</h3>
   <p>Instead of giving a student all their lists at once, you can give them their lists <b>in order</b> (the dashboard calls this a <i>sequence</i>). Open a student's page: the <b>Word lists</b> tab shows their lists top to bottom. The student works on one list. When they have <b>finished</b> it, the next list replaces it on their home page. Lists they finished move to a closed section called <i>Lists you finished</i>: they are still there to play, and the practice is kept. Lists they haven't reached yet aren't shown to them at all.</p>
-  <p><b>Say it is on by default, and you can turn it off.</b> Every list you add to an order starts with Say it ticked, and so do the ready-made orders and <b>Give Red Words</b>. To leave it out of a list, untick it in <b>Add a list</b> or <b>Assign activities</b>. Leave it on unless you mean to: it is the one activity that hears the student read. On Cards the student marks their own answer, so a list of Cards alone can be finished without anyone hearing the words.</p>
+  <p><b>Say it is on by default, and you can turn it off.</b> Every list you add to an order starts with Say it ticked, and so do the ready-made orders and <b>Give Red Words</b>. To leave it out of a list, untick it in <b>Add a list</b> or <b>Assign activities</b>. Leave it on unless you mean to: it is the one activity that hears the student read (except on Nonsense Words, where the student checks their own reading). On Cards the student marks their own answer, so a list of Cards alone can be finished without anyone hearing the words.</p>
   <p><b>One activity at a time.</b> Inside an order, a student starts with a list's first activity, and the next one opens when every activity before it reaches the percent that finishes the list (90% unless you change it). The site sets the order of the activities; you only tick which ones a list has. An activity that hasn't opened isn't shown to the student, and once they have played one it stays on their page. Lists you give all at once show every activity at once.</p>
   <div class="scroller">
     <table>
@@ -723,7 +724,7 @@ footer p{max-width:66ch}
       <tbody>
         <tr><td class="famName">Starting Blends</td><td class="plays">Match It → Say it → Cards → Spell it</td></tr>
         <tr><td class="famName">Blend Words</td><td class="plays">Match It → Say it → Cards → Spell it</td></tr>
-        <tr><td class="famName">Nonsense Words</td><td class="plays">Blend it → Say it → Cards → One minute</td></tr>
+        <tr><td class="famName">Nonsense Words</td><td class="plays">Blend it → Say it → Cards</td></tr>
         <tr><td class="famName">sh / ch / th</td><td class="plays">Match It → Say it → Cards → Spell it</td></tr>
         <tr><td class="famName">Silent e</td><td class="plays">Match It → Say it → Cards → Spell it</td></tr>
         <tr><td class="famName">ar / or / er</td><td class="plays">Match It → Say it → Cards → Spell it</td></tr>
@@ -775,6 +776,7 @@ footer p{max-width:66ch}
     <li><b>No saved recordings.</b> A recording of a teenager struggling to read should not be kept. Once it's kept, someone has to decide who may hear it.</li>
     <li><b>No move-up you didn't set up.</b> A student only moves to the next list on their own if you put their lists in order, and you choose the percent. Otherwise moving up is always your choice. Solid on screen isn't always solid on paper, so you can hold a student on a list, or move them on, whenever you like.</li>
     <li><b>No percentage next to a student's name.</b> A student's list shows "12 of 20 solid," not a percentage, because a percentage looks like a grade. The only percentage a student sees is for the round they just finished.</li>
+    <li><b>Nonsense Words are scored by the student.</b> The computer can't tell a made-up word read right from one read wrong, so Say it, Blend it and Cards on that list all rely on <i>Got it</i> and <i>Not yet</i>. We tried a phoneme model as well, and it wasn't accurate enough. Treat those numbers as the student's own report.</li>
     <li><b>Card scores are self-reported.</b> On Cards, the student marks whether they read the word right. Software can't tell whether a student knew <i>Wednesday</i> on sight or sounded it out, so it asks (with Listen on, the microphone offers a guess, but the student still decides). The reward is a shrinking pile of cards, not a higher score. Match It checks the same skill without relying on the student's word.</li>
     <li><b>Chrome only</b> for anything that uses the microphone. The whole site requires a school Google sign-in; there is no guest mode, because the point is tracking each student.</li>
   </ul>
