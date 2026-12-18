@@ -1521,6 +1521,89 @@
       eq("…and error lines are the sheet's rows", P(C.tableToText([["Class Roster"],[],["ID","Name"],["","Ana"]])).errors[0].line, 4);
     })();
 
+    // ---- the bytes of a file: Excel's CSV is Windows-1252, not UTF-8 ----
+    (function(){
+      function B(a){ return new Uint8Array(a); }
+      eq("Windows-1252 bytes are read as Windows-1252: é is one byte, 0xE9", C.decodeRosterBytes(B([74,111,115,233])), "José");
+      eq("UTF-8 is still read as UTF-8", C.decodeRosterBytes(B([74,111,115,195,169])), "José");
+      eq("a UTF-8 BOM is dropped", C.decodeRosterBytes(B([239,187,191,74,111,115,195,169])), "José");
+      eq("ñ in Windows-1252 (Muñoz)", C.decodeRosterBytes(B([77,117,241,111,122])), "Muñoz");
+      eq("a Windows-1252 smart apostrophe (0x92) is ’, not a replacement mark", C.decodeRosterBytes(B([79,146,66,114,105,101,110])), "O’Brien");
+      eq("Excel's UTF-16 Unicode Text is read by its BOM", C.decodeRosterBytes(B([255,254,65,0,66,0])), "AB");
+      eq("an ArrayBuffer is accepted as well as a byte array", C.decodeRosterBytes(B([74,111,115,233]).buffer), "José");
+      eq("plain ASCII is unchanged", C.decodeRosterBytes(B([97,44,98])), "a,b");
+      eq("nothing is U+FFFD after decoding a Windows-1252 roster",
+         C.decodeRosterBytes(B([83,116,117,100,101,110,116,32,73,68,44,78,97,109,101,10,56,50,56,55,53,56,44,74,111,115,233])).indexOf("\ufffd"), -1);
+      var jr = P(C.decodeRosterBytes(B([83,116,117,100,101,110,116,32,73,68,44,78,97,109,101,13,10,56,50,56,55,53,56,44,74,111,115,233,32,65,110,103,117,108,111,13,10])));
+      eq("…and the name that reaches the roster is José Angulo", jr.rows[0].name, "José Angulo");
+    })();
+
+    // ---- an unquoted "Last, First" in a comma file, and PowerSchool's Expression column ----
+    (function(){
+      var a = P("Student ID,Student Name\n828758,Angulo, Maria");
+      eq("an unquoted Last, First in a comma file keeps both names", a.rows.map(function(x){ return x.name; }).join("|"), "Angulo, Maria");
+      eq("…the ID is the ID", a.rows[0].id, "828758");
+      eq("…and nothing is listed as an error", a.errors.length, 0);
+      var b = P("Student ID,Name,Period\n828758,Angulo, Maria,3\n828759,Lee, Sam,4");
+      eq("a name in the middle: the columns after it still line up", b.rows.map(function(x){ return x.name + "/" + x.period; }).join("|"), "Angulo, Maria/3|Lee, Sam/4");
+      var c2 = P("Name,Student ID\nAngulo, Maria,828758");
+      eq("the name column first: joined, and the ID is read", c2.rows.map(function(x){ return x.name + "/" + x.id; }).join("|"), "Angulo, Maria/828758");
+      eq("a row with a trailing empty cell is not too wide", P("Student ID,Name\n828758,Ana Ruiz,,").errors.length, 0);
+      var d = P("Student ID,Name\n828758,Angulo, 3");
+      eq("an extra cell that is a number is not a name: the row is listed, not saved", d.rows.length + "/" + d.errors.length, "0/1");
+      eq("…and the message says what to do", /put the name in quotes/.test(d.errors[0].message), true);
+      var e2 = P("Student ID,Name,Period\n828758,Ana Ruiz,3,Smith");
+      eq("a wider row whose extra cell is not next to the name is listed", e2.rows.length + "/" + e2.errors.length, "0/1");
+      eq("…keeping its real line", e2.errors[0].line, 2);
+      var f = P("Student ID,Name\n828758,Angulo, Maria, Jr.");
+      eq("two extra cells are listed, not guessed", f.rows.length + "/" + f.errors.length, "0/1");
+      eq("a quoted Last, First is untouched", P('Student ID,Name\n828758,"Angulo, Maria"').rows[0].name, "Angulo, Maria");
+      eq("Last and First columns are untouched", P("Student ID,Last Name,First Name\n828758,Angulo,Maria").rows[0].name, "Maria Angulo");
+      eq("a tab file with a comma in the name is untouched", P("Student ID\tName\n828758\tAngulo, Maria").rows[0].name, "Angulo, Maria");
+      eq("a header-less comma file is not joined: no header, no width to compare", P("828758,Ana Ruiz\n828759,Sam Lee").errors.length, 0);
+
+      var x = P("Student ID,Student Name,Expression\n828758,Ana Ruiz,3(A)\n828759,Sam Lee,4(B)\n828760,Jo Park,1(A-E)");
+      eq("PowerSchool's Expression column is the period column", x.columns.period, 2);
+      eq("…3(A) is period 3 (A day), 4(B) is 4B, 1(A-E) is 1", x.rows.map(function(r){ return r.period; }).join(","), "3A,4B,1");
+      eq("…and Expression is not reported as guessed", x.guessed.period, undefined);
+    })();
+
+    // ---- no header: a grade column is not the period ----
+    (function(){
+      function periods(t){ return P(t).rows.map(function(r){ return r.period; }).join(","); }
+      eq("a column of grades 9 to 12 is not the period", periods("828758,Ana Ruiz,09\n828759,Sam Lee,10\n828760,Jo Park,09"), ",,");
+      eq("…and the students are still read", P("828758,Ana Ruiz,09\n828759,Sam Lee,10").rows.length, 2);
+      eq("…a grade column is not taken as the ID either", P("828758,Ana Ruiz,10\n828759,Sam Lee,11").rows.map(function(r){ return r.id; }).join(","), "828758,828759");
+      eq("a column of 11s and 12s is grades too", periods("828758,Ana Ruiz,11\n828759,Sam Lee,12"), ",");
+      eq("a real period column is still read", periods("828758,Ana Ruiz,3\n828759,Sam Lee,4\n828760,Jo Park,3"), "3,4,3");
+      eq("…even one that holds a 9 or 10 among other periods", periods("828758,Ana Ruiz,3\n828759,Sam Lee,9"), "3,9");
+      eq("with a header the period is still the header's", P("Student ID,Name,Grade,Period\n828758,Ana Ruiz,09,3").rows[0].period, "3");
+    })();
+
+    // ---- what sign-out clears off the device (auth.js forgetDeviceData) ----
+    (function(){
+      var store = {};
+      var fake = {
+        getItem: function(k){ return Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null; },
+        setItem: function(k, v){ store[k] = String(v); },
+        removeItem: function(k){ delete store[k]; },
+        key: function(i){ return Object.keys(store)[i] || null; },
+        get length(){ return Object.keys(store).length; }
+      };
+      ["eiStats:u1", "ei.plan.seen:u1", "ei.plan.seen2:u1", "blendComeback:u1:red-1-say", "cardComeback:u1:red-1-cards",
+       "matchComeback:u1:red-1-match", "eiStats:u2", "ei.plan.seen:u2", "blendComeback:u2:red-1-say", "blendComeback:u10:red-1-say",
+       "blendShuffle", "cardDeck:/cards-game.html"].forEach(function(k){ fake.setItem(k, "{}"); });
+      window.EIAuth.forgetDeviceData("u1", fake);
+      eq("every key of the signed-out student is gone", Object.keys(store).filter(function(k){ return k.indexOf("u1:") !== -1 || /[:]u1$/.test(k); }).length, 0);
+      eq("…the other students' keys, and the device's settings, are not", Object.keys(store).sort().join("|"),
+         ["blendComeback:u10:red-1-say", "blendComeback:u2:red-1-say", "blendShuffle", "cardDeck:/cards-game.html", "ei.plan.seen:u2", "eiStats:u2"].sort().join("|"));
+      window.EIAuth.forgetDeviceData("", fake);
+      eq("no uid clears nothing", Object.keys(store).length, 6);
+      window.EIStore._internals._feed({});      // the dev bypass: nothing is ever written
+      eq("the store says it holds unsaved work while it cannot write (dev bypass)", window.EIStore.unsaved(), true);
+      window.EIStore._internals._feed({});
+    })();
+
     // ---- the shapes a real export arrives in ----
     (function(){
       var r = P("Student ID,Name,Period\n102345,Ana Ruiz,Period 3\n102346,Sam Lee,P4");
@@ -5588,6 +5671,7 @@
       eq("…which says what it does", body.querySelector("#seqGiveRedWhy").textContent, "Every Red Words list in order, List 1 to List 10, with Cards and Say it. Nothing changes until you press Save.");
       eq("…then Other lists, empty, with the words that say so", body.querySelector("#seqHead2").textContent + "/" + /No lists yet/.test(body.querySelector('[data-which="1"]').textContent), "Other lists/true");
       eq("…offering its own ready-made one only", Array.prototype.map.call(body.querySelectorAll("#seqReady2 option"), function(o){ return o.textContent; }).join(","), "Sounding it out");
+      eq("…and the empty Other lists says to start from Sounding it out", /Start from “Sounding it out” or a saved sequence/.test(body.querySelector('[data-which="1"]').textContent), true);
       asked.length = 0;
       body.querySelector('[data-seq="give-red"]').click();
       eq("Give Red Words fills Red Words with every red list, in order", T.getDraft().steps.map(function(x){ return W4.byId(x.ids[0]).listNum; }).join(","), "1,2,3,4,5,6,7,8,9,10");
@@ -5595,6 +5679,11 @@
       eq("…at the usual percent", T.getDraft().bar, A4.defaultBar);
       eq("…without asking, and without writing: it is a draft", asked.length + "/" + T.seqDirty() + "/" + body.querySelector("#seqSave").hidden, "0/true/false");
       eq("…and the button gives way to the editor", !!body.querySelector('[data-seq="give-red"]') + "/" + body.querySelectorAll('[data-which="0"] .seqRow').length, "false/10");
+      // Red Words with every list taken out names Red Words' own ready-made order, not the one only Other lists has.
+      T.getDraft().steps = []; T.renderDetail();
+      var emptyRed = body.querySelector('[data-which="0"]').textContent;
+      eq("an emptied Red Words editor says to start from Red Words, Lists 1 to 10", /Start from “Red Words, Lists 1 to 10” or a saved sequence/.test(emptyRed), true);
+      eq("…and never names Sounding it out, which Red Words does not offer", /Sounding it out/.test(emptyRed), false);
       body.querySelector('[data-seq="discard"]').click();
       eq("Discard brings the button back", !!body.querySelector('[data-seq="give-red"]'), true);
       body.querySelector('[data-which="1"] [data-seq="ready-go"]').click();
@@ -6966,6 +7055,111 @@
       });
     });
     function ticks(n){ var p = Promise.resolve(); for(var i=0;i<n;i++) p = p.then(function(){}); return p; }
+
+    /* ---- the Import roster dialog: keyboard, double press, an .xlsx with prefixed tags ---- */
+    function zipOf(files){
+      var enc = new TextEncoder(), chunks = [], central = [], off = 0, names = Object.keys(files);
+      names.forEach(function(n){
+        var nb = enc.encode(n), db = enc.encode(files[n]);
+        var lh = new Uint8Array(30 + nb.length), v = new DataView(lh.buffer);
+        v.setUint32(0, 0x04034b50, true); v.setUint16(4, 20, true); v.setUint32(18, db.length, true); v.setUint32(22, db.length, true);
+        v.setUint16(26, nb.length, true); lh.set(nb, 30);
+        chunks.push(lh, db);
+        var ch = new Uint8Array(46 + nb.length), cv = new DataView(ch.buffer);
+        cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true);
+        cv.setUint32(20, db.length, true); cv.setUint32(24, db.length, true); cv.setUint16(28, nb.length, true); cv.setUint32(42, off, true);
+        ch.set(nb, 46); central.push(ch);
+        off += lh.length + db.length;
+      });
+      var cdSize = central.reduce(function(a, c){ return a + c.length; }, 0), end = new Uint8Array(22), ev = new DataView(end.buffer);
+      ev.setUint32(0, 0x06054b50, true); ev.setUint16(8, names.length, true); ev.setUint16(10, names.length, true);
+      ev.setUint32(12, cdSize, true); ev.setUint32(16, off, true);
+      var all = chunks.concat(central, [end]), out = new Uint8Array(all.reduce(function(a, c){ return a + c.length; }, 0)), at = 0;
+      all.forEach(function(c){ out.set(c, at); at += c.length; });
+      return out.buffer;
+    }
+    var NS = 'xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
+    guardAsync("an .xlsx whose tags are prefixed (x:row, x:c) reads, and an empty one says so", function(){
+      var prefixed = zipOf({
+        "xl/sharedStrings.xml": '<x:sst ' + NS + '><x:si><x:t>Student ID</x:t></x:si><x:si><x:t>Name</x:t></x:si></x:sst>',
+        "xl/worksheets/sheet1.xml": '<x:worksheet ' + NS + '><x:sheetData>' +
+          '<x:row r="1"><x:c r="A1" t="s"><x:v>0</x:v></x:c><x:c r="B1" t="s"><x:v>1</x:v></x:c></x:row>' +
+          '<x:row r="2"><x:c r="A2"><x:v>828758</x:v></x:c><x:c r="B2" t="inlineStr"><x:is><x:t>Ana Ruiz</x:t></x:is></x:c></x:row>' +
+          '</x:sheetData></x:worksheet>'
+      });
+      var plain = zipOf({ "xl/worksheets/sheet1.xml": '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>ID</t></is></c></row></sheetData></worksheet>' });
+      var empty = zipOf({ "xl/worksheets/sheet1.xml": '<x:worksheet ' + NS + '><x:sheetData/></x:worksheet>' });
+      return T.xlsxToRows(prefixed).then(function(rows){
+        eq("prefixed tags: both rows and their cells come back", JSON.stringify(rows), '[["Student ID","Name"],["828758","Ana Ruiz"]]');
+        return T.xlsxToRows(plain);
+      }).then(function(rows){
+        eq("unprefixed tags still read", JSON.stringify(rows), '[["ID"]]');
+        return T.xlsxToRows(empty).then(function(){ eq("a sheet with no rows is refused, not shown as an empty roster", "resolved", "rejected"); },
+          function(){ eq("a sheet with no rows is refused, not shown as an empty roster", "rejected", "rejected"); });
+      });
+    });
+    guardAsync("the Import roster dialog is named, takes focus, keeps Tab inside, closes on Escape and gives focus back", function(){
+      feed(fixture()); T.setDb(fakeDb());
+      var opener = document.createElement("button"); opener.id = "tImport"; document.body.appendChild(opener); opener.focus();
+      T.openImport();
+      var box = document.querySelector(".riBox"), title = document.getElementById("riTitle");
+      eq("it has an accessible name: aria-labelledby points at its heading", box.getAttribute("aria-labelledby") + "/" + (title && title.textContent), "riTitle/Import a roster");
+      eq("focus moves into the paste box", document.activeElement && document.activeElement.id, "riPaste");
+      document.getElementById("riCancel").focus();
+      document.dispatchEvent(new Event("noop"));
+      document.getElementById("riCancel").dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
+      eq("Tab on the last control wraps to the first", document.activeElement && document.activeElement.id, "riFile");
+      document.getElementById("riFile").dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true }));
+      eq("Shift+Tab on the first wraps to the last", document.activeElement && document.activeElement.id, "riCancel");
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      eq("Escape closes it", !!document.querySelector(".riBox"), false);
+      eq("…and focus goes back to the Import roster button", document.activeElement === opener, true);
+      T.openImport();
+      document.getElementById("riCancel").click();
+      eq("Cancel closes it and gives focus back too", !!document.querySelector(".riBox") + "/" + (document.activeElement === opener), "false/true");
+      document.body.removeChild(opener);
+    });
+    guardAsync("pressing Import twice writes once, and a failed import turns the button back on", function(){
+      feed(fixture());
+      var db = fakeDb(), commits = 0, fail = false, held = null;
+      var realBatch = db.batch;
+      db.batch = function(){
+        var b = realBatch();
+        b.commit = function(){ commits++; return fail ? Promise.reject(new Error("offline")) : new Promise(function(){}); };
+        return b;
+      };
+      T.setDb(db);
+      T.openImport();
+      var paste = document.getElementById("riPaste");
+      paste.value = "Student ID,Name\n828758,Ana Ruiz"; paste.dispatchEvent(new Event("input", { bubbles: true }));
+      return ticks(30).then(function(){
+        var go = document.getElementById("riGo");
+        eq("one student is ready, so Import is on", go.disabled, false);
+        go.click(); go.click();
+        eq("the button is off from the first press", document.getElementById("riGo").disabled, true);
+        return ticks(30);
+      }).then(function(){
+        eq("a second press made no second write", commits, 1);
+        paste.value = "Student ID,Name\n828758,Ana Ruiz\n828759,Sam Lee"; paste.dispatchEvent(new Event("input", { bubbles: true }));
+        return ticks(30);
+      }).then(function(){
+        eq("…and editing the paste box in the meantime does not turn it back on", document.getElementById("riGo").disabled, true);
+        T.closeImport();
+        T.openImport();
+        fail = true; commits = 0;
+        paste = document.getElementById("riPaste");
+        paste.value = "Student ID,Name\n828758,Ana Ruiz"; paste.dispatchEvent(new Event("input", { bubbles: true }));
+        return ticks(30);
+      }).then(function(){
+        document.getElementById("riGo").click();
+        return ticks(60);
+      }).then(function(){
+        var go = document.getElementById("riGo");
+        eq("when the write fails the button is back on", go.disabled, false);
+        eq("…and the note says nothing was imported", /Nothing imported/.test(document.getElementById("riNote").textContent), true);
+        T.closeImport();
+      });
+    });
     guardAsync("giving a sequence writes every student in ONE batch", function(){
       feed({ students: [
           kid("u1", "Ana", { stats: merge(solid("red-1-say", 19), solid("red-1-cards", 18)) }),
@@ -7086,6 +7280,8 @@
         eq("it asks, saying Red Words stays", /Stop using the Other lists sequence for Ana Lopez\?[\s\S]*Their Red Words sequence stays as it is/.test(asked[0] || ""), true);
         eq("plan2 is deleted and Red Words is written back exactly as stored", d.plan2 + "/" + JSON.stringify(d.plan), "DEL/" + JSON.stringify(A4.sanitizePlan(planDoc())));
         eq("the page keeps Red Words", (T.planFor("u1", 1) === null) + "/" + T.planFor("u1").setAt, "true/" + SETAT);
+        eq("Stop in Other lists reports under Other lists, not Red Words", body.querySelector("#seqFlash2").textContent + "/" + JSON.stringify(body.querySelector("#seqFlash").textContent), "Stopped. They have one sequence now./\"\"");
+        eq("…and focus lands on the Other lists heading", document.activeElement && document.activeElement.id, "seqHead2");
       });
     });
     guardAsync("the dialog: an Other lists order goes beside Red Words", function(){

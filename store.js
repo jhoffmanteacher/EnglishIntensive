@@ -449,6 +449,18 @@ window.EIStore = (function(){
     return p;
   }
 
+  /* Is anything this page changed still not in Firestore, or can it not be
+     told? True after a failed load (rule 1), in preview and for the dev
+     bypass (nothing is ever written there), and while any change waits to be
+     sent, which includes what a refused write put back. auth.js asks after
+     the sign-out flush: only when this is false may the device's copies of
+     the student's practice be cleared. */
+  function unsaved(){
+    if(loadFailed || preview || (user && user._dev)) return true;
+    return !!(Object.keys(dirty).length || Object.keys(dirtyHeard).length || Object.keys(dirtyFluency).length ||
+      dirtyMeta || dirtyClass || dirtySeqs[0] || dirtySeqs[1]);
+  }
+
   /* Merge-write, not overwrite: `set(..., {merge:true})` deep-merges map
      fields, so sending only the words that changed leaves every other
      word's history untouched. That matters on a shared Chromebook where
@@ -519,7 +531,14 @@ window.EIStore = (function(){
       for(k in sendingHeard){ if(has(sendingHeard, k)) dirtyHeard[k] = true; }
       for(k in sendingFluency){ if(has(sendingFluency, k)) dirtyFluency[k] = true; }
       if(sendingMeta) dirtyMeta = true;
-      if(sendingClass && !dirtyClass) dirtyClass = sendingClass;
+      /* A write that carried the class stamp and was refused: the stamp is
+         the likeliest reason (the rules compare it with the roster row, and
+         the row can have changed since this page loaded). Put back, it would
+         be sent again with every later save of this page load and refuse
+         each one, silently. So it is dropped, the rest is sent again, and
+         the next load works the stamp out afresh from the roster row. */
+      var droppedClass = !!sendingClass && !!err && err.code === "permission-denied";
+      if(sendingClass && !dirtyClass && !droppedClass) dirtyClass = sendingClass;
       if(sendingSeqs[0]) dirtySeqs[0] = true;
       if(sendingSeqs[1]) dirtySeqs[1] = true;
       console.warn("EIStore: save failed", err);
@@ -532,6 +551,10 @@ window.EIStore = (function(){
         retryMs = Math.min(retryMs ? retryMs * 2 : 5000, 60000);
         clearTimeout(saveTimer);
         saveTimer = setTimeout(function(){ flush(); }, retryMs);
+      } else if(droppedClass){
+        // Once, without the stamp. If this is refused too, it is not the
+        // stamp, nothing carries it any more, and no timer is left running.
+        scheduleSave();
       }
     });
     // Every write so far, this one included. `me` never rejects (its
@@ -674,6 +697,7 @@ window.EIStore = (function(){
     },
     finishRound: finishRound,
     flush: flush,
+    unsaved: unsaved,
     statsFor: statsFor,
     allStats: function(){ return stats; },
     totals: function(){ return { n: totals.n, r: totals.r }; },

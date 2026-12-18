@@ -328,6 +328,34 @@ window.EIAuth = (function(){
   var SIGNOUT_FLUSH_MS = 4000;
   var signingOut = false;
 
+  /* What this device keeps for one student, besides what is in Firestore:
+       eiStats:<uid>                         store.js's per-word mirror
+       ei.plan.seen:<uid>, ei.plan.seen2:<uid>   "you moved to a new list" notes (practice.js)
+       blend|card|matchComeback:<uid>:<list>     the games' missed-word piles (game-core.js comebackKey)
+     All are keyed by uid so one student's never reach the next, but they
+     stay in localStorage after sign-out unless removed, and on a shared
+     Chromebook that is a student's practice left for whoever opens the
+     browser's storage. teacher.js's test-student reset uses the same list. */
+  function forgetDeviceData(uid, storage){
+    if(!uid) return;
+    try{
+      storage = storage || localStorage;
+      storage.removeItem("eiStats:" + uid);
+      storage.removeItem("ei.plan.seen:" + uid);
+      storage.removeItem("ei.plan.seen2:" + uid);
+      for(var i = storage.length - 1; i >= 0; i--){
+        var k = storage.key(i);
+        if(/^(?:blend|card|match)Comeback:/.test(k || "") && k.indexOf("Comeback:" + uid + ":") !== -1) storage.removeItem(k);
+      }
+    }catch(e){}
+  }
+  /* True only when the store says everything this page changed is in
+     Firestore. The mirror is the one copy of answers a failed save or a
+     failed load left behind, so it may only be cleared on a clean flush. */
+  function storeIsClean(){
+    return !!(window.EIStore && typeof window.EIStore.unsaved === "function" && !window.EIStore.unsaved());
+  }
+
   /* Sign-out on a shared Chromebook has to be a hard reset, not a state
      reset: per-student state lives in module closures, sessionStorage and
      rendered DOM as well as in the variables here, and an ever-growing
@@ -342,6 +370,7 @@ window.EIAuth = (function(){
     var btn = document.getElementById("ei-chip-out");
     if(btn){ btn.disabled = true; btn.textContent = "Signing out…"; }
     var done = function(){ location.reload(); };
+    var who = user && !user._dev ? user.uid : null;
     try{
       // Flush anything the store still has queued while we're still
       // authenticated as this student — a save dropped here is a round of
@@ -352,7 +381,14 @@ window.EIAuth = (function(){
          sign-out that hangs leaves the NEXT student on this Chromebook in
          the previous student's account — worse than losing one save. */
       settleWithin(flush, SIGNOUT_FLUSH_MS)
-        .then(function(){ try{ sessionStorage.clear(); }catch(e){} })
+        .then(function(settled){
+          try{ sessionStorage.clear(); }catch(e){}
+          /* This student's practice is saved, so the copies this device
+             holds can go: the next person at this Chromebook finds none of
+             it. If the flush timed out or a write was refused, the mirror
+             is how the unsaved answers survive, so it stays. */
+          if(settled && storeIsClean()) forgetDeviceData(who);
+        })
         .then(function(){ return auth ? auth.signOut().catch(function(){}) : null; })
         .then(done, done);
     }catch(e){ done(); }
@@ -447,6 +483,7 @@ window.EIAuth = (function(){
     db: ensureDb,
     signIn: signIn,
     signOut: signOut,
+    forgetDeviceData: forgetDeviceData,
     unlock: unlock,
     fail: function(title, body){ showSetupError(title, body); },
     _internals: { wrongDomain: wrongDomain, firstName: firstName, settleWithin: settleWithin }
