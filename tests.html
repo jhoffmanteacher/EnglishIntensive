@@ -1461,6 +1461,88 @@
       eq("…and knows the first line was a header", r.hadHeader, true);
     })();
 
+    /* A header the alias list doesn't know. The ID and name are read by
+       what is in the column, but an ID only when it is safe: all digits,
+       four or more, none repeated, and not under a header that is some
+       other number (phone, grade, state ID...). */
+    (function(){
+      function ids(r){ return r.rows.map(function(x){ return x.id; }).join(","); }
+      var a = P("Pupil Number,Name,Period\n102345,Ana Ruiz,3\n102346,Sam Lee,4");
+      eq("an unknown ID header is read by its digits", ids(a), "102345,102346");
+      eq("…with the known name header still the name", a.rows[0].name, "Ana Ruiz");
+      eq("…and it is still a header row", a.hadHeader, true);
+      var b = P("Student ID,Learner,Period\n102345,Ana Ruiz,3\n102346,Sam Lee,4");
+      eq("an unknown name header is read by its letters", b.rows.map(function(x){ return x.name; }).join("|"), "Ana Ruiz|Sam Lee");
+      eq("…and the ID still comes from its own header", ids(b), "102345,102346");
+      var c = P("Pupil Number,Learner,Hour\n102345,Ana Ruiz,3");
+      eq("a header with no known alias at all is still a header", c.hadHeader, true);
+      eq("…and a one-student file reads it", c.rows[0].id + "/" + c.rows[0].name, "102345/Ana Ruiz");
+      eq("…Hour is the period", c.rows[0].period, "3");
+      eq("…with nothing left out", c.errors.length, 0);
+      var d = P("Perm,Learner,Hour\n102345,Ana Ruiz,3\n102346,Sam Lee,4\n102347,Kim Bo,5");
+      eq("a header with several rows after it reads the same", ids(d), "102345,102346,102347");
+      eq("“Student Last Name” and “Student First Name” make one name",
+         P("Student ID,Student Last Name,Student First Name\n102345,Ruiz,Ana").rows[0].name, "Ana Ruiz");
+      eq("“Legal First Name” and “Legal Last Name” too, in either order",
+         P("Pupil No,Legal First Name,Legal Last Name\n102345,Ana,Ruiz").rows[0].name, "Ana Ruiz");
+      eq("“ID (Perm)” and “Student Full Name” are found",
+         P("ID (Perm),Student Full Name\n102345,Ana Ruiz").rows[0].name, "Ana Ruiz");
+
+      var e = P("Email,Name\n102345@SEQ.org,Ana Ruiz\n102346@seq.org,Sam Lee");
+      eq("a column of ID@seq.org addresses gives the IDs, any case", ids(e), "102345,102346");
+      eq("…and the address is not taken as the name", e.rows[0].name, "Ana Ruiz");
+      eq("…and the email on the row is the same address", e.rows[0].email, "102345@seq.org");
+      eq("an email column with other addresses is not an ID column",
+         P("Email,Name\nana@gmail.com,Ana Ruiz").rows.length, 0);
+
+      // The safety rules.
+      var f = P("Locker,Pupil Number,Name\n2345,102345,Ana Ruiz\n2346,102346,Sam Lee");
+      eq("two ID-shaped columns: the one whose header sounds like an ID wins", ids(f), "102345,102346");
+      var g = P("Alpha,Beta,Name\n102345,205551,Ana Ruiz\n102346,205552,Sam Lee");
+      eq("two ID-shaped columns and no hint: nothing is guessed", g.rows.length, 0);
+      eq("…one error, not one per row", g.errors.length, 1);
+      eq("…naming both columns", /“Alpha”/.test(g.errors[0].message) && /“Beta”/.test(g.errors[0].message), true);
+      eq("…and asking for Student ID", /Student ID/.test(g.errors[0].message), true);
+      eq("a phone column is not the ID",
+         P("Phone,Name\n5551234567,Ana Ruiz\n5551234568,Sam Lee").rows.length, 0);
+      eq("…whatever the digits look like under “Cell Phone #”",
+         P("Cell Phone #,Name\n5551234567,Ana Ruiz").rows.length, 0);
+      eq("a Grade column is not the ID",
+         P("Grade,Name\n9000,Ana Ruiz\n9001,Sam Lee").rows.length, 0);
+      eq("a Zip column is not the ID", P("Zip,Name\n94080,Ana Ruiz\n94066,Sam Lee").rows.length, 0);
+      eq("a Birth Date column is not the ID", P("Birth Date,Name\n20090312,Ana Ruiz").rows.length, 0);
+      eq("a Room column is not the ID", P("Room,Name\n1204,Ana Ruiz\n1205,Sam Lee").rows.length, 0);
+      var ph = P("Phone,Name\n5551234567,Ana Ruiz\n5551234568,Sam Lee");
+      eq("…and says there is no ID column, once",
+         ph.errors.length + ":" + /student ID column/.test(ph.errors[0].message), "1:true");
+      eq("short numbers under an unknown header are not taken",
+         P("Pupil Number,Name\n7,Ana Ruiz\n8,Sam Lee").rows.length, 0);
+      eq("…three digits is still short",
+         P("Pupil Number,Name\n123,Ana Ruiz\n124,Sam Lee").rows.length, 0);
+      eq("repeated values are not an ID column",
+         P("Pupil Number,Name\n102345,Ana Ruiz\n102345,Sam Lee").rows.length, 0);
+      eq("one stray non-number spoils the column",
+         P("Pupil Number,Name\n102345,Ana Ruiz\nabc123,Sam Lee").rows.length, 0);
+      eq("an ID under a known header keeps its old rules (short is fine)",
+         P("Student ID,Name\n7,Ana Ruiz").rows[0].id, "7");
+      eq("a row-number column is still not the ID",
+         ids(P("Row,Pupil Number,Name\n1001,102345,Ana Ruiz\n1002,102346,Sam Lee")), "102345,102346");
+      eq("a first line with a blank ID cell is not taken for a header",
+         P(",Nobody,3\n102346,Sam Lee,4\n102347,Kim Bo,5").hadHeader, false);
+      eq("a row of words over a column of short numbers is a header",
+         P("Pupil,Learner\n5,Ana Ruiz\n6,Sam Lee").hadHeader, true);
+
+      // What the preview says about it.
+      var h = P("Pupil Number,Learner,Hour\n102345,Ana Ruiz,3");
+      eq("guessed names the header the ID came from", h.guessed.id, "Pupil Number");
+      eq("…and the one the name came from", h.guessed.name, "Learner");
+      eq("…and not the period, which a header named", "period" in h.guessed, false);
+      eq("known headers guess nothing", Object.keys(P("Student ID,Name,Period\n102345,Ana Ruiz,3").guessed).length, 0);
+      eq("guessed holds only what was found by content",
+         Object.keys(P("Student ID,Learner\n102345,Ana Ruiz").guessed).join(","), "name");
+      eq("with no header row, guessed says which column", P("102345\tAna Ruiz\t3").guessed.name, "column 2");
+    })();
+
     /* A quote that is never closed loses its own line, not the rest of
        the file. */
     (function(){
