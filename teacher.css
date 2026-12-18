@@ -196,11 +196,48 @@ body.teacher .btn.ghost:not(.ei-btn-google):hover{background:var(--panel2);borde
 /* The Classes view: one card per class — its name and size, its
    teachers (each removable while more than one is left), and the
    add / rename / delete row. */
-.clsGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
-.clsCard{background:var(--panel2);border-radius:var(--r-card);padding:14px 16px}
-.clsHead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:8px;font-size:16px}
-.clsTeachers{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+/* One row per class: name, size, teachers, then add / rename / delete, all on one line. */
+.panelHead{display:flex;align-items:center;justify-content:space-between;gap:6px 14px;flex-wrap:wrap;margin-bottom:4px}
+.panelHead > h2{font-family:var(--serif);font-size:18px;font-weight:500;margin:0}
+.panelHeadR{display:flex;align-items:center;gap:10px}
+.panel > .note{margin-bottom:12px}
+.clsList{display:flex;flex-direction:column;border-top:1px solid var(--line2)}
+.clsCard{
+  display:grid;grid-template-columns:minmax(120px,180px) 90px minmax(0,1fr) auto;align-items:center;gap:6px 14px;
+  padding:7px 4px;border-bottom:1px solid var(--line2);
+}
+.clsHead{display:contents;font-size:15px}
+.clsTeachers{display:flex;flex-wrap:wrap;gap:4px 6px;min-width:0}
 .clsTeachers .pkMini{padding:0 6px;margin-left:2px}
+.clsCard .rowActions{margin:0;gap:6px;flex-wrap:nowrap;justify-self:end}
+.clsCard .btn.sm,.clsCreate .btn.sm,.linkRow .btn.sm{font-size:13px;padding:4px 10px}
+.clsCard select.sel,.clsLinks select.sel{font-size:13px;padding:4px 8px}
+.clsCreate{margin-top:10px}
+.clsCreate .txt{width:240px;font-size:14px;padding:5px 10px}
+/* Linked co-teachers: a slim section at the foot of the Classes panel. */
+.clsLinks{margin-top:14px;padding-top:10px;border-top:1px solid var(--line)}
+.linkLine{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px}
+.linkLine > h3{margin:0;font-size:14px;font-weight:700;color:var(--ink)}
+.linkHow{margin-top:6px}
+.linkHow > summary{cursor:pointer;color:var(--muted);font-weight:600;font-size:13px;padding:2px 0}
+.linkHow > summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+.linkHow > .note{margin:6px 0 0;font-size:13px;line-height:1.5;color:var(--muted)}
+.vh{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+/* Who's in which class: dense rows, the email beside the name, the games on one line. */
+table.t.moveTable td{padding:4px 10px;line-height:1.25}
+table.t.moveTable th{padding-bottom:6px}
+.moveTable .who{gap:8px}
+.moveTable .who img,.moveTable .who .init{width:26px;height:26px;font-size:12px}
+.moveTable .who > div{line-height:1.25;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px}
+.moveTable .who .em{font-size:12px}
+.moveTable .noteLine{flex-basis:100%;font-size:11px;margin-top:0}
+.moveTable select.sel{font-size:13px;padding:4px 8px}
+table.t.moveTable td.listsCell{max-width:0;width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.3;font-size:14px}
+@media (max-width:900px){
+  .clsCard{grid-template-columns:minmax(0,1fr) auto}
+  .clsTeachers,.clsCard .rowActions{grid-column:1 / -1;justify-self:start}
+  .clsCard .rowActions{flex-wrap:wrap}
+}
 
 /* The Student view chooser. */
 .tPrevPop{min-width:250px}
@@ -490,54 +527,66 @@ body.teacher .ei-btn-google{border:1px solid var(--line)}
 .stuTabs{margin-bottom:16px}
 [role="tabpanel"][hidden]{display:none}
 
-/* The "Word lists" tab: the editor, and beside it two small cards. */
-.seqLayout{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:16px;align-items:start}
-.seqLayout > .panel{margin-bottom:0}
-/* The two editors, Red Words over Other lists, and the Save bar under both. */
-.seqMain{display:flex;flex-direction:column;gap:16px;min-width:0}
+/* The "Word lists" tab: the editors take the full width, Red Words over Other lists, and the Save bar under both. */
+.seqMain{display:flex;flex-direction:column;gap:10px;min-width:0}
 .seqMain > .panel{margin-bottom:0}
+.seqEditor{padding:14px 16px}
 .seqHolds{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:14px;color:var(--muted);font-weight:400;margin-left:6px}
-.seqWhich{margin:10px 0 0 !important;text-transform:uppercase;letter-spacing:.05em;font-weight:700}
-.seqWhich:first-of-type{margin-top:4px !important}
 .seqEditor h2:focus{outline:none}
+/* The heading and the percent control share one line. */
+.seqHeadRow{display:flex;align-items:center;justify-content:space-between;gap:4px 16px;flex-wrap:wrap;margin-bottom:8px}
+.seqHeadRow > h2{font-family:var(--serif);font-size:18px;font-weight:500;margin:0}
+.seqHeadRow .seqBar{margin:0;font-size:13px;gap:6px}
 .seqBar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 16px;font-size:15px}
 .seqPct{min-width:3.2em;text-align:center;font-size:17px}
 .btn.sm.seqIcon{padding:6px 11px;min-width:34px}
-.seqRows{list-style:none;margin:0 0 14px;padding:0;display:flex;flex-direction:column;gap:8px}
+.seqHeadRow .seqPct{min-width:2.8em;font-size:14px}
+.seqHeadRow .btn.sm.seqIcon{padding:3px 8px;min-width:28px}
+.seqEditor .saveNote.ok{margin:0 0 6px}
+.seqRows{list-style:none;margin:0 0 8px;padding:0;display:flex;flex-direction:column;gap:5px}
+/* One row, one line: number, title, tag, ways, then the buttons at the right. */
 .seqRow{
-  display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;
-  background:var(--panel2);border-radius:var(--r-btn);padding:12px 14px;
+  display:flex;align-items:center;gap:4px 10px;flex-wrap:wrap;
+  background:var(--panel2);border-radius:var(--r-btn);padding:6px 10px;
   border-left:4px solid transparent;
 }
 .seqRow.now{border-left-color:var(--accent);background:var(--sel-bg)}
 .seqRow.fin{background:transparent;border:1px solid var(--line2);border-left-width:4px;border-left-color:var(--good)}
 .seqNum{
-  flex:none;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;
-  font-size:13px;font-weight:700;background:var(--panel);color:var(--ink);border:1px solid var(--line);
+  flex:none;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-size:12px;font-weight:700;background:var(--panel);color:var(--ink);border:1px solid var(--line);
 }
-.seqBody{flex:1 1 320px;min-width:0}
-.seqTop{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.seqBody{flex:1 1 260px;min-width:0}
+.seqTop{display:flex;align-items:center;gap:2px 8px;flex-wrap:wrap}
 .seqName{font-size:15px}
 .seqTag{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:99px}
 .seqTag.fin{background:var(--good-bg);color:var(--good)}
 .seqTag.now{background:var(--sel-ink);color:var(--sel-bg)}
 .seqTag.later{background:var(--panel);color:var(--muted);border:1px solid var(--line)}
-.seqNote{font-size:13px;margin-top:4px}
-.seqOpen{margin-top:4px}
-.seqHeld{font-weight:600;color:var(--warn)}
-.seqWay{margin-top:8px}
-.seqLine{font-size:14px;line-height:1.45}
-.seqMeter{position:relative;height:8px;border-radius:99px;background:var(--panel);margin-top:6px;border:1px solid var(--line2)}
+.seqNote{font-size:12px}
+.seqHeld{font-weight:600;color:var(--warn);margin-top:4px}
+.seqBtns{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-left:auto}
+.seqRow .btn.sm{font-size:13px;padding:4px 10px}
+.seqRow .btn.sm.seqIcon{padding:4px 9px;min-width:30px}
+/* Under a row's header line: the Open line, each way's progress side by side, the ways editor. */
+.seqDetail{flex:1 1 100%;min-width:0;padding:0 0 2px 34px}
+.seqOpen{margin-bottom:2px}
+.seqWayGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:6px 18px;margin-top:4px}
+.seqWay{min-width:0}
+.seqLine{font-size:13px;line-height:1.4}
+.seqMeter{position:relative;height:8px;border-radius:99px;background:var(--panel);margin-top:5px;border:1px solid var(--line2)}
 .seqMeter span{position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:var(--accent)}
 .seqMeter i{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink);border-radius:2px}
-.seqBtns{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-left:auto}
 .seqWays{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
 .seqWays label.check{padding:7px 12px}
-.seqControls{display:flex;gap:10px 18px;flex-wrap:wrap;align-items:flex-end;margin:4px 0 12px}
-.seqPick{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
-.seqPick .sel{max-width:230px}
-.seqPick .btn{align-self:flex-start}
-.seqAdd{background:var(--panel2);border-radius:var(--r-btn);padding:12px 14px;margin-bottom:12px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+/* The toolbar under the rows: one wrapping line, Stop at the right end. */
+.seqControls{display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;margin:4px 0 4px}
+.seqPick{display:flex;align-items:center;gap:6px}
+.seqPick .sel{max-width:200px;font-size:13px;padding:4px 8px}
+.seqSaveSeq{display:flex;align-items:center;gap:8px}
+.seqStop{margin-left:auto}
+.seqControls .btn.sm{font-size:13px;padding:4px 10px}
+.seqAdd{background:var(--panel2);border-radius:var(--r-btn);padding:10px 12px;margin:6px 0;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
 .seqSave{
   position:sticky;bottom:14px;z-index:20;margin-top:14px;
   display:flex;gap:12px;align-items:center;flex-wrap:wrap;
@@ -547,11 +596,6 @@ body.teacher .ei-btn-google{border:1px solid var(--line)}
 .seqSave[hidden]{display:none}
 .seqCount{font-weight:700;font-size:14px;color:var(--sel-ink)}
 .seqSave .btn:last-child{margin-left:auto}
-.seqSide{display:flex;flex-direction:column;gap:12px}
-.seqSide .panel{margin-bottom:0;padding:16px}
-.seqSide h2{font-size:15px !important}
-.seqSide p{margin:4px 0}
-.seqFinList{margin:6px 0 0;padding-left:18px;font-size:14px;line-height:1.6}
 .seqNoOrder{font-size:16px;margin:6px 0 2px}
 .seqFold{margin-top:16px}
 .seqFold > summary{cursor:pointer;color:var(--muted);font-weight:600;font-size:14px;padding:6px 0}
@@ -560,7 +604,6 @@ body.teacher .ei-btn-google{border:1px solid var(--line)}
   .stuLayout{grid-template-columns:minmax(0,1fr)}
   .stuList{position:static;max-height:none;flex-direction:row;overflow-x:auto;overflow-y:hidden;padding-bottom:4px}
   .stuPick{flex:none}
-  .seqLayout{grid-template-columns:minmax(0,1fr)}
 }
 
 /* Focus a keyboard user can see: a student row in the Students table is a
@@ -609,9 +652,7 @@ table.t tbody tr.clickable:focus-visible{outline:2px solid var(--accent);outline
 .svRename{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .svRename .txt{min-width:240px}
 #svNote:focus{outline:none}
-.seqSaveSeq{display:flex;flex-direction:column;align-items:flex-start;gap:4px;margin:6px 0 10px}
-.seqSaveSeq .seqAdd{align-self:stretch}
-.seqSaveSeq .txt{min-width:260px}
+.seqNaming .txt{min-width:260px}
 
 /* ---------------- all word lists ----------------
    Read-only. Words sit in a grid of small tiles that wraps to the width
@@ -646,8 +687,8 @@ table.t tbody tr.clickable:focus-visible{outline:2px solid var(--accent);outline
 .wlWord mark{background:var(--warn-bg);color:var(--warn);border-radius:3px;padding:0 1px;font-weight:700}
 
 /* Linked co-teachers (Classes view) and the count of unanswered asks on the Classes nav item. */
-.linkRow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line)}
-.linkRow:first-of-type{border-top:0}
+.linkRow{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px}
+.linkRow b{font-size:14px}
 .tNavDot{
   margin-left:auto;min-width:18px;padding:0 5px;border-radius:9px;
   background:var(--warn-bg);color:var(--warn);font-size:11px;font-weight:700;text-align:center;line-height:18px;
