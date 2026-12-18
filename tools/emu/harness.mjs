@@ -144,6 +144,8 @@ export class Backend {
     const mask = Object.keys(data).map((k) => `updateMask.fieldPaths=${encodeURIComponent(k)}`).join("&");
     return this.#allowed(await api("PATCH", `${this.docs}/${docPath}?${mask}`, { fields: encFields(data) }, acct?.token));
   }
+  /* A delete THROUGH the rules. If it is allowed it really happens, so a loop asks only about a document it expects to survive. */
+  async canDelete(acct, docPath) { return this.#allowed(await api("DELETE", `${this.docs}/${docPath}`, undefined, acct?.token)); }
   #allowed(r) {
     if (r.ok || r.status === 404) return true;      // 404: allowed to ask, nothing there
     if (r.status === 403 || r.status === 401) return false;

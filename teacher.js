@@ -521,11 +521,18 @@
      write here is a set-merge, or a delete ({ col, id, del: true }), so a
      chunk that lands twice is harmless. */
   function commitWrites(writes){
+    /* A DELETE marker anywhere inside plain maps becomes FieldValue.delete():
+       a set-merge with { archived: { <key>: DELETE } } removes just that key
+       (Delete student uses it on a class's archived map). Arrays and
+       anything that isn't a plain object go through untouched. */
     function prep(data){
       var o = {};
       for(var k in data){
         if(!Object.prototype.hasOwnProperty.call(data, k)) continue;
-        o[k] = data[k] === DELETE ? firebase.firestore.FieldValue.delete() : data[k];
+        var v = data[k];
+        o[k] = v === DELETE ? firebase.firestore.FieldValue.delete()
+          : (v && typeof v === "object" && Object.getPrototypeOf(v) === Object.prototype) ? prep(v)
+          : v;
       }
       return o;
     }
@@ -715,6 +722,75 @@
           else localApply(s.uid, w.data);
         });
       });
+    });
+  }
+
+  /* ---------------- deleting a student ----------------
+     The admin's button, and the only thing that erases a student's practice
+     (README "Delete a student"). Archive hides and Remove from roster takes
+     the imported row; this takes every document about one student.
+
+     What goes, as data: their practice (students/{uid}, once they have signed
+     in: a pending student's uid is the made-up roster:<email>), their
+     assignment and note when there are any, their roster row, and their keys
+     in the archive map of every class that has them (both the uid and
+     roster:<email>, a `false` left by Unarchive too), so no class keeps dead
+     keys. Those keys go with a nested DELETE marker.
+
+     ONE BATCH, in this order: practice, note, roster row, assignment, then
+     the archive keys. A batch lands whole or not at all, so a failure leaves
+     the student exactly as they were, with the same button to press again;
+     there is no part-way state to design around (the six writes at most are
+     far under commitWrites' 400). The order is only the order the log reads
+     in. A document that is already gone is left out, so what the plan says
+     is what is there. Nothing for the test student, who has its own Remove,
+     and nothing for the signed-in teacher's own record. */
+  function deleteStudentBody(s){
+    var out = [];
+    if(!s || s.test || (meUid && s.uid === meUid)) return out;
+    var email = low(s.email), uid = s.uid;
+    if(!s.pending){
+      out.push({ col: "students", id: uid, del: true });
+      if(notes[uid]) out.push({ col: "notes", id: uid, del: true });
+    }
+    if(email && roster[email]) out.push({ col: "roster", id: email, del: true });
+    if(!s.pending && assignments[uid]) out.push({ col: "assignments", id: uid, del: true });
+    var keys = [uid];
+    if(email) keys.push(PENDING_PREFIX + email);
+    Object.keys(classes).sort().forEach(function(id){
+      var map = classes[id].archived || {}, patch = {}, any = false;
+      keys.forEach(function(k){
+        if(Object.prototype.hasOwnProperty.call(map, k)){ patch[k] = DELETE; any = true; }
+      });
+      if(any) out.push({ col: "classes", id: id, data: { archived: patch } });
+    });
+    return out;
+  }
+  // The page forgets them: every local copy, so the lists and counts redraw without them.
+  function dropStudentLocal(s){
+    var email = low(s.email), keys = [s.uid];
+    if(email) keys.push(PENDING_PREFIX + email);
+    delete assignments[s.uid]; delete notes[s.uid]; delete noteDrafts[s.uid]; delete picked[s.uid];
+    if(email) delete roster[email];
+    Object.keys(classes).forEach(function(id){
+      var map = classes[id].archived;
+      if(map) keys.forEach(function(k){ delete map[k]; });
+    });
+    applyArchive(everyone.filter(function(x){ return x.uid !== s.uid; }));
+  }
+  /* Read what a co-teacher may have changed since this page loaded (the
+     assignment and roster row, as Remove from roster does, and the note), so
+     nothing is left behind and the plan matches what is stored. */
+  function deleteStudent(s){
+    if(!admin || !s) return Promise.reject(new Error("not the admin"));
+    return freshen([s]).then(function(){
+      if(s.pending) return;
+      return db.collection("notes").doc(s.uid).get().then(function(snap){
+        if(snap.exists) notes[s.uid] = snap.data() || {}; else delete notes[s.uid];
+      });
+    }).then(function(){
+      var writes = deleteStudentBody(s);
+      return (writes.length ? commitWrites(writes) : Promise.resolve()).then(function(){ dropStudentLocal(s); });
     });
   }
 
@@ -1382,7 +1458,7 @@
      render, so nothing in it can disagree with the view underneath. */
   var VIEW_TITLE = {
     roster: "Students", trouble: "Trouble spots", sequences: "Saved sequences",
-    groups: "Classes", manage: "Manage"
+    lists: "All word lists", groups: "Classes", manage: "Manage"
   };
   // The views the class filter means something on.
   var FILTERED = { roster: true, trouble: true };
@@ -1533,6 +1609,7 @@
     renderChrome();
     if(view === "roster") return detailUid ? renderDetail() : renderRoster();
     if(view === "sequences") return renderSequences();
+    if(view === "lists") return renderWordLists();
     if(view === "groups") return renderGroups();
     if(view === "manage") return renderManage();
     return renderTrouble();
@@ -3230,7 +3307,16 @@
           : '<button class="btn ghost sm" id="tArchive">Archive</button>' +
             '<span class="muted tiny">Hides them from every view. Nothing is deleted; Manage → Archived brings them back.</span>') +
         '<span class="saveNote" id="tArchiveNote"></span>' +
-      "</div></div>");
+      "</div></div>") +
+
+      /* Delete is the admin's alone (the rules say so too) and not for the
+         test student, which has its own Remove. */
+      ((admin && !s.test) ? '<div class="panel"><h2>Delete</h2>' +
+        '<p class="note">Deletes their practice, lists, note and roster row for good. This can’t be undone. ' +
+        "If they sign in again, they start a new record.</p>" +
+        '<div class="rowActions"><button class="btn ghost sm" id="tDelete">Delete student</button>' +
+        '<span class="saveNote" id="tDeleteNote" role="status" aria-live="polite"></span></div>' +
+      "</div>" : "");
 
     $("tBody").innerHTML =
       '<button class="backlink" id="tBack">← All students</button>' +
@@ -3349,6 +3435,21 @@
         return loadAll();
       }).then(function(){ render(); }).catch(function(){
         note.className = "saveNote err"; note.textContent = "Didn't remove — check the network and try again.";
+      });
+    });
+    if($("tDelete")) $("tDelete").addEventListener("click", function(){
+      if(!window.confirm("Delete " + (s.name || s.email) + " for good?\n\n" +
+        (s.pending ? "They haven’t signed in, so this deletes their roster row and anything given to them."
+                   : "Their practice, lists, note and roster row are deleted. If they sign in again, they start a new record.") +
+        "\nThis can’t be undone.")) return;
+      if(!leaveDraftOk("Delete this student")) return;
+      var note = $("tDeleteNote");
+      note.className = "saveNote"; note.textContent = "Deleting…";
+      deleteStudent(s).then(function(){
+        detailUid = null;
+        render();
+      }, function(){
+        note.className = "saveNote err"; note.textContent = "Didn’t delete — check the network and try again.";
       });
     });
     if($("tSaveA")) $("tSaveA").addEventListener("click", function(){ saveStudentAssignment(s.uid); });
@@ -4714,6 +4815,92 @@
     });
   }
 
+  /* ---------------- the All word lists view ----------------
+     Read-only: every word in every list, as a student sees it. The picker
+     shows four words of a list as a reminder and nothing else did, so a
+     teacher could not see what a list actually holds. Nothing here is
+     stored and nothing is written. The words are the registry's own
+     (WordLists), never a copy: add a list to word-lists.js and it appears.
+
+     A word is shown with its syllable dots (they help a teacher read
+     "fan·tas·tic") but without the braces round a red word's heart letters
+     and the "+" before an ending, which are markup for the games. The Find
+     a word box matches the plain word, and works in place: typing hides
+     and marks what is already on the page, so the box keeps its focus. */
+  function wlShown(entry){ return String(entry).replace(/[{}+]/g, ""); }
+  function wlCount(n, one){ return n + " " + one + (n === 1 ? "" : "s"); }
+  // The shown word (dots kept) with the part that matches `q` (plain, lowercase) in <mark>.
+  function wlMarked(shown, q){
+    var plain = shown.split("\u00b7").join(""), at = q ? plain.toLowerCase().indexOf(q) : -1;
+    if(at === -1) return esc(shown);
+    var out = "", n = 0, open = false, i, ch;
+    for(i = 0; i < shown.length; i++){
+      ch = shown.charAt(i);
+      if(ch === "\u00b7"){ out += esc(ch); continue; }
+      if(n === at){ out += "<mark>"; open = true; }
+      out += esc(ch); n++;
+      if(open && n === at + q.length){ out += "</mark>"; open = false; }
+    }
+    return out + (open ? "</mark>" : "");
+  }
+  function renderWordLists(){
+    var W = window.WordLists, fams = W.families();
+    var sections = fams.map(function(f){
+      var nums = W.listNumsOf(f.key), total = 0;
+      var blocks = nums.map(function(n){
+        var id = W.idsOfList(f.key, n)[0] || W.idFor(f.key, n, f.modes[0]), l = W.byId(id), words = l ? l.words : [];
+        total += words.length;
+        return '<div class="wlList" data-wl="' + esc(f.key + "-" + n) + '">' +
+          (nums.length > 1 ? '<h3 class="wlListHead">List ' + n + " \u00b7 " + wlCount(words.length, "word") + "</h3>" : "") +
+          '<div class="wlWords">' + words.map(function(e){
+            var shown = wlShown(e);
+            return '<span class="wlWord" data-shown="' + esc(shown) + '">' + esc(shown) + "</span>";
+          }).join(" ") + "</div></div>";
+      }).join("");
+      var ways = W.offeredModesOf(f.key).map(function(m){
+        return '<span class="pill">' + esc(m.icon) + " " + esc(m.title) + "</span>";
+      }).join("");
+      return '<section class="panel wlFam" id="wl-' + esc(f.key) + '" data-wlfam="' + esc(f.key) + '">' +
+        "<h2>" + esc(f.title) + ' <span class="wlCount">' +
+          (nums.length > 1 ? wlCount(nums.length, "list") + " \u00b7 " : "") + wlCount(total, "word") + "</span></h2>" +
+        (f.description ? '<p class="note">' + esc(f.description) + "</p>" : "") +
+        (ways ? '<div class="wlModes" aria-label="Ways to play">' + ways + "</div>" : "") +
+        blocks + "</section>";
+    }).join("");
+    var jumps = fams.map(function(f){
+      return '<a class="wlJump" href="#wl-' + esc(f.key) + '">' + esc(f.title) + "</a>";
+    }).join("");
+    $("tBody").innerHTML = '<div class="panel"><h2>All word lists</h2>' +
+      '<p class="note">Every word in every list, as students see it. To give a student lists, open their page.</p>' +
+      '<div class="wlFind"><label for="wlFind" class="muted tiny">Find a word</label>' +
+      '<input class="txt" id="wlFind" type="search" autocomplete="off" spellcheck="false"></div>' +
+      '<p class="empty" id="wlNone" role="status" hidden>No list has that word.</p>' +
+      '<nav class="wlJumps" aria-label="Jump to a family of lists">' + jumps + "</nav></div>" + sections;
+
+    var box = $("wlFind"), none = $("wlNone");
+    if(!box) return;
+    box.addEventListener("input", function(){
+      var q = box.value.trim().toLowerCase().split("\u00b7").join(""), shownLists = 0;
+      Array.prototype.forEach.call(document.querySelectorAll("#tBody .wlFam"), function(fam){
+        var any = 0;
+        Array.prototype.forEach.call(fam.querySelectorAll(".wlList"), function(list){
+          var hit = 0;
+          Array.prototype.forEach.call(list.querySelectorAll(".wlWord"), function(w){
+            var shown = w.getAttribute("data-shown");
+            var m = !!q && shown.split("\u00b7").join("").toLowerCase().indexOf(q) !== -1;
+            if(m) hit++;
+            if(w.__marked || m){ w.innerHTML = m ? wlMarked(shown, q) : esc(shown); w.__marked = m; }
+          });
+          list.hidden = !!q && !hit;
+          if(!list.hidden) any++;
+        });
+        fam.hidden = !any;
+        shownLists += any;
+      });
+      none.hidden = !q || shownLists > 0;
+    });
+  }
+
   var giveWrap = null;
   var GIVE_MAX = 400;   // commitWrites' chunk: past it a batch is no longer ONE batch
   /* Close the dialog. `restore` puts focus back on the page behind it (for
@@ -5419,7 +5606,7 @@
       openGive: openGive, closeGive: closeGive, commitBodies: commitBodies,
       cleanSaved: cleanSaved, savedSequences: savedSequences, sequenceSources: sequenceSources,
       sequencePreview: sequencePreview, savedBody: savedBody, saveSequenceFor: saveSequenceFor,
-      renameSaved: renameSaved, deleteSaved: deleteSaved, renderSequences: renderSequences,
+      renameSaved: renameSaved, deleteSaved: deleteSaved, renderSequences: renderSequences, renderWordLists: renderWordLists,
       SAVED_MAX: SAVED_MAX,
       getPicked: function(){ return picked; },
       // sequences
@@ -5430,10 +5617,11 @@
       // reading again before a write
       freshen: freshen, planSig: planSig, clashes: clashes, assignmentDecides: assignmentDecides,
       rosterOutBody: rosterOutBody, removeFromRoster: removeFromRoster,
+      deleteStudentBody: deleteStudentBody, deleteStudent: deleteStudent,
       teachersAfter: teachersAfter, setClassTeachers: setClassTeachers,
       // What this page holds for one stored document (a copy), as a fake database's "stored" answer.
       peek: function(col, id){
-        var m = col === "assignments" ? assignments : col === "roster" ? roster : col === "classes" ? classes : null;
+        var m = col === "assignments" ? assignments : col === "roster" ? roster : col === "classes" ? classes : col === "notes" ? notes : null;
         return m && m[id] ? JSON.parse(JSON.stringify(m[id])) : undefined;
       },
       draftIndex: draftIndex, draftMove: draftMove, draftRemove: draftRemove, draftWays: draftWays,
