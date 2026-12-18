@@ -1328,6 +1328,7 @@
 
   /* What a student's lists look like in a table cell: the sentence, or a
      warning when there is none — that student's home page is empty. */
+  function listsTitle(ids){ return ids.length ? WordLists.describeAssignment(ids) : "Nothing yet"; }
   function listsCellHtml(ids){
     return ids.length ? esc(WordLists.describeAssignment(ids))
                       : '<span class="pill warn">nothing yet</span>';
@@ -2595,9 +2596,10 @@
     var step = d.steps[i], n = d.steps.length, title = stepTitle(step), t = esc(title);
     var stats = s.stats, kind = i < idx ? "fin" : i === idx ? "now" : "later";
     var tag = kind === "fin" ? "Finished" : kind === "now" ? "Now" : i === idx + 1 ? "Next" : "Later";
-    var body = '<div class="seqTop"><b class="seqName">' + t + '</b><span class="seqTag ' + kind + '">' + tag + "</span>" +
-      '<span class="muted tiny">' + esc(stepWays(step)) + "</span></div>";
-    var btns = "", mark = markOf(s, which);
+    // The header is one line: name, tag, ways (and, on a finished row, when and how solid). `detail` sits under it.
+    var top = '<b class="seqName">' + t + '</b><span class="seqTag ' + kind + '">' + tag + "</span>" +
+      '<span class="muted tiny">' + esc(stepWays(step)) + "</span>";
+    var detail = "", btns = "", mark = markOf(s, which);
 
     if(kind === "fin"){
       var low = null;
@@ -2608,26 +2610,27 @@
       var when = 0;
       if(saved && saved.setAt && mark && mark.of === saved.setAt && mark.at === i + 1 &&
          saved.steps[i] && JSON.stringify(saved.steps[i]) === JSON.stringify(step)) when = mark.when;
-      body += '<div class="muted seqNote">' + (when ? "Finished " + esc(dayText(when)) + " · " : "") +
-        (low ? low.solid + " of " + low.total + " solid" : "") + "</div>";
-      btns = '<button type="button" class="btn ghost sm" data-seq="goback" data-i="' + i + '" aria-label="Go back to ' + t + '">Go back to this list</button>' + takeOutBtnHtml(i, t);
+      top += '<span class="muted seqNote">' + (when ? "Finished " + esc(dayText(when)) + " · " : "") +
+        (low ? low.solid + " of " + low.total + " solid" : "") + "</span>";
+      btns = '<button type="button" class="btn ghost sm" data-seq="goback" data-i="' + i + '" aria-label="Go back to ' + t + '">Go back</button>' + takeOutBtnHtml(i, t);
     } else if(kind === "now"){
       // One way at a time: which are open to the student now (Adaptive.openIds, as their own page works it out).
-      if(step.ids.length > 1) body += '<div class="muted tiny seqOpen">' + esc(openText(step, Adaptive.openIds(step, d.bar, stats, listWords))) + "</div>";
-      body += step.ids.map(function(id){
+      if(step.ids.length > 1) detail += '<div class="muted tiny seqOpen">' + esc(openText(step, Adaptive.openIds(step, d.bar, stats, listWords))) + "</div>";
+      // Each way's progress side by side, one column per way.
+      detail += '<div class="seqWayGrid">' + step.ids.map(function(id){
         var w = wayLine(stats, id, d.bar);
         return '<div class="seqWay"><div class="seqLine">' + esc(w.text) + "</div>" + seqMeter(w) + "</div>";
-      }).join("");
-      if(d.hold && d.at === i) body += '<div class="seqNote seqHeld">Staying here until you press Move on now.</div>';
+      }).join("") + "</div>";
+      if(d.hold && d.at === i) detail += '<div class="seqNote seqHeld">Staying here until you press Move on now.</div>';
       // The list they are on can have its ways changed or be taken out, but not moved.
-      if(seqUIs[which].changing === i) body += waysEditorHtml(d, i, which);
+      if(seqUIs[which].changing === i) detail += waysEditorHtml(d, i, which);
       else {
         if(i < n - 1 || (d.hold && d.at === i)) btns = '<button type="button" class="btn sm" data-seq="moveon" aria-label="Move on now from ' + t + '">Move on now</button>';
         btns += waysBtnHtml(i, t) + takeOutBtnHtml(i, t);
       }
     } else {
       if(seqUIs[which].changing === i){
-        body += waysEditorHtml(d, i, which);
+        detail += waysEditorHtml(d, i, which);
       } else {
         btns =
           '<button type="button" class="btn ghost sm seqIcon" data-seq="up" data-i="' + i + '" aria-label="Move ' + t + ' earlier" title="Move earlier"' +
@@ -2638,7 +2641,8 @@
       }
     }
     return '<li class="seqRow ' + kind + '"><span class="seqNum" aria-hidden="true">' + (i + 1) + '</span>' +
-      '<div class="seqBody">' + body + "</div>" + (btns ? '<div class="seqBtns">' + btns + "</div>" : "") + "</li>";
+      '<div class="seqBody"><div class="seqTop">' + top + "</div></div>" + (btns ? '<div class="seqBtns">' + btns + "</div>" : "") +
+      (detail ? '<div class="seqDetail">' + detail + "</div>" : "") + "</li>";
   }
 
   /* The lists a teacher could still add: every one of the section's kind
@@ -2725,7 +2729,10 @@
     return copyChoices(s, which).filter(function(c){ return c.value === value; })[0] || null;
   }
 
-  function seqControlsHtml(s, d, which){
+  /* One wrapping toolbar under the rows: Add a list, a saved sequence, copy
+     from another student, Save this sequence, and (right end) Stop. The add
+     panel and the name-it box open under it. */
+  function seqControlsHtml(s, d, which, stopHtml){
     var others = copyChoices(s, which), ui = seqUIs[which];
     return '<div class="seqControls">' +
       '<button type="button" class="btn ghost sm" data-seq="add-open"' + (ui.adding ? ' aria-expanded="true"' : ' aria-expanded="false"') + ">Add a list</button>" +
@@ -2733,34 +2740,41 @@
         '<select class="sel" id="' + sid(which, "seqReady") + '">' + sourceOptionsHtml(sequenceSources(false, KINDS[which])) +
         '</select><button type="button" class="btn ghost sm" data-seq="ready-go">Use it</button></span>' +
       (others.length
-        ? '<span class="seqPick"><label class="muted tiny" for="' + sid(which, "seqCopy") + '">Copy from another student</label>' +
+        ? '<span class="seqPick"><label class="muted tiny" for="' + sid(which, "seqCopy") + '">Copy from<span class="vh"> another student</span></label>' +
           '<select class="sel" id="' + sid(which, "seqCopy") + '">' + others.map(function(c){
             return '<option value="' + esc(c.value) + '">' + esc(c.label) + "</option>";
           }).join("") + '</select><button type="button" class="btn ghost sm" data-seq="copy-go">Copy</button></span>'
         : "") +
-      "</div>" + (ui.adding ? addPanelHtml(d, which) : "") + saveSeqHtml(s, d, which);
+      saveSeqHtml(s, d, which) + (stopHtml || "") +
+      "</div>" + (ui.adding ? addPanelHtml(d, which) : "") + saveNameHtml(s, d, which);
   }
   /* Keep what is on the screen for the whole class. A student in no class has
      nowhere to keep it, so the button is there but says why it can't be
      used, rather than failing when pressed. */
+  function saveCanOf(s, d){ var cid = studentClass(s.uid); return !!cid && d.steps.length > 0; }
   function saveSeqHtml(s, d, which){
-    var cid = studentClass(s.uid), can = !!cid && d.steps.length > 0, ui = seqUIs[which];
+    var cid = studentClass(s.uid), can = saveCanOf(s, d), ui = seqUIs[which];
     var why = !cid ? "This student isn’t in a class yet, and sequences are kept with a class. Put them in one first."
             : !d.steps.length ? "Add a list first." : "";
     var full = cid && Object.keys(classes[cid].sequences || {}).length >= SAVED_MAX;
     var whyId = sid(which, "seqSaveWhy");
-    return '<div class="seqSaveSeq"><button type="button" class="btn ghost sm" data-seq="savedo-open"' +
+    return '<span class="seqSaveSeq"><button type="button" class="btn ghost sm" data-seq="savedo-open"' +
         ' aria-expanded="' + (ui.naming && can ? "true" : "false") + '"' +
         (can && !full ? "" : " disabled") + (why ? ' aria-describedby="' + whyId + '"' : "") + ">Save this sequence</button>" +
       (why ? '<span class="muted tiny" id="' + whyId + '">' + esc(why) + "</span>"
            : full ? '<span class="muted tiny" id="' + whyId + '">' + esc(className(cid)) + " already has " + SAVED_MAX + " saved sequences. Delete one first.</span>"
            : '<span class="muted tiny">for ' + esc(className(cid)) + "</span>") +
-      (ui.naming && can ? '<div class="seqAdd"><label class="muted tiny" for="' + sid(which, "seqName") + '">Name it</label>' +
-        '<input class="txt seqNameBox" id="' + sid(which, "seqName") + '" maxlength="' + SAVED_NAME_MAX + '" placeholder="e.g. Red Words, Lists 1 to 10">' +
-        '<div class="rowActions"><button type="button" class="btn sm" data-seq="savedo-go">Save</button>' +
-        '<button type="button" class="btn ghost sm" data-seq="savedo-cancel">Cancel</button>' +
-        '<span class="saveNote err" id="' + sid(which, "seqSavedNote") + '" role="status"></span></div></div>' : "") +
-      "</div>";
+      "</span>";
+  }
+  // The name-it box, opened under the toolbar by Save this sequence.
+  function saveNameHtml(s, d, which){
+    var ui = seqUIs[which];
+    if(!(ui.naming && saveCanOf(s, d))) return "";
+    return '<div class="seqAdd seqNaming"><label class="muted tiny" for="' + sid(which, "seqName") + '">Name it</label>' +
+      '<input class="txt seqNameBox" id="' + sid(which, "seqName") + '" maxlength="' + SAVED_NAME_MAX + '" placeholder="e.g. Red Words, Lists 1 to 10">' +
+      '<div class="rowActions"><button type="button" class="btn sm" data-seq="savedo-go">Save</button>' +
+      '<button type="button" class="btn ghost sm" data-seq="savedo-cancel">Cancel</button>' +
+      '<span class="saveNote err" id="' + sid(which, "seqSavedNote") + '" role="status"></span></div></div>';
   }
 
   /* One section's editor: "Red Words" or "Other lists", with what it holds
@@ -2774,17 +2788,17 @@
     // Beside the name, what it holds: for Red Words just how many; for Other lists the families too.
     var holds = which ? holdsText(d.steps) : n + (n === 1 ? " list" : " lists");
     var head = esc(name) + (n ? ' <span class="seqHolds">' + esc(holds) + "</span>" : "");
-    var stop = plan ? '<div class="rowActions"><button type="button" class="btn ghost sm" data-seq="stop">Stop using this sequence</button></div>' : "";
-    return '<div class="panel seqEditor" data-which="' + which + '"><h2 id="' + sid(which, "seqHead") + '" tabindex="-1">' + head + "</h2>" +
-      '<p class="saveNote ok" id="' + sid(which, "seqFlash") + '" role="status" aria-live="polite"></p>' +
+    var stop = plan ? '<button type="button" class="btn ghost sm seqStop" data-seq="stop">Stop using this sequence</button>' : "";
+    return '<div class="panel seqEditor" data-which="' + which + '"><div class="seqHeadRow"><h2 id="' + sid(which, "seqHead") + '" tabindex="-1">' + head + "</h2>" +
       '<div class="seqBar" aria-live="polite">A list is finished when ' +
         '<button type="button" class="btn ghost sm seqIcon" data-seq="bar-" aria-label="Lower the percent for ' + esc(name) + '"' + (d.bar <= 0.5 ? " disabled" : "") + ">−</button>" +
         '<b class="seqPct" id="' + sid(which, "seqPct") + '">' + bar + '%</b>' +
         '<button type="button" class="btn ghost sm seqIcon" data-seq="bar+" aria-label="Raise the percent for ' + esc(name) + '"' + (d.bar >= 1 ? " disabled" : "") + ">+</button>" +
-        " of its words are solid.</div>" +
+        " of its words are solid.</div></div>" +
+      '<p class="saveNote ok" id="' + sid(which, "seqFlash") + '" role="status" aria-live="polite"></p>' +
       (n ? '<ol class="seqRows" id="' + sid(which, "seqRows") + '">' + rows + "</ol>"
          : '<p class="muted">No lists yet. Start from Sounding it out or a saved sequence, copy another student’s, or add a list.</p>') +
-      seqControlsHtml(s, d, which) + stop + (extra || "") + "</div>";
+      seqControlsHtml(s, d, which, stop) + (extra || "") + "</div>";
   }
   /* Red Words for a student who has none: one button. It fills the section
      with every red list in order, Cards and Say it (the ready-made "Red
@@ -2836,24 +2850,8 @@
         '<button type="button" class="btn ghost sm" data-seq="discard">Discard</button>' +
         '<button type="button" class="btn sm" data-seq="save"' + (canSave ? "" : " disabled") + ">Save</button></div>";
 
-    // Beside it: the list they are on in each, and the ones they have finished.
-    var side = "", shown = [d, d2].filter(function(x){ return x && x.steps.length; });
-    if(shown.length){
-      var nowCards = "", fin = [];
-      shown.forEach(function(x){
-        var i = draftIndex(x), nx = x.steps.length, cur = i < nx ? x.steps[i] : null;
-        nowCards += '<p class="muted tiny seqWhich">' + esc(SECTION_NAME[x.which]) + "</p>" + (cur
-          ? "<p><b>" + esc(stepTitle(cur)) + "</b></p><p class=\"muted tiny\">" + esc(stepWays(cur)) + " · list " + (i + 1) + " of " + nx + "</p>"
-          : "<p><b>Finished every list</b></p><p class=\"muted tiny\">Add the next ones.</p>");
-        fin = fin.concat(x.steps.slice(0, Math.min(i, nx)));
-      });
-      side = '<aside class="seqSide">' +
-        '<div class="panel mini"><h2>On now</h2>' + nowCards + "</div>" +
-        '<div class="panel mini"><h2>Finished lists</h2>' + (fin.length
-          ? '<ul class="seqFinList">' + fin.map(function(st){ return "<li>" + esc(stepTitle(st)) + "</li>"; }).join("") + "</ul>"
-          : '<p class="muted tiny">None yet.</p>') + "</div></aside>";
-    }
-    return '<div class="seqLayout"><div class="seqMain">' + main + "</div>" + side + "</div>";
+    // The list they are on and the ones they finished are tagged in the rows themselves (Now, Finished).
+    return '<div class="seqMain">' + main + "</div>";
   }
 
   /* Redraw the tab and put focus back near where the person was. `focus`
@@ -3943,31 +3941,34 @@
     var taken = {};
     links.forEach(function(l){ taken[l.partner] = true; });
     var pick = approved.filter(function(e){ return e !== me && !taken[e]; });
+    // Each link is one inline chip group; its longer sentence stays for a screen reader and a hover.
     var rows = links.slice().sort(function(a, b){
       return low(teacherName(a.partner)) < low(teacherName(b.partner)) ? -1 : 1;
     }).map(function(l){
       var who = esc(teacherName(l.partner)), id = esc(l.id);
-      if(l.accepted) return '<div class="linkRow"><span class="pill good">Linked</span> <b>' + who + "</b>" +
-        '<span class="muted tiny">You share the classes you each made.</span>' +
-        '<button type="button" class="btn ghost sm" data-unlink="' + id + '">Unlink</button></div>';
-      if(l.from === me) return '<div class="linkRow"><span class="pill">Waiting</span> <b>' + who + "</b>" +
-        '<span class="muted tiny">hasn’t accepted yet.</span>' +
-        '<button type="button" class="btn ghost sm" data-unlink="' + id + '">Cancel</button></div>';
-      return '<div class="linkRow"><span class="pill warn">Asks to link</span> <b>' + who + "</b>" +
-        '<span class="muted tiny">wants to share the classes you each made.</span>' +
+      function chip(pill, why, btns){
+        return '<span class="linkRow" title="' + esc(why) + '">' + pill + " <b>" + who + "</b>" +
+          '<span class="vh">' + esc(why) + "</span>" + btns + "</span>";
+      }
+      if(l.accepted) return chip('<span class="pill good">Linked</span>', "You share the classes you each made.",
+        '<button type="button" class="btn ghost sm" data-unlink="' + id + '">Unlink</button>');
+      if(l.from === me) return chip('<span class="pill">Waiting</span>', "hasn’t accepted yet.",
+        '<button type="button" class="btn ghost sm" data-unlink="' + id + '">Cancel</button>');
+      return chip('<span class="pill warn">Asks to link</span>', "wants to share the classes you each made.",
         '<button type="button" class="btn sm" data-acceptlink="' + id + '">Accept</button>' +
-        '<button type="button" class="btn ghost sm" data-unlink="' + id + '">Decline</button></div>';
+        '<button type="button" class="btn ghost sm" data-unlink="' + id + '">Decline</button>');
     }).join("");
-    return '<div class="panel" id="tLinks"><h2>Linked co-teachers</h2>' +
-      '<p class="note">Link with a co-teacher to share the classes you each <b>made</b>, now and later. ' +
-      "A class another teacher made stays theirs to share. They accept first. Unlinking stops new sharing; classes you already share stay shared.</p>" +
+    // A slim section at the foot of the Classes panel, not a panel of its own.
+    return '<div class="clsLinks" id="tLinks"><div class="linkLine"><h3>Linked co-teachers</h3>' +
       rows +
-      '<div class="rowActions"' + (rows ? ' style="margin-top:12px"' : "") + ">" +
-        (pick.length ? '<select class="sel" id="tLinkPick" aria-label="Link with a co-teacher">' +
-          '<option value="">Link with a co-teacher…</option>' + pick.map(function(e){
-            return '<option value="' + esc(e) + '">' + esc(teacherName(e)) + "</option>";
-          }).join("") + "</select>" : (rows ? "" : '<span class="muted tiny">No other teachers on the site yet. The admin adds them.</span>')) +
-        '<span class="saveNote' + (linkNote.err ? " err" : "") + '" id="tLinkNote">' + esc(linkNote.text) + "</span></div>" +
+      (pick.length ? '<select class="sel" id="tLinkPick" aria-label="Link with a co-teacher">' +
+        '<option value="">Link with a co-teacher…</option>' + pick.map(function(e){
+          return '<option value="' + esc(e) + '">' + esc(teacherName(e)) + "</option>";
+        }).join("") + "</select>" : (rows ? "" : '<span class="muted tiny">No other teachers on the site yet. The admin adds them.</span>')) +
+      '<span class="saveNote' + (linkNote.err ? " err" : "") + '" id="tLinkNote">' + esc(linkNote.text) + "</span></div>" +
+      '<details class="linkHow"><summary>How linking works</summary>' +
+      '<p class="note">Link with a co-teacher to share the classes you each <b>made</b>, now and later. ' +
+      "A class another teacher made stays theirs to share. They accept first. Unlinking stops new sharing; classes you already share stay shared.</p></details>" +
     "</div>";
   }
 
@@ -4066,34 +4067,25 @@
       return "<tr><td>" + whoHtml(s) + "</td>" +
         '<td><select class="sel" data-class-for="' + esc(s.uid) + '" aria-label="Class for ' + esc(s.name || s.email) + '">' +
           classOptions(mineCls, opts, mineCls ? "" : "— no class —") + "</select></td>" +
-        '<td class="listsCell">' + listsCellHtml(effectiveLists(s.uid).ids) + "</td></tr>";
+        '<td class="listsCell" title="' + esc(listsTitle(effectiveLists(s.uid).ids)) + '">' + listsCellHtml(effectiveLists(s.uid).ids) + "</td></tr>";
     }).join("");
 
+    var onRoster = Object.keys(roster).length;
     $("tBody").innerHTML =
-      '<div class="panel"><h2>Import a roster</h2>' +
-        '<p class="note">Drop or paste whatever your student information system exports, and choose the class. ' +
-        "Every student shows up before they ever sign in. Re-importing updates rows and never deletes one.</p>" +
-        '<div class="rowActions"><button class="btn sm" id="tImport">📋 Import roster</button>' +
-        '<span class="muted tiny">' + (Object.keys(roster).length
-          ? Object.keys(roster).length + " on the roster now"
-          : "nothing imported yet") + "</span></div>" +
-      "</div>" +
-
-      '<div class="panel"><h2>' + (admin ? "Classes" : "Your classes") + "</h2>" +
-        '<p class="note">A class is a group of students and the teachers who share them — "P3 Intensive". ' +
-        "Everyone on a class sees its students, and any of them can add or remove a co-teacher. " +
-        "Who is a teacher on the site is up to the admin. A class decides who sees a student, never what the student sees.</p>" +
-        (cards ? '<div class="clsGrid">' + cards + "</div>" : '<div class="empty">No classes yet.</div>') +
-        '<div class="rowActions" style="margin-top:14px"><input class="txt" id="tAddClass" placeholder="New class, e.g. P3 Intensive" aria-label="New class name" style="width:240px"> ' +
+      '<div class="panel" id="tClasses"><div class="panelHead"><h2>' + (admin ? "Classes" : "Your classes") + "</h2>" +
+        '<div class="panelHeadR"><span class="muted tiny">' + (onRoster ? onRoster + " on the roster now" : "nothing imported yet") + "</span>" +
+        '<button class="btn sm" id="tImport">📋 Import roster</button></div></div>' +
+        '<p class="note">Everyone on a class sees its students. A class never changes what a student sees.</p>' +
+        (cards ? '<div class="clsList">' + cards + "</div>" : '<div class="empty">No classes yet.</div>') +
+        '<div class="rowActions clsCreate"><input class="txt" id="tAddClass" placeholder="New class, e.g. P3 Intensive" aria-label="New class name"> ' +
         '<button class="btn sm" id="tAddClassBtn">Create class</button>' +
         '<span class="saveNote" id="tClassNote"></span></div>' +
+        linksPanelHtml(approved) +
       "</div>" +
-
-      linksPanelHtml(approved) +
 
       (students.length ? '<div class="panel"><h2>Who’s in which class</h2>' +
         '<p class="note">Changes save as soon as you pick. Their games, note and practice go with them.</p>' +
-        '<div class="tableScroll"><table class="t"><thead><tr><th>Student</th><th>Class</th><th>Games</th></tr></thead>' +
+        '<div class="tableScroll"><table class="t moveTable"><thead><tr><th>Student</th><th>Class</th><th>Games</th></tr></thead>' +
         "<tbody>" + moveRows + "</tbody></table></div></div>" : "");
 
     function say(t, err){
@@ -4119,7 +4111,7 @@
         setClassTeachers(id, classes[id].teachers.concat([who])).then(function(){ render(); }, fail);
       });
     });
-    $("tBody").querySelector(".panel + .panel").addEventListener("click", function(e){
+    $("tClasses").addEventListener("click", function(e){
       var b = e.target.closest ? e.target.closest("[data-unco],[data-rename],[data-delclass]") : null;
       if(!b) return;
       if(b.hasAttribute("data-unco")){

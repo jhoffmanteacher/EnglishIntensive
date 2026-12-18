@@ -2551,13 +2551,27 @@ The views:
   (not in `FILTERED`): a word list belongs to no class. Retired modes are not
   shown, as in the picker. The nav label is *All word lists* because a
   student's page already has a *Word lists* tab.
-- **Classes** — roster import (into a class — see above), a card per class
-  with its size and teachers (add a co-teacher from the approved list,
-  remove one while more than one is left, rename, delete when empty),
-  *Create class*, *Linked co-teachers* (ask, accept, unlink — see
-  "Linked co-teachers" above), and a *Who's in which class* table that moves a student
-  as soon as you pick. A class decides who sees a student, never what the
-  student sees.
+- **Classes** — built to fit a screen without scrolling past boxes. One
+  panel (`#tClasses`): its header line holds the title at the left and *"24 on
+  the roster now"* with **Import roster** (`#tImport`, roster import into a
+  class — see above) at the right; one short line (*"Everyone on a class sees
+  its students. A class never changes what a student sees."*); **one row per
+  class** (still `.clsCard`, a grid: name · size · teachers · add a co-teacher
+  from the approved list / rename / delete when empty; remove a co-teacher
+  with its × while more than one is left); *Create class* as one row at the
+  foot; and at the very foot a slim **Linked co-teachers** section (`#tLinks`,
+  *Linked co-teachers* — ask, accept, unlink — see "Linked co-teachers" above):
+  its heading and each link as an inline chip group on one wrapping line
+  (*Linked · Maya Ortiz · Unlink*), the pick box at the end, and the long
+  explanation behind a `<details>` (*How linking works*, same text). A link's
+  one-line sentence (*You share the classes you each made.*) is kept as a
+  hover title and visually hidden text (`.vh`) rather than shown. The click
+  handler for unco / rename / delete is bound to `#tClasses` by id, not to
+  "the second panel" as before the import panel went. Then a *Who's in which
+  class* table that moves a student as soon as you pick: dense rows, the email
+  beside the name, the note line small under it, and the **Games** cell on one
+  line with an ellipsis and its full text in `title` (`table.t.moveTable`).
+  A class decides who sees a student, never what the student sees.
 - **Manage** — one page, one section at a time behind a row of tabs: a
   real `role="tablist"` (arrows, Home and End move between tabs), the open
   one remembered in `localStorage` (`ei.manage.section`).
@@ -3073,15 +3087,19 @@ row — and a **Student view** button for this student. Three tabs, a real
 `role="tablist"` (arrows, Home and End move between them):
 
 - **Word lists** (opens first). Always two sections, one under the other:
-  **Red Words**, then **Other lists**, each its own sequence editor; beside
-  them a card for the list they are on (in each, named) and one for the lists
-  they have finished.
+  **Red Words**, then **Other lists**, each its own sequence editor, full width.
+  There are no side cards: *which list they are on* and *which they finished*
+  are the **Now** and **Finished** tags on the rows (the old "On now" and
+  "Finished lists" cards said nothing the rows did not). Layout is meant to
+  save scrolling (teacher, 2026-12-18: *"managing lists has options all over
+  the place and a lot of scrolling for each student"*): tight padding, one
+  line per row, one toolbar per editor.
 - **All practice data.** The numbers, *What goes wrong*, *Hardest words*,
   *Reading rate* and *By list* — what the page always held.
 - **Notes and class.** *Notes*, *Class*, *Roster row* and *Archive*, unchanged,
   and, for the admin only, *Delete* (see "Delete a student").
 
-Below 900px the columns stack.
+Below 900px the student list becomes a strip and rows and toolbars wrap.
 
 **The two sections.** Each editor is headed with its name and, in small type
 beside it, what it holds — **Red Words** *10 lists*; **Other lists** given
@@ -3098,12 +3116,23 @@ teacher pressing something. After that it is the same editor as Other lists.
 list, Use a saved sequence, Copy from another student). In Red Words, *Add a
 list* offers only red lists; in Other lists, only the rest.
 
-**An editor.** One row per list,
-top to bottom, numbered. A **finished** row says which list, the ways it is
+**An editor.** The heading line holds the section name and what it holds at
+the left and the percent control (*"A list is finished when [−] 90% [+] of its
+words are solid."*, small, same ids and `aria-live`) at the right. Then one row
+per list, top to bottom, numbered, **each one line** when not open
+(`.seqRow` is a wrapping flex row: number · title · tag · the ways in muted
+small type, then `.seqBtns` pushed right; it wraps only when truly too
+narrow). A **finished** row says which list, the ways it is
 played in words (*"Say it · Cards"*), and *"Finished 14 Nov · 19 of 20 solid"*
+on the same line
 (the date is `seq.when`, which is only the latest move, so earlier finished rows
-show the count alone), with **Go back to this list**. The row they are on is
-marked **Now**: when it has more than one way, one line saying which are open to
+show the count alone), with **Go back** — the visible text is short, the
+`aria-label` is still *"Go back to Red Words · List 1"* and names the list. The row they are on is
+marked **Now**; its header line is like any other (buttons at the right of the
+title), and under it, in `.seqDetail`, come the open line and the ways' progress
+**side by side** (`.seqWayGrid`, one column per way,
+`repeat(auto-fit, minmax(220px, 1fr))`, each the `wayLine` text with its meter
+under it). When it has more than one way, one line saying which are open to
 the student — *"Open: Match It, Say it · Next: Cards"* (*"· Next: Say it, then
 Cards"* when two are waiting; just *"Open: …"* once all are), from the same
 `Adaptive.openIds` the student's page runs — then a bar for each way of playing,
@@ -3123,7 +3152,7 @@ list: the site sets it.
 
 **Take out works on every row** (the teacher, 2026-12-18: *"add a delete list for students to
 remove assigned lists even if they aren't finished"*): a later row, the Now row, or a
-finished row (which has **Go back to this list** beside it). It edits the draft like any other
+finished row (which has **Go back** beside it). It edits the draft like any other
 button, so nothing is written until Save, and **Discard** puts the list back. It never touches
 the student's practice record: their stats stay under the list's id, so a list added again later
 has its history. `draftRemove(d, i, idx)` in `teacher.js`:
@@ -3147,15 +3176,21 @@ has its history. `draftRemove(d, i, idx)` in `teacher.js`:
   Red Words keeps its editor with *"No lists yet"* until Save, then shows **Give Red Words**).
   Save stays pressable for an emptied sequence.
 
-Under the rows: **Add a list** (one list not already there, at least
+Under the rows is **one wrapping toolbar** (`seqControlsHtml`): **Add a list**,
+*Use a saved sequence* + **Use it**, *Copy from* (*another student*, visually hidden so the
+label's full text stays) + **Copy**, **Save this sequence** with *for Period 1*, and, at
+the right end, **Stop using this sequence** (when the section has a stored
+sequence). The add panel, the ways editor and the name-it box open *below*
+the toolbar or the row, as before (`saveSeqHtml` is the inline button,
+`saveNameHtml` the box). The controls, in order: **Add a list** (one list not already there, at least
 one way ticked, the boxes in the teaching order; Say it starts ticked and can
 be unticked, and the other ticks start as a copy of the step above when
 it is the same family; the chooser opens on the next list of that family),
 **Use a saved sequence** (the section's own ready-made one, then each class's
 saved ones — *Saved sequences*, below) and **Copy from another student** (each
 other student's sequence of the same kind, by name), and **Save this sequence**
-to keep that section's sequence for the whole class. Above
-the rows: *"A list is finished when [−] 90% [+] of its words are solid."* in
+to keep that section's sequence for the whole class. The percent control
+(top right of the editor) moves in
 steps of 5 from 50 to 100; changing it redraws the counts at once.
 
 The two ready-made sequences are built from the library when asked for, not
@@ -3173,8 +3208,8 @@ nothing, and the line under the heading says why: *"Nothing added: “Red Words 
 and 2” has no other lists."* (or *"… has no Red Words lists."*), or *"Nothing
 added: every list in it is already in this sequence."*
 
-**Move on now** sets `at` to the next step and takes `hold` off. **Go back to
-this list** sets `at` to that step and puts `hold` on, and the row reads
+**Move on now** sets `at` to the next step and takes `hold` off. **Go back**
+(on a finished row) sets `at` to that step and puts `hold` on, and the row reads
 *"Staying here until you press Move on now."*
 
 **Each section on its own.** Each has its own percent, rows, Move on now, Go

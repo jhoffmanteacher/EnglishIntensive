@@ -5309,7 +5309,7 @@
       eq("one row per list", body.querySelectorAll(".seqRow").length, 3);
       eq("…the first finished, the second Now, the third Next",
          Array.prototype.map.call(body.querySelectorAll(".seqTag"), function(t){ return t.textContent; }).join(","), "Finished,Now,Next");
-      eq("a finished step offers Go back to this list", body.querySelector('.seqRow.fin [data-seq="goback"]').textContent, "Go back to this list");
+      eq("a finished step offers Go back (short on the row, the full name in its label below)", body.querySelector('.seqRow.fin [data-seq="goback"]').textContent, "Go back");
       eq("…naming the list for a screen reader", body.querySelector('.seqRow.fin [data-seq="goback"]').getAttribute("aria-label"), "Go back to Red Words · List 1");
       eq("a finished step shows its date and its count",
          /^Finished .+ · 19 of 20 solid$/.test(body.querySelector(".seqRow.fin .seqNote").textContent), true);
@@ -5327,8 +5327,8 @@
       eq("the only later step can't move any further", body.querySelector('.seqRow.later [data-seq="up"]').disabled && body.querySelector('.seqRow.later [data-seq="down"]').disabled, true);
       eq("the percent is shown, in steps", body.querySelector("#seqPct").textContent, "90%");
       eq("nothing has changed so no save bar", body.querySelector("#seqSave").hidden, true);
-      eq("beside the editor: the list they are on and the ones finished", body.querySelectorAll(".seqSide .panel").length, 2);
-      eq("…the finished card names the finished list", body.querySelector(".seqFinList li").textContent, "Red Words · List 1");
+      eq("no side cards: the editor takes the full width", body.querySelectorAll(".seqSide, .seqLayout").length, 0);
+      eq("…the finished list is named in its own row, tagged Finished", body.querySelector(".seqRow.fin .seqName").textContent + "/" + body.querySelector(".seqRow.fin .seqTag").textContent, "Red Words · List 1/Finished");
 
       // Edit through the buttons themselves.
       body.querySelector('[data-seq="bar-"]').click();
@@ -6179,8 +6179,8 @@
       eq("each has its own Stop", Array.prototype.map.call(body.querySelectorAll('[data-seq="stop"]'), function(b){ return b.textContent; }).join(","), "Stop using this sequence,Stop using this sequence");
       eq("…its own percent, labelled with its name", eds[1].querySelector('[data-seq="bar-"]').getAttribute("aria-label"), "Lower the percent for Other lists");
       eq("there is no Give Red Words when they have Red Words", !!body.querySelector('[data-seq="give-red"]'), false);
-      eq("beside them, On now names each", Array.prototype.map.call(body.querySelectorAll(".seqWhich"), function(p){ return p.textContent; }).join(","), "Red Words,Other lists");
-      eq("…and the finished lists of both", Array.prototype.map.call(body.querySelectorAll(".seqFinList li"), function(li){ return li.textContent; }).join(","),
+      eq("the Now list of each section is tagged in its own editor", Array.prototype.map.call(body.querySelectorAll(".seqEditor"), function(ed){ return ed.querySelectorAll(".seqRow.now").length; }).join(","), "1,1");
+      eq("…and the finished lists of both are the Finished rows", Array.prototype.map.call(body.querySelectorAll(".seqRow.fin .seqName"), function(li){ return li.textContent; }).join(","),
          "Red Words · List 1," + W4.byId(TB1).listTitle);
       eq("a finished row in Other lists shows the date from its own mark (seq2)", /^Finished .+ · 28 of 28 solid$/.test(eds[1].querySelector(".seqRow.fin .seqNote").textContent), true);
       eq("nothing to save on opening", body.querySelector("#seqSave").hidden + "/" + T.seqDirty(), "true/false");
