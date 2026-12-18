@@ -3409,7 +3409,7 @@ therefore stored at `roster/{email}`, keyed by the thing both sides of a
 first sign-in agree about.
 
 `GameCore.parseRoster` reads what it is given rather than a format, because
-an SIS export is never the same twice: comma, tab or semicolon (sniffed);
+an SIS export is never the same twice: comma, tab, semicolon or pipe (see *Real exports* below);
 quoted fields with commas inside names; a BOM; Windows line endings; `Perm
 ID` or `Local ID` or `Student Number` or `ID Number` or `Student ID #`
 (`normHeader` reads `#`, `No.` and `Num` after a word as *number*); one
@@ -3419,7 +3419,51 @@ at all it reads the columns by shape — the all-digits column is the ID, the
 wordy one is the name, the one- or two-digit one is the period. The period
 only ever picks a class (see above) and is not stored. Any other column is
 ignored: which games a student gets is chosen on the dashboard, not in the
-export.
+export. An ID written with one leading `#` (`#828758`, `# 828758`) is read as the number after it, wherever an ID value is read or shape-tested (`stripHash`); a short `#3` still isn't an ID by shape, and a bare `#` *header* is read as the ID only when its values look like student IDs (4+ digits, all different), so a 1, 2, 3… row counter stays out. One leading 1–2 digit number and a space before a name (`09 Angulo`, a grade or seat number) is dropped (`stripLead`), including when picking the name column by shape.
+
+**Real exports (title lines, repeats, Excel).** An SIS export is often a
+printed report saved as a file: "Class Roster", "Teacher: Smith", "Period 3"
+and the school's name sit *above* the header, page 2 repeats the header, and
+the end says "Total students: 28". The reader on the teacher's other site
+(`ROSTER READER` in teachertools' `phone-pocket-poster.html`, which only reads
+names) already coped with that, and `parseRoster` took its ideas from it:
+
+- **Delimiter by consistency** (`bestDelimiter`). Tab, comma, semicolon and
+  pipe are each scored over the first 25 non-blank lines by how often they
+  split a line into the same number of cells (outside quotes). Sniffing only
+  the first line was fooled by a title line, which is now outvoted by the
+  rows under it. A tie goes to tab, then comma: names pasted out of a
+  spreadsheet hold commas ("Ruiz, Ana"), and tabs in a CSV are rare.
+- **The header is found, not assumed to be row 0** (`findHeaderRow`): the first
+  of the first 12 non-bad rows that `looksLikeHeader` accepts; failing that,
+  the by-shape test (`headerByShape`) from each of them, but only on a row
+  as full as any row under it (a title line has fewer cells) with no
+  ID-shaped value in any row above it. Last, the old test on row 0. Rows
+  above the header are skipped without a word, and rows keep their real
+  line in the file, so an error still says the right line. A header on row
+  0 behaves exactly as before.
+- **Repeats and footers** (`isNoiseRow`): below the header, a row that is the
+  header again or whose first cell starts with a title/footer word
+  (`ROSTER_JUNK`, teachertools' `JUNK`: *Page 2*, *Total*, *Printed*,
+  *Teacher*, *Class Roster*…) is skipped silently, **only when the row has no
+  ID-shaped value** (four or more digits after one `#`, or `<digits>@seq.org`).
+  A real student row is never dropped without a word, whatever their name
+  looks like (*Grade Reyes, 828758* is kept). The same junk test runs on a
+  file with no header at all.
+- The quote-mismatch check in `readRows` measures the table's width from
+  the widest of the first dozen rows, not the first: a one-cell title line
+  would have made every quoted line break look like a new row.
+
+**Excel (.xlsx).** The file input in `teacher.js` (`xlsxToRows`) opens the
+workbook itself: a zip, read by hand, each part inflated with the browser's
+`DecompressionStream("deflate-raw")`, first sheet only, shared and inline
+strings. No library, nothing for the CSP to allow. The sheet's rows become
+tab-separated text (`GameCore.tableToText`, pure and tested; a cell with a
+tab, quote or line break is quoted CSV-style) which is put in the paste box
+and read like any pasted roster. Empty sheet rows stay empty lines, so an
+error's "line" is the row number in Excel. PDF (which teachertools reads
+with pdf.js from a CDN) is not ported: the CSP allows no outside scripts.
+A file that can't be read gets one plain line under the box.
 
 A value shaped like a period is read as one (`Period 3`, `Per. 03` and `3rd`
 are 3, `1st Period` is 1, `2b` is 2B, `P1(A)` is 1A and `1(A-E)` is 1), so 2A

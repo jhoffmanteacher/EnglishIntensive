@@ -1496,19 +1496,45 @@ window.GameCore = (function(){
     period: ["period","per","pd","section","class","block"]
   };
 
-  // Comma, tab or semicolon, whichever the first real line has most of
-  // outside its quotes. Sniffed rather than configured: nobody exporting a
-  // roster knows or cares which one their system used.
-  function sniffDelimiter(line){
-    var counts = { ",":0, "\t":0, ";":0 }, inQ = false, i, ch;
+  /* Which delimiter an export used, found the way the teachertools roster
+     reader finds it: each of tab, comma, semicolon and pipe is scored over
+     the first 25 non-blank lines by how consistently it splits them into
+     the same number of cells (outside quotes). Sniffing the first line
+     alone was fooled by a title line above the header ("Sequoia High
+     School, Period 3"); one such line is outvoted by the thirty rows
+     under it, and a title with no delimiter at all counts for nothing.
+     A tie goes to tab, then comma: names pasted out of a spreadsheet have
+     commas in them ("Ruiz, Ana"), and tabs in a CSV are rare. */
+  function fieldCount(line, d){
+    var n = 1, inQ = false, cellStart = true, i, ch;
     for(i=0;i<line.length;i++){
       ch = line.charAt(i);
-      if(ch === '"'){ inQ = !inQ; continue; }
-      if(!inQ && has(counts, ch)) counts[ch]++;
+      if(inQ){
+        if(ch === '"'){ if(line.charAt(i+1) === '"') i++; else inQ = false; }
+        continue;
+      }
+      if(ch === '"' && cellStart){ inQ = true; cellStart = false; continue; }
+      if(ch === d){ n++; cellStart = true; continue; }
+      if(ch !== " " && ch !== "\t") cellStart = false;
     }
-    var best = ",", bestN = -1;
-    [",", "\t", ";"].forEach(function(d){ if(counts[d] > bestN){ best = d; bestN = counts[d]; } });
-    return bestN > 0 ? best : ",";
+    return n;
+  }
+  function bestDelimiter(text){
+    var lines = String(text == null ? "" : text).replace(/\r\n?/g, "\n").split("\n")
+      .filter(function(l){ return l.trim(); }).slice(0, 25);
+    var best = ",", bestScore = 0;
+    ["\t", ",", ";", "|"].forEach(function(d){
+      var counts = {}, mode = 0, modeN = 0;
+      lines.forEach(function(l){
+        var c = fieldCount(l, d);
+        if(c < 2) return;
+        counts[c] = (counts[c] || 0) + 1;
+        if(counts[c] > modeN || (counts[c] === modeN && c > mode)){ mode = c; modeN = counts[c]; }
+      });
+      var score = modeN * mode;
+      if(score > bestScore){ best = d; bestScore = score; }
+    });
+    return best;
   }
 
   /* A whole file into rows of cells. Written as one pass rather than
@@ -1542,7 +1568,7 @@ window.GameCore = (function(){
   }
   function readRows(s, delim){
     var rows = [], row = [], cell = "", inQ = false, i = 0, rowStart = 0, qAt = 0;
-    var width = 0;   // cells in the first row: the header, as a rule
+    var width = 0;   // cells in the widest early row: the header, as a rule
     // Line numbers, counted forward from the last one asked for.
     var cPos = 0, cLine = 1;
     function lineAt(pos){
@@ -1550,7 +1576,16 @@ window.GameCore = (function(){
       for(; cPos < pos; cPos++) if(s.charAt(cPos) === "\n") cLine++;
       return cLine;
     }
-    function push(r){ r.line = lineAt(rowStart); if(!width && r.some(function(c){ return String(c).trim(); })) width = r.length; rows.push(r); }
+    // The width is the widest of the first dozen rows with anything in
+    // them, not the first: title lines ("Class Roster") above the header
+    // are narrower than the table, and a width of 1 would make every
+    // quoted line break look like a new row.
+    var counted = 0;
+    function push(r){
+      r.line = lineAt(rowStart);
+      if(counted < 12 && r.some(function(c){ return String(c).trim(); })){ counted++; if(r.length > width) width = r.length; }
+      rows.push(r);
+    }
     // Is `at` the end of a cell: spaces at most, then the delimiter, a
     // line break or the end of the file?
     function endsCell(at){
@@ -1687,6 +1722,18 @@ window.GameCore = (function(){
      The shapes are distinctive — the all-digits column is the ID, the one
      with spaces and letters is the name, a column of one- or two-digit
      values is the period. */
+  // A student ID may be written "#828758" or "# 828758": one leading "#" is
+  // dropped, so the value is read as 828758. Anything else is left alone.
+  function stripHash(v){
+    return String(v == null ? "" : v).trim().replace(/^#\s*(?=\d)/, "");
+  }
+
+  // A roster export may put a grade or seat number before the name
+  // ("09 Angulo"): one leading 1-2 digit number and a space is dropped.
+  function stripLead(v){
+    return String(v == null ? "" : v).replace(/^\d{1,2}\s+(?=\S)/, "");
+  }
+
   function guessColumns(rows){
     var width = 0;
     rows.forEach(function(r){ if(r.length > width) width = r.length; });
@@ -1695,8 +1742,12 @@ window.GameCore = (function(){
       vals = [];
       for(i=0;i<rows.length;i++) if(!rows[i].bad && rows[i][c]) vals.push(rows[i][c]);
       if(!vals.length) continue;
-      var allDigits = vals.every(function(v){ return /^\d+$/.test(v); });
-      var short = vals.every(function(v){ return /^\d{1,2}$/.test(v); });
+      var allDigits = vals.every(function(v){ return /^\d+$/.test(stripHash(v)); });
+      var shortS = vals.every(function(v){ return /^\d{1,2}$/.test(stripHash(v)); });
+      var hashed = vals.some(function(v){ return /^\s*#/.test(v); });
+      // "#3" is not a period and not an ID: a "#" value needs 4+ digits.
+      var short = shortS && !hashed;
+      if(shortS && hashed) allDigits = false;
       var wordy = vals.every(function(v){ return /[A-Za-z]/.test(v) && v.length > 1; });
       if(allDigits && !short && !has(out, "id")) out.id = c;
       else if(short && !has(out, "period")) out.period = c;
@@ -1790,16 +1841,16 @@ window.GameCore = (function(){
     for(c=0;c<width;c++){
       if(claimed[c]) continue;
       h = normHeader(head[c]);
-      if(h && (ID_EXCLUDED.test(h) || /^(#|no|num)$/.test(h))) continue;
+      if(h && (ID_EXCLUDED.test(h) || /^(no|num)$/.test(h))) continue;
       vals = bodyValues(body, c);
       if(!vals.length) continue;
       email = vals.every(function(v){ return SEQ_EMAIL.test(v); });
-      if(!email && !vals.every(function(v){ return /^\d{4,}$/.test(v); })) continue;
-      ids = vals.map(function(v){ return email ? v.replace(/@seq\.org$/i, "") : v; });
+      if(!email && !vals.every(function(v){ return /^\d{4,}$/.test(stripHash(v)); })) continue;
+      ids = vals.map(function(v){ return email ? v.replace(/@seq\.org$/i, "") : stripHash(v); });
       seen = {};
       for(i=0;i<ids.length;i++){ if(has(seen, ids[i])) break; seen[ids[i]] = true; }
       if(i < ids.length) continue;
-      out.push({ col: c, email: email, hint: ID_HINT.test(h), ids: ids.join(",") });
+      out.push({ col: c, email: email, hint: ID_HINT.test(h) || h === "#", ids: ids.join(",") });
     }
     return out;
   }
@@ -1837,7 +1888,7 @@ window.GameCore = (function(){
       var t = String(head[c.col] == null ? "" : head[c.col]).trim();
       return t && /[A-Za-z]/.test(t) && !/\d/.test(t);
     })) return true;
-    function digits(c){ return /^\d+$/.test(String(c).trim()); }
+    function digits(c){ return /^\d+$/.test(stripHash(c)); }
     if(body.length < 2 || head.some(digits)) return false;
     return body.filter(function(r){ return r.some(digits); }).length * 2 > body.length;
   }
@@ -1853,6 +1904,7 @@ window.GameCore = (function(){
       vals = bodyValues(body, c);
       if(!vals.length) continue;
       if(!vals.every(function(v){
+        v = stripLead(v);
         return v.length > 1 && /[A-Za-z\u00C0-\u024F]/.test(v) && !/\d/.test(v) && !/@/.test(v);
       })) continue;
       score = (NAME_HINT.test(h) ? 2 : 0) +
@@ -1905,16 +1957,79 @@ window.GameCore = (function(){
     return info;
   }
 
+  /* ---- title lines, repeated headers and footers ----
+     A printed or exported roster is not only a table: "Class Roster",
+     "Teacher: Smith", "Period 3" and a school name sit above the header,
+     and page 2 of an export repeats the header and ends in "Total
+     students: 28". Ported from the teachertools roster reader (its JUNK
+     test and findHeader), and as careful as it about the one thing that
+     matters here: a row with an ID-shaped value in it is a student, so it
+     is never skipped silently, whatever the rest of the row says. */
+  var ROSTER_JUNK = new RegExp("^(?:page\\s+\\d|class\\s+roster|students?\\s*(?::|$)|student\\s+(?:name|id)|" +
+    "(?:printed|report|total|roster|teacher|instructor|school|term|date|period|grade)" +
+    "(?![A-Za-z\\u00C0-\\u024F'\u2019-])(?!\\s*,\\s*[A-Za-z\\u00C0-\\u024F]))", "i");
+  function nonEmptyCount(r){
+    var n = 0;
+    for(var i=0;i<r.length;i++) if(String(r[i]).trim()) n++;
+    return n;
+  }
+  // A cell that is plainly a student ID: four or more digits (after one
+  // "#"), or a <digits>@seq.org address.
+  function hasIdShape(r){
+    return r.some(function(c){
+      c = String(c == null ? "" : c).trim();
+      return /^\d{4,}$/.test(stripHash(c).replace(/\s+/g, "")) || SEQ_EMAIL.test(c);
+    });
+  }
+  function firstCell(r){
+    for(var i=0;i<r.length;i++){ var t = String(r[i]).trim(); if(t) return t; }
+    return "";
+  }
+  // The header again (page 2), or a title / footer line, with no ID in it.
+  function isNoiseRow(r, head){
+    if(r.bad || hasIdShape(r)) return false;
+    if(head){
+      var a = r.map(normHeader).filter(Boolean).join("|"), b = head.map(normHeader).filter(Boolean).join("|");
+      if(a && a === b) return true;
+      if(looksLikeHeader(r)) return true;
+    }
+    return ROSTER_JUNK.test(firstCell(r));
+  }
+
+  /* Which row is the header: its index in `rows`, or -1 for none. Looked
+     for in the first twelve rows that aren't bad. The first one
+     looksLikeHeader accepts wins. Failing that, the shape test
+     (headerByShape: an ID-shaped column under a word) is tried from each
+     of them in turn, but a row is only taken as a header that way when it
+     is as full as any row under it (a title line has fewer cells than the
+     table) and no row above it has an ID-shaped value (so a student is
+     never skipped as a "title"). Last of all, the old test on row 0. */
+  function findHeaderRow(rows){
+    var idx = [], i, j;
+    for(i=0;i<rows.length && idx.length<12;i++) if(!rows[i].bad) idx.push(i);
+    for(i=0;i<idx.length;i++) if(looksLikeHeader(rows[idx[i]])) return idx[i];
+    for(i=0;i<idx.length;i++){
+      var k = idx[i], most = 0, above = false, below = rows.slice(k + 1, k + 41);
+      for(j=0;j<i;j++) if(hasIdShape(rows[idx[j]])) above = true;
+      if(above) break;
+      below.forEach(function(r){ if(!r.bad && nonEmptyCount(r) > most) most = nonEmptyCount(r); });
+      if(nonEmptyCount(rows[k]) < most) continue;
+      if(headerByShape(rows.slice(k))) return k;
+    }
+    return !rows[0].bad && headerByShape(rows) ? 0 : -1;
+  }
+
   /* parseRoster(text) -> { rows, errors, columns, hadHeader, guessed }
      `guessed` says which of id / name / period came from what was in the
      column rather than from its header: { id: "Pupil Number" }, or
      { id: "column 1" } when there was no header row.
      ID, name and period. Which lists a student gets is chosen on the
-     dashboard, not in the export. */
+     dashboard, not in the export. Lines above the header, a header
+     repeated further down, and "Page 2" / "Total students" lines are
+     skipped without a word; every error line is a line in the file. */
   function parseRoster(text){
-    var raw = String(text == null ? "" : text).replace(/^﻿/, "");
-    var firstLine = (raw.replace(/\r\n?/g, "\n").split("\n").filter(function(l){ return l.trim(); })[0]) || "";
-    var delim = sniffDelimiter(firstLine);
+    var raw = String(text == null ? "" : text).replace(/^\ufeff/, "");
+    var delim = bestDelimiter(raw);
     var rows = parseDelimited(raw, delim);
     var out = { rows: [], errors: [], columns: {}, hadHeader: false, guessed: {}, delimiter: delim };
     if(!rows.length) return out;
@@ -1925,20 +2040,22 @@ window.GameCore = (function(){
       return out;
     }
 
-    var body = rows, cols, idEmail = false;
-    if(looksLikeHeader(rows[0]) || headerByShape(rows)){
+    var body, cols, idEmail = false, head = null, h = findHeaderRow(rows);
+    if(h >= 0){
+      head = rows[h];
       out.hadHeader = true;
-      cols = mapColumns(rows[0]);
-      body = rows.slice(1);
-      var filled = fillColumns(rows[0], body, cols, out.guessed);
+      cols = mapColumns(head);
+      body = rows.slice(h + 1).filter(function(r){ return !isNoiseRow(r, head); });
+      var filled = fillColumns(head, body, cols, out.guessed);
       if(filled.error){
         out.columns = cols;
-        out.errors.push({ line: rows[0].line, message: filled.error });
+        out.errors.push({ line: head.line, message: filled.error });
         return out;
       }
       idEmail = !!filled.email;
     } else {
-      cols = guessColumns(rows);
+      body = rows.filter(function(r){ return !isNoiseRow(r, null); });
+      cols = guessColumns(body);
       Object.keys(cols).forEach(function(k){ out.guessed[k] = "column " + (cols[k] + 1); });
     }
     out.columns = cols;
@@ -1948,11 +2065,11 @@ window.GameCore = (function(){
       return out;
     }
     if(out.hadHeader && !has(cols, "id")){
-      out.errors.push({ line: rows[0].line, message: "Couldn't find the student ID column, the number students sign in with. Name that column Student ID." });
+      out.errors.push({ line: head.line, message: "Couldn't find the student ID column, the number students sign in with. Name that column Student ID." });
       return out;
     }
     // A period read out of a Class, Section or Block column.
-    var weakPeriod = out.hadHeader && has(cols, "period") && isWeak("period", normHeader(rows[0][cols.period]));
+    var weakPeriod = out.hadHeader && has(cols, "period") && isWeak("period", normHeader(head[cols.period]));
 
     var seen = {};
     body.forEach(function(r){
@@ -1962,13 +2079,14 @@ window.GameCore = (function(){
           message: "A quote mark (\") on this line is never closed. Fix it and import again." });
         return;
       }
-      var id = cellAt(r, cols, "id").replace(/\s+/g, "");
+      var id = stripHash(cellAt(r, cols, "id")).replace(/\s+/g, "");
       if(idEmail) id = id.replace(/@seq\.org$/i, "");
-      var name = cellAt(r, cols, "name");
+      var name = stripLead(cellAt(r, cols, "name"));
       if(!name && (has(cols, "last") || has(cols, "first"))){
         // "Last, First" columns are the other common shape. Printed the
         // way a person says it, because this ends up on screen.
         name = [cellAt(r, cols, "first"), cellAt(r, cols, "last")].filter(Boolean).join(" ");
+        name = stripLead(name);
       }
       if(!id){ out.errors.push({ line: line, name: name, message: "No ID number" }); return; }
       if(!/^\d+$/.test(id)){ out.errors.push({ line: line, name: name, message: "ID isn't a number: " + id }); return; }
@@ -1984,6 +2102,20 @@ window.GameCore = (function(){
       });
     });
     return out;
+  }
+
+  /* A sheet's rows (an array of arrays of cell text, the way an .xlsx
+     reads out) as tab-separated text for parseRoster. A cell with a tab, a
+     quote or a line break in it is quoted CSV-style, so it stays one cell.
+     An empty row stays an empty line, which parseRoster ignores but still
+     counts, so an error's "line" is the sheet's row number. */
+  function tableToText(rows){
+    return (rows || []).map(function(r){
+      return (r || []).map(function(c){
+        var t = c == null ? "" : String(c);
+        return /[\t"\r\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+      }).join("\t");
+    }).join("\n");
   }
 
   /* ---------------- comeback deck (pure, testable) ----------------
@@ -2391,6 +2523,7 @@ window.GameCore = (function(){
 
     emailForId: emailForId,
     parseRoster: parseRoster,
+    tableToText: tableToText,
     normalizePeriod: normalizePeriod,
 
     sanitizeView: sanitizeView,

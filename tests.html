@@ -1372,6 +1372,88 @@
     eq("no ID, no email", C.emailForId(""), "");
     eq("…and nothing isn't an email either", C.emailForId(null), "");
 
+    // ---- a grade or seat number before the name ----
+    (function(){
+      var a = P("Student,Perm\n09 Angulo,#828758\n10 Baker,#828759");
+      eq("a leading number is dropped from the name", a.rows.map(function(x){ return x.name; }).join(","), "Angulo,Baker");
+      eq("…and the # IDs are still read", a.rows.map(function(x){ return x.id; }).join(","), "828758,828759");
+      eq("a name column of numbered names is picked by shape",
+         P("Pupil,Code\n09 Angulo,#828758\n10 Baker,#828759").rows.map(function(x){ return x.name; }).join(","), "Angulo,Baker");
+      eq("a headerless roster drops the leading number too",
+         P("09 Angulo,#828758\n10 Baker,#828759").rows.map(function(x){ return x.name; }).join(","), "Angulo,Baker");
+    })();
+
+    // ---- title lines, repeated headers, footers, delimiters (teachertools' reader) ----
+    (function(){
+      function ids(r){ return r.rows.map(function(x){ return x.id; }).join(","); }
+      var t = P("Class Roster\nTeacher: Smith\nPeriod 3\nStudent ID,Name\n#828758,Ana Ruiz");
+      eq("title lines above the header are skipped: one row", t.rows.length, 1);
+      eq("…its ID is read without the #", t.rows[0].id, "828758");
+      eq("…its name is read", t.rows[0].name, "Ana Ruiz");
+      eq("…with no errors", t.errors.length, 0);
+      eq("…and a header was found", t.hadHeader, true);
+      eq("…the row keeps its real line in the file", t.rows[0].line, 5);
+      eq("title lines with commas don't make a student",
+         ids(P("Sequoia High School, Period 3\nClass Roster,,\nStudent ID,Name\n102345,Ana Ruiz")), "102345");
+      eq("title rows padded with commas by Excel are skipped",
+         ids(P("Class Roster,,,\nTeacher,Smith,,\nStudent ID,Name,Period\n102345,Ana Ruiz,3\n102346,Sam Lee,3")), "102345,102346");
+      var u = P("Class Roster,,\nTeacher,Smith,\nPupil Number,Learner,Hour\n#828758,Ana Ruiz,3\n#828759,Sam Lee,3");
+      eq("title lines above a header with names it doesn't know: the header is found by shape", u.hadHeader, true);
+      eq("…and both students are read", ids(u), "828758,828759");
+      eq("…with the period", u.rows[0].period, "3");
+      eq("no title lines: row 0 is still the header",
+         P("Student ID,Name\n102345,Ana Ruiz").rows[0].line, 2);
+      eq("a headerless file is still read by shape",
+         P("102345,Ana Ruiz\n102346,Sam Lee").hadHeader, false);
+      eq("…and a student with an ID in row 1 is never taken as a title",
+         ids(P("102345,Ana Ruiz,3\n102346,Sam Lee,3\n102347,Jo Park,3")), "102345,102346,102347");
+
+      var g = P("Student ID,Name\n102345,Ana Ruiz\nPage 2\nStudent ID,Name\n102346,Sam Lee\nTotal students: 2\nPrinted 12/18/2026");
+      eq("a repeated header and page/total lines are skipped: both students", ids(g), "102345,102346");
+      eq("…with no errors", g.errors.length, 0);
+      eq("…error lines after them are still file lines",
+         P("Student ID,Name\n102345,Ana\nPage 2\nStudent ID,Name\n,Sam").errors[0].line, 5);
+      eq("a header repeated in another case is skipped too",
+         P("Student ID,Name\n102345,Ana Ruiz\nSTUDENT ID,NAME\n102346,Sam Lee").errors.length, 0);
+      eq("Teacher: and Class Roster lines in the body are skipped",
+         P("Student ID,Name\n102345,Ana Ruiz\nClass Roster\nTeacher: Smith\n102346,Sam Lee").errors.length, 0);
+      // A junk-looking row with an ID-shaped value is a student, never skipped silently.
+      var j = P("Name,Student ID\nGrade Reyes,828758\nGrade 9\nTotal students: 1");
+      eq("a junk-looking name with an ID is NOT skipped", ids(j), "828758");
+      eq("…and keeps its name", j.rows[0].name, "Grade Reyes");
+      eq("…while the same words with no ID are skipped silently", j.errors.length, 0);
+      eq("a row with a name and no ID that isn't junk is still an error",
+         P("Student ID,Name\n102345,Ana Ruiz\n,Sam Lee").errors.length, 1);
+      eq("a header repeated with an ID-shaped cell in it is not dropped silently",
+         P("Student ID,Name\n102345,Ana Ruiz\n102346,Student Name").errors.length, 0);
+
+      var pipe = P("Student ID|Name|Period\n102345|Ana Ruiz|3\n102346|Sam Lee|4");
+      eq("a pipe-delimited file is sniffed", pipe.delimiter, "|");
+      eq("…and read", ids(pipe), "102345,102346");
+      eq("…with its periods", pipe.rows[1].period, "4");
+      var tl = P("Sequoia High School Roster\nStudent ID,Name\n102345,Ana Ruiz\n102346,Sam Lee");
+      eq("a title line with no commas doesn't stop a comma file being comma", tl.delimiter, ",");
+      eq("…and the students are read", ids(tl), "102345,102346");
+      eq("a title line with commas doesn't decide the delimiter",
+         P("Sequoia High School, Period 3\nStudent ID\tName\n102345\tAna Ruiz\n102346\tSam Lee").delimiter, "\t");
+      eq("tabs beat commas inside names on a tie",
+         ids(P("Student ID\tName\n102345\tRuiz, Ana\n102346\tLee, Sam")), "102345,102346");
+      eq("…and the name keeps its comma",
+         P("Student ID\tName\n102345\tRuiz, Ana").rows[0].name, "Ruiz, Ana");
+      eq("a quoted cell with a line break, under a title line, is still one cell",
+         ids(P("Class Roster\nStudent ID,Name,Notes\n102345,Ana,\"a\nb, c\"\n102346,Sam,x")), "102345,102346");
+
+      // ---- an Excel sheet's rows as tab-separated text ----
+      eq("sheet rows join with tabs and newlines", C.tableToText([["ID","Name"],["#828758","Ana Ruiz"]]), "ID\tName\n#828758\tAna Ruiz");
+      eq("a cell with a tab or a quote is quoted CSV-style", C.tableToText([["a\tb","say \"hi\""]]), '"a\tb"\t"say ""hi"""');
+      eq("a cell with a line break is quoted", C.tableToText([["x\ny","z"]]), '"x\ny"\tz');
+      eq("an empty row stays an empty line", C.tableToText([["a"],[],["b"]]), "a\n\nb");
+      var x = P(C.tableToText([["Class Roster"],[],["Teacher: Smith"],["ID","Last Name","First Name","Period"],["#828758","Ruiz","Ana","3"],["#828759","O'Brien, Jr.","Sam","3"]]));
+      eq("a sheet with title rows and # IDs goes through parseRoster", ids(x), "828758,828759");
+      eq("…the names keep a comma and a tab-free quote", x.rows[1].name, "Sam O'Brien, Jr.");
+      eq("…and error lines are the sheet's rows", P(C.tableToText([["Class Roster"],[],["ID","Name"],["","Ana"]])).errors[0].line, 4);
+    })();
+
     // ---- the shapes a real export arrives in ----
     (function(){
       var r = P("Student ID,Name,Period\n102345,Ana Ruiz,Period 3\n102346,Sam Lee,P4");
@@ -1408,6 +1490,18 @@
     eq("a BOM doesn't eat the first header", P("\ufeffid,name\n1,A B").columns.id, 0);
     eq("Windows line endings are lines", P("id,name\r\n1,A B\r\n2,C D").rows.length, 2);
     eq("trailing blank lines aren't rows", P("id,name\n1,A B\n\n\n").rows.length, 1);
+
+    // An ID written with one leading "#" is the same ID.
+    eq("“#828758” under a Student ID header is 828758",
+       P("Student ID,Name\n#828758,Ana Ruiz\n# 828759,Sam Lee").rows.map(function(x){ return x.id; }).join(","), "828758,828759");
+    eq("“#828758” under an unknown header is found by shape",
+       P("Badge,Name\n#828758,Ana Ruiz\n#828759,Sam Lee").rows.map(function(x){ return x.id; }).join(","), "828758,828759");
+    eq("a headerless file of “#828758” IDs reads them as IDs",
+       P("#828758,Ana Ruiz\n#828759,Sam Lee").rows.map(function(x){ return x.id; }).join(","), "828758,828759");
+    eq("“#12” is not taken as an ID by shape",
+       P("Badge,Name\n#12,Ana Ruiz\n#13,Sam Lee").rows.length, 0);
+    eq("…and a bare “#” header is still a row number, never the ID",
+       P("#,Student ID,Name\n1,828758,Ana Ruiz").rows[0].id, "828758");
 
     // A comma inside a quoted name is the case that breaks a naive split.
     (function(){
@@ -1446,6 +1540,12 @@
        P("#,Student ID,Name,Period\n1,102345,Ana Ruiz,3\n2,102346,Sam Lee,4").rows.map(function(x){ return x.id; }).join(","), "102345,102346");
     eq("…and with no other ID column, nothing is guessed",
        P("#,Name,Period\n1,Ana Ruiz,3").rows.length, 0);
+    var hb = P("#,Name,Period\n828758,Ana Ruiz,3");
+    eq("a bare # column of student IDs is the ID", hb.rows.length === 1 ? hb.rows[0].id + "|" + hb.rows[0].name + "|" + hb.guessed.id : "rows:" + hb.rows.length, "828758|Ana Ruiz|#");
+    eq("a bare # column with #-prefixed IDs",
+       P("#,Name\n#828758,Ana Ruiz\n#828759,Sam Lee").rows.map(function(x){ return x.id; }).join(","), "828758,828759");
+    eq("a bare # row counter is still not an ID",
+       P("#,Name\n1,Ana Ruiz\n2,Sam Lee").rows.length, 0);
     eq("a plain Number column loses to Student ID",
        P("Number,Student ID,Name\n1,102345,Ana").rows[0].id, "102345");
     eq("School ID is the school's code, not the student's",
