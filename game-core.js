@@ -1495,7 +1495,8 @@ window.GameCore = (function(){
     name:   ["name","student","student name","full name"],
     last:   ["last name","last","surname"],
     first:  ["first name","first","given name"],
-    period: ["period","per","pd","section","class","block"]
+    // "Expression" is PowerSchool's name for the period column (3(A)).
+    period: ["period","per","pd","section","class","block","expression"]
   };
 
   /* Which delimiter an export used, found the way the teachertools roster
@@ -1750,6 +1751,10 @@ window.GameCore = (function(){
       // "#3" is not a period and not an ID: a "#" value needs 4+ digits.
       var short = shortS && !hashed;
       if(shortS && hashed) allDigits = false;
+      // A column whose every value is 9 to 12 is a grade (09, 10, 11), not
+      // a period: with no header to say so, sending students to "Period
+      // 10" classes would be a worse guess than leaving the period blank.
+      if(short && vals.every(function(v){ var n = parseInt(v, 10); return n >= 9 && n <= 12; })) continue;
       var wordy = vals.every(function(v){ return /[A-Za-z]/.test(v) && v.length > 1; });
       if(allDigits && !short && !has(out, "id")) out.id = c;
       else if(short && !has(out, "period")) out.period = c;
@@ -1788,6 +1793,47 @@ window.GameCore = (function(){
   }
 
   function clip(t){ return t.length > 40 ? t.slice(0, 40) + "…" : t; }
+
+  /* A comma file with an unquoted "Last, First" name ("828758,Angulo,
+     Maria") has one cell too many, and everything after the name would
+     read one column to the right. When a row is exactly one cell wider
+     than the header (empty cells at the end don't count), the extra cell
+     is the word right after the name column's, and it is a word and not a
+     number, the two are joined back into "Angulo, Maria". Any other
+     wider row can't be read with confidence, so it is left out with a
+     message rather than saved under half a name. Returns the row to read,
+     or null. */
+  function trimmedLength(r){
+    var n = r.length;
+    while(n > 0 && !String(r[n - 1] == null ? "" : r[n - 1]).trim()) n--;
+    return n;
+  }
+  function joinSplitName(r, head, cols){
+    var rw = trimmedLength(r), hw = trimmedLength(head);
+    if(rw <= hw) return r;
+    if(rw !== hw + 1 || !has(cols, "name")) return null;
+    var n = cols.name, a = String(r[n] == null ? "" : r[n]).trim(), b = String(r[n + 1] == null ? "" : r[n + 1]).trim();
+    if(!a || !b || !/[A-Za-z\u00C0-\u024F]/.test(b) || /\d|@/.test(b)) return null;
+    var out = r.slice(0, n).concat([a + ", " + b], r.slice(n + 2));
+    out.line = r.line;
+    return out;
+  }
+
+  /* Bytes of a roster file as text. Excel's "CSV (Comma delimited)" is
+     Windows-1252 with no BOM, and reading it as UTF-8 turned "José" into
+     "Jos\ufffd", which was then saved as the student's name. So UTF-8 is
+     tried strictly first, and any byte string that isn't valid UTF-8 is
+     read as Windows-1252. A UTF-16 file (Excel's "Unicode Text") is told
+     by its BOM. A UTF-8 BOM is dropped. */
+  function decodeRosterBytes(buf){
+    var b = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+    if(b.length >= 2 && b[0] === 0xFF && b[1] === 0xFE) return new TextDecoder("utf-16le").decode(b.subarray(2));
+    if(b.length >= 2 && b[0] === 0xFE && b[1] === 0xFF) return new TextDecoder("utf-16be").decode(b.subarray(2));
+    var t;
+    try{ t = new TextDecoder("utf-8", { fatal: true }).decode(b); }
+    catch(err){ t = new TextDecoder("windows-1252").decode(b); }
+    return t.replace(/^\ufeff/, "");
+  }
 
   function cellAt(row, cols, key){
     return has(cols, key) && row[cols[key]] !== undefined ? String(row[cols[key]]).trim() : "";
@@ -2080,6 +2126,15 @@ window.GameCore = (function(){
         out.errors.push({ line: line, name: clip(r.text),
           message: "A quote mark (\") on this line is never closed. Fix it and import again." });
         return;
+      }
+      if(delim === "," && out.hadHeader){
+        var fixed = joinSplitName(r, head, cols);
+        if(!fixed){
+          out.errors.push({ line: line, name: clip(cellAt(r, cols, "name")),
+            message: "This row has more cells than the header. If a name has a comma in it, put the name in quotes." });
+          return;
+        }
+        r = fixed;
       }
       var id = stripHash(cellAt(r, cols, "id")).replace(/\s+/g, "");
       if(idEmail) id = id.replace(/@seq\.org$/i, "");
@@ -2525,6 +2580,7 @@ window.GameCore = (function(){
 
     emailForId: emailForId,
     parseRoster: parseRoster,
+    decodeRosterBytes: decodeRosterBytes,
     tableToText: tableToText,
     normalizePeriod: normalizePeriod,
 
