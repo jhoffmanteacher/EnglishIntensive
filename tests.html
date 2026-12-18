@@ -2511,6 +2511,15 @@
       eq("…and no lists: games are chosen on the dashboard",
          Object.prototype.hasOwnProperty.call(b.roster["1@seq.org"], "lists"), false);
       eq("an import writes roster rows and nothing else", Object.keys(b).join(","), "roster");
+      // The write is a set-merge, so a blank name would erase a stored one.
+      var nb = T2.importBody([{ email:"4@seq.org", id:"4", name:"" }, { email:"5@seq.org", id:"5", name:"   " },
+                              { email:"6@seq.org", id:"6", name:"Kai Moore" }], 1000, function(){ return "c9"; });
+      eq("a blank name is not written, so a stored one is kept",
+         Object.prototype.hasOwnProperty.call(nb.roster["4@seq.org"], "name"), false);
+      eq("…nor a whitespace-only one",
+         Object.prototype.hasOwnProperty.call(nb.roster["5@seq.org"], "name"), false);
+      eq("…a real name is written", nb.roster["6@seq.org"].name, "Kai Moore");
+      eq("…and the ID still is when the name is blank", nb.roster["4@seq.org"].id, "4");
     })();
 
     // The preview's status column.
@@ -6796,7 +6805,8 @@
       // Put it back to what was saved, so the checks below are about the first save.
       body.querySelector("#tNote").value = "Freezes when timed.";
       body.querySelector("#tNote").dispatchEvent(new Event("input"));
-      return Promise.resolve().then(function(){}).then(function(){
+      // The write now waits for freshen's reads (the class stamp is read again first).
+      return ticks(40).then(function(){
         var w = db.log.filter(function(x){ return x.col === "notes"; });
         eq("one write, not two (blur, then the button)", w.length, 1);
         eq("…to the student's note", w[0] && (w[0].id + ": " + w[0].data.text), "u1: Freezes when timed.");
@@ -6811,7 +6821,7 @@
       box.value = "Out three weeks in March.";
       box.dispatchEvent(new Event("input"));
       box.dispatchEvent(new Event("change"));
-      return Promise.resolve().then(function(){}).then(function(){}).then(function(){
+      return ticks(40).then(function(){
         eq("the failed write is rolled back", T.noteOf("u1"), "");
         T.renderDetail();
         eq("…but a redraw shows what was typed, not the old note", body.querySelector("#tNote").value, "Out three weeks in March.");
@@ -7437,6 +7447,49 @@
         var d = (db.log[0] || {}).data || {};
         eq("it read her class again", db.reads.indexOf("classes/c3") !== -1, true);
         eq("…and the stamp is the class's teachers now", d.classId + "/" + (d.teachers || []).join(), "c3/" + [ME, "x@seq.org"].join());
+      });
+    });
+    /* The other writes about a student read the class again too, for the
+       same reason: the stamp is a copy of its teachers. */
+    guardAsync("Save note stamps the class's teachers as they are now", function(){
+      feed(fixture());
+      var db = fakeDb(false, { "classes/c3": { name: "Period 3", teachers: [ME, "x@seq.org"] } }); T.setDb(db);
+      T.open("u1"); T.renderDetail();
+      body.querySelector("#tNote").value = "Quiet today.";
+      body.querySelector("#tNoteSave").click();
+      return ticks(40).then(function(){
+        var d = (db.log.filter(function(x){ return x.col === "notes"; })[0] || {}).data || {};
+        eq("the stamp is the class's teachers now", d.classId + "/" + (d.teachers || []).join(), "c3/" + [ME, "x@seq.org"].join());
+      });
+    });
+    guardAsync("Save games stamps the class's teachers as they are now", function(){
+      feed(fixture());
+      var db = fakeDb(false, { "classes/c3": { name: "Period 3", teachers: [ME, "x@seq.org"] } }); T.setDb(db);
+      T.open("u2"); T.renderDetail();
+      body.querySelector("#tSaveA").click();
+      return ticks(40).then(function(){
+        var d = (db.log.filter(function(x){ return x.col === "assignments"; })[0] || {}).data || {};
+        eq("the stamp is the class's teachers now", d.classId + "/" + (d.teachers || []).join(), "c3/" + [ME, "x@seq.org"].join());
+      });
+    });
+    guardAsync("Save games for a student whose roster row has gone since writes nothing", function(){
+      feed({ students: [], roster: { "pat@seq.org": { name: "Pat Roe", lists: ["red-1-say"], classId: "c3", teachers: [ME] } } });
+      var db = fakeDb(false, { "roster/pat@seq.org": null }); T.setDb(db);
+      T.open("roster:pat@seq.org"); T.renderDetail();
+      body.querySelector("#tSaveA").click();
+      return ticks(40).then(function(){
+        eq("nothing is written (a row with no name would come back)", db.ops, 0);
+        eq("…and it says why", /^Not saved\. Another teacher has taken them off the roster since this page loaded\./.test(body.querySelector("#tANote").textContent), true);
+        eq("…and the page's copy has no row", T.peek("roster", "pat@seq.org"), undefined);
+      });
+    });
+    guardAsync("a move stamps the destination class's teachers as they are now", function(){
+      feed(fixture({ classes: { c3: { name: "Period 3", teachers: [ME] }, c5: { name: "Period 5", teachers: [ME] } } }));
+      var db = fakeDb(false, { "classes/c5": { name: "Period 5", teachers: [ME, "x@seq.org"] } }); T.setDb(db);
+      return T.moveStudents([T.studentByUid("u1")], "c5").then(function(){
+        var d = (db.log.filter(function(x){ return x.col === "assignments" && x.id === "u1"; })[0] || {}).data || {};
+        eq("it read the destination class again", db.reads.indexOf("classes/c5") !== -1, true);
+        eq("…and the stamp is that class's teachers now", d.classId + "/" + (d.teachers || []).join(), "c5/" + [ME, "x@seq.org"].join());
       });
     });
     /* A student who arrived from a class this teacher can't see: their

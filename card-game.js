@@ -579,7 +579,12 @@ window.CardGame = (function(){
     mount.className = "wrap";
     mount.innerHTML = shell({
       title: cfg.title,
-      intro: cfg.intro || "Read the word out loud, then flip the card to check yourself.",
+      // The split steps (and the "Read directions aloud" text, which is read
+      // from those steps) only appear when the shell is told this is Split
+      // it; the plain-cards default intro would also be wrong for it.
+      split: !!cfg.split,
+      intro: cfg.intro || (cfg.split ? "Split the long word into parts.<br>Then press Enter."
+        : "Read the word out loud, then flip the card to check yourself."),
       note: cfg.note || "",
       speak: SPEAK,
       hasPicker: CHOICES.length > 1,
@@ -1332,14 +1337,17 @@ window.CardGame = (function(){
        the site that asks "can you read this without thinking about it",
        and the answer changes long after accuracy has stopped moving. The
        cards flip themselves, so there is no waiting the clock out. */
+    /* Never in Split it: a speed round flips the card by itself after two
+       seconds, and in Split it that flip is the check, so a half-finished
+       split would be saved as a miss. */
     function renderSpeed(){
       var deck = masteredDeck();
-      $("btnSpeed").style.display = deck.length >= SPEED_MIN ? "" : "none";
+      $("btnSpeed").style.display = !SPLIT && deck.length >= SPEED_MIN ? "" : "none";
       $("spCount").textContent = deck.length;
     }
     $("btnSpeed").addEventListener("click", function(){
       var deck = masteredDeck();
-      if(deck.length < SPEED_MIN) return;
+      if(SPLIT || deck.length < SPEED_MIN) return;
       snd.click();
       startGame(shuffleOn ? shuffled(deck) : deck, true);
     });

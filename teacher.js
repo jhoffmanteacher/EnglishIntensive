@@ -589,13 +589,15 @@
     })).then(function(){
       var ids = [];
       list.forEach(function(s){ var id = classIdOf(s); if(id && classes[id] && ids.indexOf(id) === -1) ids.push(id); });
-      return Promise.all(ids.map(function(id){
-        // Refused: no longer on the class, and the write will be refused too.
-        return db.collection("classes").doc(id).get().then(function(snap){
-          if(snap.exists) classes[id] = classRowOf(id, snap.data());
-        }, keepIfRefused);
-      }));
+      return Promise.all(ids.map(readClass));
     });
+  }
+  // One class doc read again, so the stamp copied from it is the current one.
+  // Refused: no longer on the class, and the write will be refused too.
+  function readClass(id){
+    return db.collection("classes").doc(id).get().then(function(snap){
+      if(snap.exists) classes[id] = classRowOf(id, snap.data());
+    }, keepIfRefused);
   }
   // A student who was on the roster only (not signed in), whose row has gone since this page loaded.
   function rowGone(s){ return !!(s && s.pending && rosterReadable && !roster[low(s.email)]); }
@@ -1219,7 +1221,11 @@
   function importBody(rows, now, classFor){
     var out = { roster: {} };
     rows.forEach(function(r){
-      var doc = { name: r.name, id: r.id, importedAt: now };
+      var doc = { id: r.id, importedAt: now };
+      /* A blank name is left out, not written: the write is a set-merge, so
+         "" would overwrite the name an earlier import stored (a pasted
+         column of IDs, or an empty name cell, must not erase it). */
+      if(String(r.name || "").trim()) doc.name = r.name;
       var st = stampFor(classFor(r.email));
       for(var k in st) doc[k] = st[k];
       out.roster[r.email] = doc;
@@ -1256,6 +1262,7 @@
      can't sink the whole class. Resolves to the rows it skipped. */
   function writeImport(rows, choice, newName, retried, made){
     made = made || {};
+    var stamped = [];   // the classes the rows' stamps were copied from
     return probeEmails(rows.map(function(r){ return r.email; })).then(function(){
       var plan = importPlan(rows);
       if(!plan.take.length) return plan.skip;
@@ -1263,7 +1270,9 @@
       return createClasses(t.create, made).then(function(){
         var body = importBody(plan.take, Date.now(), function(email){
           var key = t.target[email];
-          return key.indexOf("new:") === 0 ? made[key.slice(4)] : key;
+          var cid = key.indexOf("new:") === 0 ? made[key.slice(4)] : key;
+          if(cid && stamped.indexOf(cid) === -1) stamped.push(cid);
+          return cid;
         });
         return commitWrites(Object.keys(body.roster).map(function(email){
           return { col: "roster", id: email, data: body.roster[email] };
@@ -1272,8 +1281,13 @@
     }).catch(function(err){
       if(retried || !(err && err.code === "permission-denied")) throw err;
       rows.forEach(function(r){ if(!roster[r.email]) delete probe[r.email]; });
-      // Classes made the first time are reused, not made again.
-      return writeImport(rows, choice, newName, true, made);
+      /* A refusal here is as likely a stale stamp (a co-teacher was added or
+         removed since this page loaded) as a claimed row, so read the
+         classes it stamped again before the retry copies their teachers. */
+      return Promise.all(stamped.map(readClass)).then(function(){
+        // Classes made the first time are reused, not made again.
+        return writeImport(rows, choice, newName, true, made);
+      });
     });
   }
 
@@ -3632,11 +3646,20 @@
     // the button's click a moment later): one write is enough.
     if(noteSaving[uid] === text) return;
     noteSaving[uid] = text;
-    var body = withStamp({ text: text, updatedAt: Date.now() }, uid);
-    notes[uid] = body;
+    var body = null, s = studentByUid(uid);
     if(note){ note.className = "saveNote"; note.textContent = "Saving…"; }
     function settled(){ if(noteSaving[uid] === text) delete noteSaving[uid]; }
-    db.collection("notes").doc(uid).set(body, { merge:true })
+    /* Read the class again first (freshen): the stamp is a copy of its
+       teachers and the rules refuse an old one, which a co-teacher change
+       since this page loaded would make of it. The rowGone check is the one
+       every write here makes (a pending student has no note box today, so
+       it is a guard against that changing, not a path anyone can reach). */
+    (s ? freshen([s]) : Promise.resolve()).then(function(){
+      if(rowGone(s)) throw goneError();
+      body = withStamp({ text: text, updatedAt: Date.now() }, uid);
+      notes[uid] = body;
+      return db.collection("notes").doc(uid).set(body, { merge:true });
+    })
       .then(function(){
         settled();
         delete noteFailed[uid];
@@ -3648,14 +3671,17 @@
           note.textContent = newer ? "Not saved yet." : text ? "Saved." : "Cleared.";
         }
       })
-      .catch(function(){
+      .catch(function(err){
         settled();
         noteFailed[uid] = true;
         // Roll back only if nothing newer has been written over it since.
-        if(notes[uid] === body){ if(before) notes[uid] = before; else delete notes[uid]; }
+        if(body && notes[uid] === body){ if(before) notes[uid] = before; else delete notes[uid]; }
         // Keep what was typed: the next drawing of the page shows it, not the old note.
         if(!Object.prototype.hasOwnProperty.call(noteDrafts, uid)) noteDrafts[uid] = text;
-        if(note){ note.className = "saveNote err"; note.textContent = "Didn't save — check the network and try again."; }
+        if(note){
+          note.className = "saveNote err";
+          note.textContent = err && err.gone ? "Not saved. " + GONE_TEXT : "Didn't save — check the network and try again.";
+        }
       });
   }
 
@@ -3677,49 +3703,64 @@
   /* Writes are optimistic — the local copy updates first so the UI never
      stalls on school Wi-Fi — and roll back on failure, because a silent
      failure here means a teacher believes a student was assigned
-     something they weren't. Every write carries the class stamp. */
+     something they weren't. Every write carries the class stamp, so the
+     student's documents and class are read again first (freshen) — a stamp
+     copied from a page that has been open since before a co-teacher change
+     is refused — and the optimistic copy is made from what that read
+     brought. A pending student whose roster row has gone since is not
+     written back as a new one (rowGone). */
+  function goneError(){ var e = new Error("gone"); e.gone = true; return e; }
   function saveStudentAssignment(uid){
     var note = $("tANote");
     var lists = checkedLists();
+    var stu = studentByUid(uid);
 
     /* A student who hasn't signed in yet is edited the same way and
        written somewhere else — their roster row, which store.js reads on
        the first sign-in. */
     if(isPending(uid)){
-      var em = emailOfPending(uid);
-      var wasRow = roster[em] ? JSON.parse(JSON.stringify(roster[em])) : null;
-      var rowBody = withStamp({ lists: lists, updatedAt: Date.now() }, uid);
-      roster[em] = roster[em] || rosterRowOf(em, {});
-      roster[em].lists = lists;
+      var em = emailOfPending(uid), wasRow = null, applied = false;
       note.className = "saveNote"; note.textContent = "Saving…";
-      db.collection("roster").doc(em).set(rowBody, { merge:true })
+      (stu ? freshen([stu]) : Promise.resolve()).then(function(){
+        if(rowGone(stu)) throw goneError();
+        wasRow = roster[em] ? JSON.parse(JSON.stringify(roster[em])) : null;
+        var rowBody = withStamp({ lists: lists, updatedAt: Date.now() }, uid);
+        roster[em] = roster[em] || rosterRowOf(em, {});
+        roster[em].lists = lists;
+        applied = true;
+        return db.collection("roster").doc(em).set(rowBody, { merge:true });
+      })
         .then(function(){
           note.className = "saveNote ok"; note.textContent = "Saved.";
           render();
         })
-        .catch(function(){
-          if(wasRow) roster[em] = wasRow; else delete roster[em];
+        .catch(function(err){
+          if(applied){ if(wasRow) roster[em] = wasRow; else delete roster[em]; }
           note.className = "saveNote err";
-          note.textContent = rosterReadable
+          note.textContent = err && err.gone ? "Not saved. " + GONE_TEXT
+            : rosterReadable
             ? "Didn't save — check the network and try again."
             : "Didn't save — the roster rules aren't published yet (Firebase console → Firestore → Rules).";
         });
       return;
     }
 
-    var before = assignments[uid] ? JSON.parse(JSON.stringify(assignments[uid])) : null;
-    var body = withStamp({ lists: lists, updatedAt: Date.now() }, uid);
-    var a = assignments[uid] || (assignments[uid] = {});
-    for(var k in body) a[k] = body[k];
-
+    var before = null, applied = false;
     note.className = "saveNote"; note.textContent = "Saving…";
-    db.collection("assignments").doc(uid).set(body, { merge:true })
+    (stu ? freshen([stu]) : Promise.resolve()).then(function(){
+      before = assignments[uid] ? JSON.parse(JSON.stringify(assignments[uid])) : null;
+      var body = withStamp({ lists: lists, updatedAt: Date.now() }, uid);
+      var a = assignments[uid] || (assignments[uid] = {});
+      for(var k in body) a[k] = body[k];
+      applied = true;
+      return db.collection("assignments").doc(uid).set(body, { merge:true });
+    })
       .then(function(){
         note.className = "saveNote ok"; note.textContent = "Saved.";
         render();
       })
       .catch(function(){
-        if(before) assignments[uid] = before; else delete assignments[uid];
+        if(applied){ if(before) assignments[uid] = before; else delete assignments[uid]; }
         note.className = "saveNote err"; note.textContent = "Didn't save — check the network and try again.";
       });
   }
@@ -3768,9 +3809,19 @@
     return out;
   }
 
-  // Writes, then mirrors the move locally.
+  /* Writes, then mirrors the move locally. A move stamps the DESTINATION
+     class, so that class is read again as well as each student's own
+     documents and class (freshen): a co-teacher change on either since this
+     page loaded would have the rules refuse the stamp. A pending student
+     whose roster row has gone since is left out, not written back as a row
+     with only a class; if that is all of them the move is refused. */
   function moveStudents(list, id){
-    return commitWrites(moveBody(list, id)).then(function(){
+    return freshen(list).then(function(){ return readClass(id); }).then(function(){
+      var had = list.length;
+      list = list.filter(function(s){ return !rowGone(s); });
+      if(had && !list.length) throw goneError();
+      return commitWrites(moveBody(list, id));
+    }).then(function(){
       var st = stampFor(id);
       list.forEach(function(s){
         var email = low(s.email);
@@ -4157,7 +4208,8 @@
      same importBody writes — so a typed ID and an imported one end up as
      exactly the same roster row. The one difference: an ID already on the
      roster is skipped, not updated, because a typed ID carries no name
-     and a set-merge would blank the name the import put there. */
+     and there is nothing to update (importBody leaves a blank name out, so
+     it would not blank the stored one either). */
   var quickNote = { text: "", err: false };
 
   function quickAddHtml(){
@@ -5621,6 +5673,7 @@
       migrationBody: migrationBody,
       healBody: healBody,
       moveBody: moveBody,
+      moveStudents: moveStudents,
       restampBody: restampBody,
       linkId: linkId,
       linkRowOf: linkRowOf,

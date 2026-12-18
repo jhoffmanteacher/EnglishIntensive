@@ -2400,7 +2400,8 @@ A list with at least eight solid words also offers a **⚡ Speed round** on the
 start screen — only words the student already owns, the cards flipping
 themselves after two seconds so there is no waiting the clock out. Useless
 as practice; the only thing on the site that asks whether a word can be read
-without thinking about it.
+without thinking about it. Not offered in Split it (`SPLIT`): the self-flip
+is that mode's check, so a half-finished split would be saved as a miss.
 
 Never-practiced words sit at a flat weight of 3.0, between "solid" and
 "shaky", so new material keeps flowing without crowding out what's failing.
@@ -2908,11 +2909,16 @@ the source — of both.
 hours while a co-teacher saves, so "written back exactly as read" must mean
 as stored *now*, not as this page loaded it: otherwise teacher B's old page,
 saving Other lists, puts back the Red Words teacher A has just replaced.
-Save, Stop, Give and Remove from roster therefore first read each
+Save, Stop, Give, Remove from roster, Save games, Save note and a class move
+therefore first read each
 student's assignment and roster row again (`freshen()`, the two documents
 `plansOf` reads), then their class (every write carries a copy of its
 teachers, and the rules refuse an old copy), put what they read in the
-page's copies, and work the write out from those. A read
+page's copies, and work the write out from those. (A move stamps the
+*destination* class, so that class doc is read again too; a roster import
+that is refused re-reads the classes it stamped before its one retry.) The
+same `rowGone()` check as Save's keeps a pending student whose row was deleted
+from being written back as a new one. A read
 that fails writes nothing ("Didn't save — check the network"). What is left
 is one round trip, not a page's whole life; nothing here is a transaction,
 so that the writes stay ordinary batches the emulator loops can watch.
@@ -3443,8 +3449,9 @@ of them touches the site.
 On the Students page, the **Add by student ID** box is the same import with
 a typed source, into the class picked beside it: the IDs go through
 `parseRoster` and `importBody` exactly as a file's rows would. It skips any ID already on the roster rather than
-updating it, because a typed ID has no name and a set-merge would blank the
-one the import stored.
+updating it, because a typed ID has no name and there is nothing to update
+(`importBody` leaves a blank name out of the document, so even an update could
+not blank the one the import stored).
 
 The join is the ID number. Students sign in as `<student id>@seq.org`, so
 the address is knowable in August and a uid is not — the roster is
@@ -3581,8 +3588,11 @@ period in the file, the class each row will go into, and a status of *new*,
 *update*, *already signed in* or *in another class — skipped*. Then any new
 classes, then one batch of set-merges (chunks of 400).
 
-Three rules do the rest of the work, all about not destroying anything:
+Four rules do the rest of the work, all about not destroying anything:
 
+- **A blank name is never written.** `importBody` leaves `name` out of the
+  document when the parsed name is empty (a pasted column of IDs, an empty
+  name cell), so the set-merge keeps whatever name an earlier import stored.
 - **A re-import never deletes.** A student dropped from an export by
   mistake keeps their row and their class. Removal is one explicit button
   on their page (*Remove from roster*, on the Notes tab).
