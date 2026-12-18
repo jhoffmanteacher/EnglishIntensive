@@ -2145,31 +2145,39 @@ most common thing a struggling reader has been taught wrong, and they have
 done it faithfully for years.
 
 So the sounds come from files. `audio/ph/<TOKEN>.mp3`, one per token
-`phonemes()` can emit (37 of them), made by `tools/make-phonemes.sh` out of
-espeak-ng's phoneme input — the one way to get a synthesiser to say a sound
-in isolation. Stops (b d g k p t) have no sound at all without a release, so
-they get a tiny schwa trimmed back to the burst: the closest a machine gets
-to a pure /b/ without "buh". **/r/ and /j/** get the same treatment for a
-different reason: espeak renders either alone as pure silence, and for a
-while `R.mp3` and `J.mp3` were two identical empty files — Blend It played
-*crab* as /k/ … /a/ /b/. They are built from the sound plus a schwa, trimmed
-back to the sound. The script now exits with an error naming any clip that
-peaks below −40 dB, and `tools/boot-check.sh` reports a clip too small to
-hold a sound. The script is build-time only; the clips are committed, and
-nothing on the site needs it.
+`phonemes()` can emit (37 of them), made by `tools/kokoro-phonemes/` from
+**Kokoro** (hexgrad/Kokoro-82M, Apache-2.0), voice `af_heart` — the same
+voice as the teacher's article read-alouds. The first set came from espeak-ng
+(`tools/make-phonemes.sh`, kept as a fallback that would overwrite these
+clips); it was intelligible but sounded robotic to students.
 
-**Levels and length (2026-12-18).** The first set "sounded awful": vowels
-were at about −13 dB mean and hit 0 dB, while F, TH and V sat near −35 dB, so
-students heard loud vowels and almost nothing between them; and M, N, L, NG
-were 0.13–0.16 s, too short to hear as sounds. Now every clip is gained to the
-same mean (−20 dB) and limited to −2 dBFS (all peaks end under −1 dB after
-mp3 encoding), has a 10 ms fade-in and 30 ms fade-out, and is 22.05 kHz mono
-at `-q:a 2`. Continuants are held about 0.4 s (stops stay ~0.2 s, vowels
-0.5–0.65 s) with repeated phonemes (`[[mmmm]]`, `[[vvvvv]]`) or the length
-mark (`[[f:]]`, `[[s:]]`) — no vowel added; only N and L need a gentle ffmpeg
-`atempo` (≥ 0.6 per step). Whenever clips change length, update the per-clip
-figure in `phonemeAudio().estimate()` (now 400 ms), which sets how long the
-microphone stays shut.
+**How a natural voice gives an isolated sound (2026-12-18).** Kokoro says
+"buh" for a lone /b/, so no clip is synthesised from the bare sound. Each is
+**cut out of a carrier word** it says well: *hat* for /æ/ and /h/, *hum* for
+/m/, *bus* for /s/, *bat* for /b/, and so on (the table is `SPEC` in
+`build.py`). The model's `pred_dur` per-phoneme timings are only a hint of
+where to look; the cut points are found acoustically (energy, periodicity,
+spectral flux, high-band burst):
+
+- **Stops** are cut from the burst to the vowel onset + 25 ms (voiced
+  b d g: at least 75 ms after the burst), so there is the release and a trace of voicing but no
+  "uh". Clips stay ~0.18–0.21 s.
+- **Short continuants and vowels** are time-stretched to about 0.4–0.45 s
+  (vowels up to ~0.57 s) with rubberband; fricatives and /h/ (noise, where
+  rubberband smears) are extended granularly. Stretch is capped at 2.6×.
+- **Levels:** every clip is gained to the same −20 dB mean and limited to
+  −2 dBFS (the first espeak set had loud vowels and near-silent F, TH, V),
+  with a 10 ms fade-in and 40 ms fade-out (stops 3/15 ms), 22.05 kHz mono
+  mp3 at `-q:a 2`.
+
+Setup and the one rebuild command are in `tools/kokoro-phonemes/README.md`.
+The tool is build-time only; the clips are committed and nothing on the site
+needs it. `tools/boot-check.sh` reports a clip too small to hold a sound
+(under 800 bytes; the smallest stop is about 1.5 KB). Whenever clips change
+length, update the per-clip figure in `phonemeAudio().estimate()` (now
+450 ms; mean clip 0.455 s, longest 0.57 s), which sets how long the
+microphone stays shut, and check the 1400 ms per-clip safety timeout still
+exceeds the longest clip.
 
 `GameCore.phonemeAudio()` fetches `audio/ph/manifest.json` once per page and
 resolves to a player — `play(tokens, gapMs)`, `has()`, `estimate()`,
