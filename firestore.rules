@@ -259,6 +259,14 @@ service cloud.firestore {
       allow update: if isTeacher()
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['classId', 'teachers'])
                     && (isAdmin() || (holdsDoc() && (stampOk() || restampOk())));
+      /* Deleting a student's practice is the admin's alone. A teacher may
+         not, for the reason above: a compromised teacher session must not
+         be able to erase a term of practice. A student may not either:
+         their own record is theirs to add to, not to wipe. The dashboard's
+         Delete student button (admin only) removes the whole student: this
+         document, their assignment, note and roster row, and their keys on
+         the class's archive map. */
+      allow delete: if isAdmin();
     }
 
     /* Which lists a student has been assigned. Teacher writes; the

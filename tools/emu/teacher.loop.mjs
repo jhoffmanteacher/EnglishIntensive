@@ -1,12 +1,13 @@
 /* Teacher to student, with the dashboard's own buttons against the real
    rules. After each action: what is stored, what the student's own page
    shows, and who else can read it. */
-import { assert, same, until, sleep, person } from "./harness.mjs";
+import { ADMIN, assert, same, until, sleep, person } from "./harness.mjs";
 import { TEACHER, CO, OTHER, ANA, BEN, seedTeachers, seedClass, homeLists, playCards, openDashboard, reloadDashboard, view,
   openStudent, tab, createClass, quickAdd, giveGames, noRefusals } from "./flows.mjs";
 
 const stamp = (d) => d && { classId: d.classId, teachers: [...(d.teachers || [])].sort() };
 const FOUR = person("teacher.four@seq.org", "Teacher Four");
+const CY = person("103003@seq.org", "Cy Park");
 /* Press a student page's Save and wait for the page to draw itself again after it: saved, or told why not. Until it
    has, the editor ignores presses (a write is on the wire). */
 async function pressSave(c) {
@@ -338,6 +339,94 @@ export const loops = [
       await until(async () => (await b.stored(`assignments/${me.uid}`)) === null, "the test student to be removed");
       await dash.wait(`localStorage.getItem("cardComeback:${me.uid}:red-1-cards") === null`, "the test student's missed words to be forgotten");
       noRefusals(dash);
+    },
+  },
+  {
+    /* README "Delete a student": the admin's button, and only the admin's. A student who has signed in (archived, so
+       reached through Manage → Archived) and one who never has (a roster row, and the dead `false` an Unarchive
+       leaves). Every document about each goes, and their keys on the class's archive map; a classmate's stay. */
+    name: "admin to student: Delete removes every document of a student, signed in or not",
+    async run(t) {
+      const b = t.backend;
+      await seedTeachers(b, TEACHER);
+      const admin = person(ADMIN, "Admin");
+      const mine = { classId: "p3", teachers: [ADMIN, TEACHER.email] };
+      const ana = await b.account(ANA);
+      const ben = `roster:${BEN.email}`, cy = `roster:${CY.email}`;
+      await b.seed("classes/p3", { name: "P3", teachers: [ADMIN, TEACHER.email], archived: { [ana.uid]: true, [ben]: false, [cy]: true } });
+      await b.seed(`students/${ana.uid}`, { email: ANA.email, name: ANA.name, words: {}, totals: { n: 2, r: 1 }, ...mine });
+      await b.seed(`assignments/${ana.uid}`, { lists: ["red-1-cards"], updatedAt: 1, ...mine });
+      await b.seed(`notes/${ana.uid}`, { text: NOTE, updatedAt: 1, ...mine });
+      await b.seed(`roster/${ANA.email}`, { name: ANA.name, id: "101001", ...mine });
+      await b.seed(`roster/${BEN.email}`, { name: BEN.name, id: "102002", lists: ["red-2-cards"], ...mine });
+      await b.seed(`roster/${CY.email}`, { name: CY.name, id: "103003", ...mine });
+
+      // Only the admin may delete a student's practice: not a teacher on the class, not the student.
+      assert(!(await b.canDelete(await b.account(TEACHER), `students/${ana.uid}`)), "a teacher on the class can delete a student's practice");
+      assert(!(await b.canDelete(ana, `students/${ana.uid}`)), "a student can delete their own record");
+      assert(!!(await b.stored(`students/${ana.uid}`)), "(the scene) the student's record is gone before the admin deleted it");
+
+      const dash = await t.computer("admin");
+      await openDashboard(dash, admin);
+      const row = (uid) => `!!document.querySelector('#tBody tr.clickable[data-uid="${uid}"]')`;
+      await dash.wait(row(ben), "the roster to show Ben");
+      const left = async (paths) => {
+        const still = [];
+        for (const p of paths) if (await b.stored(p)) still.push(p);
+        if (still.length) throw new Error("still stored: " + still.join(", "));
+        return true;
+      };
+      const archived = async () => Object.keys((await b.stored("classes/p3")).archived || {}).sort();
+
+      // Ana is archived: Manage → Archived → Open reaches her page.
+      await view(dash, "manage");
+      await dash.click(`#tBody [data-section="archived"]`);
+      await dash.click(`#tBody [data-open="${ana.uid}"]`);
+      await dash.wait(`!!document.querySelector("#stuHead")`, "Ana's page");
+      await tab(dash, "notes");
+      await dash.click("#tDelete");
+      await until(() => left([`students/${ana.uid}`, `notes/${ana.uid}`, `roster/${ANA.email}`, `assignments/${ana.uid}`]),
+        "Ana's four documents to go");
+      same(await archived(), [ben, cy].sort(), "the class's archive keys after deleting Ana");
+      assert(dash.dialogs.some((m) => m.indexOf("Ana Lopez") !== -1), "the question did not name the student");
+      await dash.wait(`!document.querySelector("#stuHead")`, "the page to go back to the class list");
+      assert(!(await dash.eval(row(ana.uid))), "Ana is still in the list");
+
+      // Ben never signed in: a roster row, and an Unarchive's `false`.
+      await openStudent(dash, ben);
+      await tab(dash, "notes");
+      await dash.click("#tDelete");
+      await until(() => left([`roster/${BEN.email}`]), "Ben's roster row to go");
+      same(await archived(), [cy], "the class's archive keys after deleting Ben");
+      await dash.wait(`!document.querySelector("#stuHead")`, "the page to go back to the class list");
+      assert(!(await dash.eval(row(ben))), "Ben is still in the list");
+      assert(!!(await b.stored(`roster/${CY.email}`)), "a classmate's roster row went too");
+      assert((await b.stored("classes/p3")).archived[cy] === true, "a classmate's archive key went too");
+      same((await b.stored("classes/p3")).teachers, [ADMIN, TEACHER.email], "the class's teachers");
+      await reloadDashboard(dash);
+      assert(!(await dash.eval(row(ben))) && !(await dash.eval(row(ana.uid))), "a deleted student came back on a fresh load");
+      noRefusals(dash);
+
+      // Signing in again starts with nothing.
+      const kid = await t.computer("student");
+      await kid.signIn(ANA);
+      await kid.unlocked();
+      same(await homeLists(kid), [], "the home page of a student who signed in after being deleted");
+      const fresh = await until(async () => { const d = await b.stored(`students/${ana.uid}`); return d && d.email === ANA.email ? d : null; },
+        "the student's new record");
+      assert(!fresh.words || Object.keys(fresh.words).length === 0, "the new record has the old words");
+      same(fresh.totals, { n: 0, r: 0 }, "the new record's totals");
+      assert(!(await b.stored(`assignments/${ana.uid}`)) && !(await b.stored(`notes/${ana.uid}`)), "an assignment or note came back");
+
+      // A teacher who isn't the admin is not offered it.
+      await seedClass(b, "p4", [TEACHER], [BEN], ["red-1-cards"]);
+      const tch = await t.computer("teacher");
+      await openDashboard(tch, TEACHER);
+      await openStudent(tch, `roster:${BEN.email}`);
+      await tab(tch, "notes");
+      assert(await tch.eval(`!!document.querySelector("#tArchive")`), "(the scene) the teacher's student page did not open");
+      assert(!(await tch.eval(`!!document.querySelector("#tDelete")`)), "a teacher who is not the admin is offered Delete student");
+      noRefusals(tch);
     },
   },
   {
