@@ -1434,9 +1434,12 @@ window.GameCore = (function(){
 
       // Roughly how long play() will take, for a caller that has to hold
       // a microphone shut before the promise can tell it anything.
+      // 400 ms per clip: the clips were lengthened on 2026-12-18 (continuants
+      // now ~0.45 s, stops ~0.2 s, vowels ~0.5-0.65 s; mean of all 37 is
+      // 0.44 s) and a word is mostly consonants. It was 260.
       function estimate(tokens, gapMs){
         var n = expandPhonemes([].concat(tokens)).length;
-        return n * (260 + (typeof gapMs === "number" ? gapMs : 300)) + 200;
+        return n * (400 + (typeof gapMs === "number" ? gapMs : 300)) + 200;
       }
 
       return { play: play, has: has, cancel: cancel, estimate: estimate, tokens: list.slice() };
