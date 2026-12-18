@@ -1128,9 +1128,11 @@ wire and lands; a real browser may never send it (no keepalive), so a green
 close-fast means the save was handed to the SDK in time, not that it is
 certainly stored.
 
-It plays eight families of seeded schedules (`--list`), then one directed
-case (`first-fails`: two writes outstanding, the first refused, the second
-landing, and the retry must not put anything back), and compares the
+It plays eight families of seeded schedules (`--list`), then two directed
+cases (`first-fails`: two writes outstanding, the first refused, the second
+landing, and the retry must not put anything back; `class-refused`: the
+roster row changes after the page loads, the first save's class stamp is
+refused, and the rest must still be sent and stored), and compares the
 stored documents with its own ledger of what each virtual student did:
 
 - **C1 saved** — an answer on a page that loaded, followed by 6 s open with
@@ -1145,6 +1147,13 @@ stored documents with its own ledger of what each virtual student did:
 - **C4 rule 1** — a page whose first read failed writes nothing.
 - **C5 the high-water mark** — `seq.at` (and `seq2.at`) never go down, and a
   reloaded page is at or past the mark and still offers every earlier list.
+- **C7 sign-out leaves nothing, or keeps what is unsaved** — before Sign out
+  the tool puts this student's `ei.plan.seen*` and `*Comeback:` keys, and a
+  bystander's, in `localStorage`. With the network ok throughout, nothing
+  keyed by the signed-out uid is left and the bystander's keys are all there;
+  otherwise the `eiStats` mirror is still there. Planted:
+  `signout-keeps-copy`, `signout-forgets-unsaved`, `refused-class-sticks`
+  (D2, the directed case) in `tools/plant-faults.mjs`.
 - **C6 totals** — single-tab cases. Two tabs of one student are known to be
   last-writer-wins on `totals`; that prints as a `~ known` line, not a
   failure.
@@ -2444,7 +2453,20 @@ rules in that file matter before touching it:
 There's also a per-device mirror in `localStorage`, scoped by uid so a
 shared Chromebook can't leak one student's deck into the next student's
 session. It keeps word selection sensible if the network drops mid-round;
-it is never merged back up.
+it is never merged back up. Sign-out removes it, along with the "new list"
+notes (`ei.plan.seen:<uid>`, `ei.plan.seen2:<uid>`, practice.js) and the games'
+missed-word piles (`blend|card|matchComeback:<uid>:<list>`, game-core.js) for
+that uid, **but only when everything had been saved** (`EIStore.unsaved()` is
+false after the flush): a timed-out flush, a refused write or a failed load
+keeps them, because the mirror is then the only copy of those answers. The
+key list is `EIAuth.forgetDeviceData`, which the test student's reset uses
+too. A new per-student `localStorage` key goes in that function.
+
+A refused write that carried the class stamp (`dirtyClass`, copied from the
+roster row, which the rules compare for equality) drops the stamp rather than
+putting it back: put back, every later save of that page load carried the
+same stale stamp and was refused too, silently. The rest is sent again once,
+and the next page load works the stamp out afresh.
 
 The document also carries a `seq` — a student's high-water mark through a
 teacher's sequence, written by their own browser (see *Sequences*) — and,
@@ -2567,7 +2589,11 @@ The views:
   its students. A class never changes what a student sees."*); **one row per
   class** (still `.clsCard`, a grid: name · size · teachers · add a co-teacher
   from the approved list / rename / delete when empty; remove a co-teacher
-  with its × while more than one is left); *Create class* as one row at the
+  with its × while more than one is left; the teachers column has a 180px floor
+  and the buttons wrap under each other before they would run over it — the
+  sidebar takes 216px, so the content is narrow well above the 900px
+  breakpoint, and a long co-teacher name used to push its chips over Rename);
+  *Create class* as one row at the
   foot; and at the very foot a slim **Linked co-teachers** section (`#tLinks`,
   *Linked co-teachers* — ask, accept, unlink — see "Linked co-teachers" above):
   its heading and each link as an inline chip group on one wrapping line
@@ -2662,24 +2688,24 @@ same address is no longer on any roster, so they join no class until a teacher
 imports them again. Two things this does not reach, both on the student's own
 computer and both in `store.js`:
 
-- **The offline mirror comes back.** `load()` reads `localStorage["eiStats:"
-  + uid]` first (`stats = readLocal()`, store.js:336) and only replaces it
-  when the `students/{uid}` doc exists (`if(d){ … }`, store.js:364). With the
-  doc gone the mirror's old per-word stats stay in memory and are written back
-  to the mirror (`writeLocal()`, :376). Nothing pushes the mirror up as a
-  whole: `payload()` sends only `dirty` keys, and totals and recent start
-  at zero. But the device acts as if the student kept their old progress
-  (word selection and `settle()`'s sequence position are computed from those
-  stats, and `settle()` can write a high-water `seq` mark from them), and a
-  word they answer again is written up with its **old history plus the new
-  answer** (`record()`, :574-581). So on the same Chromebook, "start with
-  nothing" is not quite true. The same goes for the games' missed-word piles
-  and the "you moved to a new list" notes, which are other `localStorage`
-  keys. Not changed here: clearing the mirror when the doc is missing would
-  also drop the mirror of a student whose first-ever save never landed, which
-  is a product choice, and it would be only a partial fix (the other keys).
-  If it matters, the fix is in `load()`: when `snaps[0]` came back and does
-  not exist, set `stats = {}` and call `writeLocal()`.
+- **The offline mirror, and what sign-out does about it.** `load()` reads
+  `localStorage["eiStats:" + uid]` first (`stats = readLocal()`) and only
+  replaces it when the `students/{uid}` doc exists (`if(d){ … }`). With the
+  doc gone, any mirror still on the device would stay in memory, be written
+  back, and a word answered again would be written up with its **old history
+  plus the new answer**. Sign-out now removes the mirror, the "new list" notes
+  and the missed-word piles of the student signing out
+  (`EIAuth.forgetDeviceData(uid)`), so after a normal sign-out there is
+  nothing on the Chromebook to bring back, and "starts with nothing" is true.
+  It does so **only when the last flush really settled with nothing left
+  unsaved** (`EIStore.unsaved()` is false): if sign-out timed out after
+  4 s, a write was refused, or the page's load had failed, the mirror is the
+  one copy of the answers that never reached Firestore, and it stays. So a
+  student who closed the tab or the lid instead of signing out, or signed out
+  with the network down, may still have a mirror on that computer, and the
+  old behaviour holds for them. Not changed here: clearing the mirror when
+  the doc is missing would also drop the mirror of a student whose
+  first-ever save never landed.
 - **A tab left open writes the record back.** A student playing while the
   admin deletes them recreates `students/{uid}` at their next save (a
   merge-write makes the doc), with only what changed since. Delete when they
@@ -3298,8 +3324,9 @@ opens the student). The student list at the left is one tab stop — the open
 student — with the arrow keys, Home and End moving along it, so reaching the tabs
 does not mean tabbing past a class. After each edit focus returns near where it
 was (the same arrow on the moved row, or its twin at the end of the list; *Add a
-list* after an add); after Save or Stop it lands on the editor's heading and a
-status line says *"Saved."*; a failure says so beside Save, or under the heading
+list* after an add); after Save or Stop it lands on the heading of the section it was in
+(`seqHead` / `seqHead2`) and that section's own status line (`seqFlash` /
+`seqFlash2`) says *"Saved."* or *"Stopped…"*; a failure says so beside Save, or under the heading
 when there is no Save bar. Only one write is on the wire at a time, so an edit
 cannot be lost underneath a save. Things that would drop a draft — switching
 student, the class filter, a sidebar item, Archive, Remove from roster, moving
@@ -3464,9 +3491,13 @@ quoted fields with commas inside names; a BOM; Windows line endings; `Perm
 ID` or `Local ID` or `Student Number` or `ID Number` or `Student ID #`
 (`normHeader` reads `#`, `No.` and `Num` after a word as *number*); one
 *Name* column or *Last* plus *First*; `Period 3`, `P3`, `3rd`, `1st Period`,
-`Mod 3`, `P1(A)` or `2A`. With no header row
+`Mod 3`, `P1(A)` or `2A`; PowerSchool's period column is called *Expression*
+and holds `3(A)`, which is read as `3A` and so goes to a *Period 3A* class if
+there is one, else to *Period 3* (see below). With no header row
 at all it reads the columns by shape — the all-digits column is the ID, the
-wordy one is the name, the one- or two-digit one is the period. The period
+wordy one is the name, the one- or two-digit one is the period, except a
+column whose every value is 9 to 12, which is a grade (`09`, `10`) and is left
+alone rather than sending students to "Period 10" classes. The period
 only ever picks a class (see above) and is not stored. Any other column is
 ignored: which games a student gets is chosen on the dashboard, not in the
 export. An ID written with one leading `#` (`#828758`, `# 828758`) is read as the number after it, wherever an ID value is read or shape-tested (`stripHash`); a short `#3` still isn't an ID by shape, and a bare `#` *header* is read as the ID only when its values look like student IDs (4+ digits, all different), so a 1, 2, 3… row counter stays out. One leading 1–2 digit number and a space before a name (`09 Angulo`, a grade or seat number) is dropped (`stripLead`), including when picking the name column by shape.
@@ -3500,6 +3531,16 @@ names) already coped with that, and `parseRoster` took its ideas from it:
   A real student row is never dropped without a word, whatever their name
   looks like (*Grade Reyes, 828758* is kept). The same junk test runs on a
   file with no header at all.
+- **An unquoted "Last, First" in a comma file** (`828758,Angulo, Maria` under
+  `Student ID,Student Name`) has one cell too many, and used to be saved as
+  *Angulo*, the first name dropped. With a header row and a comma delimiter, a
+  row exactly one cell wider than the header (empty trailing cells don't
+  count) whose extra cell is the one right after the name column, and is a
+  word with no digits and no `@`, is joined back into *Angulo, Maria*
+  (`joinSplitName`). Any other row wider than the header is listed as an
+  error that says to put such a name in quotes, rather than read with its
+  columns shifted. Tab, semicolon and pipe files, `Last`/`First` column pairs
+  and files with no header are not touched.
 - The quote-mismatch check in `readRows` measures the table's width from
   the widest of the first dozen rows, not the first: a one-cell title line
   would have made every quoted line break look like a new row.
@@ -3513,7 +3554,30 @@ tab, quote or line break is quoted CSV-style) which is put in the paste box
 and read like any pasted roster. Empty sheet rows stay empty lines, so an
 error's "line" is the row number in Excel. PDF (which teachertools reads
 with pdf.js from a CDN) is not ported: the CSP allows no outside scripts.
+The tags are found by local name in any namespace
+(`getElementsByTagNameNS("*", …)`): some writers prefix every tag
+(`<x:row>`), and `getElementsByTagName("row")` finds none of those. A sheet
+that gives no rows at all gets the same "couldn't be read" line as a damaged
+file, rather than an empty preview that looks like an empty roster.
 A file that can't be read gets one plain line under the box.
+
+**CSV bytes.** Excel's default "CSV (Comma delimited)" is Windows-1252 with
+no BOM, so reading it as UTF-8 turned *José* into `Jos\ufffd` and the damaged
+name was saved. The dialog reads a text file as bytes and
+`GameCore.decodeRosterBytes` decodes it: UTF-8 first, strictly (`fatal`), and
+anything that isn't valid UTF-8 as Windows-1252. A UTF-8 BOM is dropped; a
+UTF-16 BOM (Excel's "Unicode Text") picks UTF-16. A valid UTF-8 file is never read as Windows-1252, and a
+Windows-1252 file with even one accented letter is almost never valid UTF-8,
+so the fallback picks it up. (A Windows-1252 file with no accented letters is
+plain ASCII, and both readings agree.)
+
+**The dialog.** It is `role="dialog"` named by its heading (`aria-labelledby`);
+focus moves to the paste box when it opens, Tab and Shift+Tab stay inside,
+**Esc**, Cancel and a click outside close it, and focus goes back to the
+*Import roster* button, as in *Give a sequence*. Import turns itself off the
+moment it is pressed (`importBusy`): the first press makes the new class, and
+a second one used to make it again under a fresh id. It comes back only if
+the write fails; Cancel resets the flag, since it belongs to the dialog.
 
 A value shaped like a period is read as one (`Period 3`, `Per. 03` and `3rd`
 are 3, `1st Period` is 1, `2b` is 2B, `P1(A)` is 1A and `1(A-E)` is 1), so 2A
@@ -3771,8 +3835,9 @@ practice data*, *Notes and class*) move with the **arrows**, Home and End. In th
 button names its list in its label (*"Move Red Words · List 3 earlier"*, *"Take Red
 Words · List 3 out of the sequence"*), because a column of identical arrows is not
 something to hand a screen reader, and the progress meter says its count in
-words. The *Give a sequence* dialog keeps Tab inside it, and **Esc** closes
-it. (This section once described the Assign board's cells; the board is
+words. The *Give a sequence* and *Import roster* dialogs are named by their
+headings, move focus in, keep Tab inside, and **Esc** closes them and puts
+focus back on the button that opened them. (This section once described the Assign board's cells; the board is
 gone, see *The class page*.)
 
 ### What actually gets stored

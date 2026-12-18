@@ -805,11 +805,21 @@
      at and Import pressed. */
   var importWrap = null;
   var importParsed = null;
+  var importBusy = false;   // a write is in flight: Import stays off, so a second press cannot make the classes twice
 
-  function closeImport(){
+  /* `restore` (Escape, Cancel, a click outside) puts focus back on the
+     button that opened the dialog; a finished import redraws the page, so
+     it does not. */
+  function closeImport(restore){
+    var had = !!importWrap;
     if(importWrap && importWrap.parentNode) importWrap.parentNode.removeChild(importWrap);
     importWrap = null;
     importParsed = null;
+    importBusy = false;   // the flag belongs to the dialog: a new one starts with Import available
+    if(had && restore){
+      var b = document.getElementById("tImport");
+      if(b && b.focus) b.focus();
+    }
   }
 
   /* ---------------- whose is this row? ----------------
@@ -1010,7 +1020,7 @@
       "<th>Name</th><th>Signs in as</th><th>Period in file</th><th>Class</th><th>Status</th>" +
       "</tr></thead><tbody>" + body + "</tbody></table></div>" +
       (plan.skip.length ? '<p class="note" style="margin-top:12px">' + esc(skippedText(plan.skip)) + "</p>" : "");
-    document.getElementById("riGo").disabled = !taking;
+    document.getElementById("riGo").disabled = !taking || importBusy;
     document.getElementById("riGo").textContent = "Import " + taking +
       (taking === 1 ? " student" : " students");
   }
@@ -1053,42 +1063,45 @@
     try{ files = zipEntries(buf); }catch(err){ return Promise.reject(err); }
     function get(n){ return files[n] ? zipText(files[n]) : Promise.resolve(""); }
     function xml(t){ return new DOMParser().parseFromString(t, "application/xml"); }
+    // Some writers prefix every tag (<x:row>, <x:c>), so tags are found by
+    // local name in any namespace; getElementsByTagName("row") would find none.
+    function tags(el, name){ return el.getElementsByTagNameNS("*", name); }
     // Text of a shared or inline string: its <t> runs, not the phonetic ones.
     function runs(el){
-      return Array.prototype.filter.call(el.getElementsByTagName("t"), function(t){
-        return !t.parentNode || t.parentNode.nodeName !== "rPh";
+      return Array.prototype.filter.call(tags(el, "t"), function(t){
+        return !t.parentNode || t.parentNode.localName !== "rPh";
       }).map(function(t){ return t.textContent; }).join("");
     }
     return Promise.all([get("xl/workbook.xml"), get("xl/_rels/workbook.xml.rels"), get("xl/sharedStrings.xml")]).then(function(r){
       var sheetPath = "xl/worksheets/sheet1.xml";
       if(r[0] && r[1]){
-        var first = xml(r[0]).getElementsByTagName("sheet")[0];
+        var first = tags(xml(r[0]), "sheet")[0];
         var rid = first && (first.getAttribute("r:id") ||
           first.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id"));
-        Array.prototype.forEach.call(xml(r[1]).getElementsByTagName("Relationship"), function(rel){
+        Array.prototype.forEach.call(tags(xml(r[1]), "Relationship"), function(rel){
           if(rel.getAttribute("Id") !== rid) return;
           var t = rel.getAttribute("Target") || "";
           sheetPath = t.charAt(0) === "/" ? t.slice(1) : "xl/" + t;
         });
       }
-      var shared = r[2] ? Array.prototype.map.call(xml(r[2]).getElementsByTagName("si"), runs) : [];
+      var shared = r[2] ? Array.prototype.map.call(tags(xml(r[2]), "si"), runs) : [];
       return get(sheetPath).then(function(sheet){
         if(!sheet) throw new Error("no sheet");
         var doc = xml(sheet);
         if(doc.getElementsByTagName("parsererror").length) throw new Error("bad sheet");
         var rows = [], at = 0;
-        Array.prototype.forEach.call(doc.getElementsByTagName("row"), function(row){
+        Array.prototype.forEach.call(tags(doc, "row"), function(row){
           var n = parseInt(row.getAttribute("r"), 10) || at + 1;
           // A gap in the numbering is kept as empty rows (at most 50 of
           // them), so line numbers match Excel's.
           for(var gap = Math.min(n - 1 - at, 50); gap > 0; gap--){ rows.push([]); }
           at = n;
           var cells = [];
-          Array.prototype.forEach.call(row.getElementsByTagName("c"), function(c){
+          Array.prototype.forEach.call(tags(row, "c"), function(c){
             var ref = (c.getAttribute("r") || "").replace(/\d+/g, ""), col = 0, i;
             for(i = 0; i < ref.length; i++) col = col * 26 + (ref.charCodeAt(i) - 64);
             col = ref ? col - 1 : cells.length;
-            var t = c.getAttribute("t"), v = c.getElementsByTagName("v")[0], val = "";
+            var t = c.getAttribute("t"), v = tags(c, "v")[0], val = "";
             if(t === "s" && v) val = shared[parseInt(v.textContent, 10)] || "";
             else if(t === "inlineStr") val = runs(c);
             else if(v) val = v.textContent;
@@ -1097,6 +1110,9 @@
           for(var k = 0; k < cells.length; k++) if(cells[k] === undefined) cells[k] = "";
           rows.push(cells);
         });
+        // A sheet that gave no rows at all was not understood: say so,
+        // rather than showing an empty preview as if the file were empty.
+        if(!rows.length) throw new Error("no rows");
         return rows;
       });
     });
@@ -1118,8 +1134,8 @@
     importWrap = document.createElement("div");
     importWrap.className = "abModal";
     importWrap.innerHTML =
-      '<div class="abModalBox riBox" role="dialog" aria-modal="true">' +
-        "<h2>Import a roster</h2>" +
+      '<div class="abModalBox riBox" role="dialog" aria-modal="true" aria-labelledby="riTitle">' +
+        '<h2 id="riTitle">Import a roster</h2>' +
         '<p class="note">Whatever your student information system exports — comma, tab or semicolon separated. ' +
         "It needs an <b>ID number</b> column and a <b>name</b>; a <b>period</b> column, if there is one, can pick the class. " +
         "Students sign in as <b>&lt;ID number&gt;@seq.org</b>, which is how a row and an account find each other. " +
@@ -1147,12 +1163,23 @@
         '<div class="rowActions">' +
           '<button class="btn sm" id="riGo" disabled>Import</button>' +
           '<button class="btn ghost sm" id="riCancel">Cancel</button>' +
-          '<span class="saveNote" id="riNote"></span>' +
+          '<span class="saveNote" id="riNote" role="status"></span>' +
         "</div>" +
       "</div>";
     document.body.appendChild(importWrap);
-    importWrap.addEventListener("click", function(e){ if(e.target === importWrap) closeImport(); });
-    document.getElementById("riCancel").addEventListener("click", closeImport);
+    importWrap.addEventListener("click", function(e){ if(e.target === importWrap) closeImport(true); });
+    document.getElementById("riCancel").addEventListener("click", function(){ closeImport(true); });
+    // aria-modal means focus stays in the dialog: Tab wraps at either end.
+    importWrap.addEventListener("keydown", function(e){
+      if(e.key !== "Tab") return;
+      var f = Array.prototype.filter.call(importWrap.querySelectorAll("button, select, input, textarea"), function(el){
+        return !el.disabled && !el.hidden && el.offsetParent !== null;
+      });
+      if(!f.length) return;
+      var first = f[0], last = f[f.length - 1];
+      if(e.shiftKey && document.activeElement === first){ e.preventDefault(); last.focus(); }
+      else if(!e.shiftKey && document.activeElement === last){ e.preventDefault(); first.focus(); }
+    });
     var sel = document.getElementById("riClass"), newBox = document.getElementById("riNewClass");
     sel.addEventListener("change", function(){
       newBox.hidden = sel.value !== "+new";
@@ -1189,10 +1216,12 @@
         if(note) note.textContent = "That is an old Excel file. Save it as .xlsx or CSV, then upload it.";
         return;
       }
+      // Bytes, not readAsText: an Excel "CSV (Comma delimited)" is
+      // Windows-1252, and decoding it as UTF-8 saved "José" as "Jos\ufffd".
       var fr = new FileReader();
-      fr.onload = function(){ show(String(fr.result || "")); };
+      fr.onload = function(){ show(GameCore.decodeRosterBytes(fr.result)); };
       fr.onerror = fail;
-      fr.readAsText(f);
+      fr.readAsArrayBuffer(f);
     }
     file.addEventListener("change", function(){ takeFile(file.files && file.files[0]); });
     ["dragenter","dragover"].forEach(function(ev){
@@ -1207,6 +1236,7 @@
 
     document.getElementById("riGo").addEventListener("click", commitImport);
     renderImportPreview();
+    paste.focus();
   }
 
   /* What an import writes: one roster/{email} set-merge per row, carrying
@@ -1293,7 +1323,7 @@
 
   function commitImport(){
     var p = importParsed;
-    if(!p || !p.rows.length) return;
+    if(!p || !p.rows.length || importBusy) return;
     var note = document.getElementById("riNote");
     var ch = importChoice();
     if(ch.choice === "+new" && !ch.newName.trim()){
@@ -1302,8 +1332,14 @@
     }
     note.className = "saveNote";
     note.textContent = "Importing…";
+    // A second press while the first is still writing would make the new
+    // class twice (each press picks a fresh id), so the button goes off now
+    // and comes back only if the write fails.
+    importBusy = true;
+    document.getElementById("riGo").disabled = true;
 
     writeImport(p.rows, ch.choice, ch.newName).then(function(skip){
+      importBusy = false;
       closeImport();
       return loadAll().then(function(){ return skip; });
     }).then(function(skip){
@@ -1312,6 +1348,8 @@
       quickNote = { text: skippedText(skip), err: !!skip.length };
       render();
     }).catch(function(){
+      importBusy = false;
+      if(importWrap) renderImportPreview();   // puts Import back
       if(note){
         note.className = "saveNote err";
         note.textContent = rosterReadable
@@ -1998,16 +2036,8 @@
   // The device's own copies of that practice (store.js's mirror, and the
   // "you moved to a new list" note), so a reset is one all the way down.
   function forgetLocalTest(){
-    try{
-      localStorage.removeItem("eiStats:" + meUid);
-      localStorage.removeItem("ei.plan.seen:" + meUid);
-      localStorage.removeItem("ei.plan.seen2:" + meUid);
-      // The games' missed-word piles (GameCore.comebackKey).
-      for(var i = localStorage.length - 1; i >= 0; i--){
-        var k = localStorage.key(i);
-        if(/^(blend|card|match)Comeback:/.test(k) && k.indexOf("Comeback:" + meUid + ":") !== -1) localStorage.removeItem(k);
-      }
-    }catch(e){}
+    // The key list lives in auth.js (forgetDeviceData), where sign-out uses it too.
+    if(window.EIAuth && EIAuth.forgetDeviceData) EIAuth.forgetDeviceData(meUid);
   }
 
   function testNote(text, err){
@@ -2794,6 +2824,11 @@
   /* One section's editor: "Red Words" or "Other lists", with what it holds
      beside the heading ("Red Words · 10 lists"). `extra` is drawn at its
      foot. Stop is offered when the section has a stored sequence. */
+  // The ready-made order this section offers: "Sounding it out" in Other lists, "Red Words, Lists 1 to 10" in Red Words.
+  function readyMadeTitle(which){
+    var r = READY_MADE.filter(function(x){ return x.kind === KINDS[which ? 1 : 0]; })[0];
+    return r ? r.title : "a saved sequence";
+  }
   function editorHtml(s, d, which, extra){
     var uid = s.uid, plan = planFor(uid, which), name = SECTION_NAME[which];
     var idx = d.steps.length ? draftIndex(d) : 0, n = d.steps.length;
@@ -2811,7 +2846,7 @@
         " of its words are solid.</div></div>" +
       '<p class="saveNote ok" id="' + sid(which, "seqFlash") + '" role="status" aria-live="polite"></p>' +
       (n ? '<ol class="seqRows" id="' + sid(which, "seqRows") + '">' + rows + "</ol>"
-         : '<p class="muted">No lists yet. Start from Sounding it out or a saved sequence, copy another student’s, or add a list.</p>') +
+         : '<p class="muted">No lists yet. Start from “' + esc(readyMadeTitle(which)) + '” or a saved sequence, copy another student’s, or add a list.</p>') +
       seqControlsHtml(s, d, which, stop) + (extra || "") + "</div>";
   }
   /* Red Words for a student who has none: one button. It fills the section
@@ -2887,10 +2922,10 @@
   }
   // After a save or a stop the whole page is drawn again: say so, and
   // land on the editor's heading rather than on nothing.
-  function seqSaved(text){
-    var flash = $("seqFlash");
+  function seqSaved(text, which){
+    var flash = $(sid(which, "seqFlash")) || $("seqFlash");
     if(flash){ flash.className = "saveNote ok"; flash.textContent = text; }
-    var h = $("seqHead");
+    var h = $(sid(which, "seqHead")) || $("seqHead");
     if(h && h.focus) h.focus();
   }
 
@@ -3055,7 +3090,7 @@
         seqSaving = false;
         dropDraft();
         render();
-        if(detailUid === uid) seqSaved(alone ? "Stopped. Their lists are all at once again." : "Stopped. They have one sequence now.");
+        if(detailUid === uid) seqSaved(alone ? "Stopped. Their lists are all at once again." : "Stopped. They have one sequence now.", which);
       });
     }).then(null, function(){ seqSaving = false; seqFail(uid, which); });
   }
@@ -5150,7 +5185,7 @@
     sel.focus();
   }
   document.addEventListener("keydown", function(e){
-    if(e.key === "Escape"){ closeGive(true); closePreviewPop(); }
+    if(e.key === "Escape"){ closeGive(true); closeImport(true); closePreviewPop(); }
   });
 
   /* One batch for every student: local state moves first (the page redraws
@@ -5758,6 +5793,7 @@
       giveBody: giveBody, giveSequence: giveSequence, replacedCount: replacedCount, giveSources: giveSources,
       giveCounts: giveCounts, giveWarning: giveWarning, giveConfirm: giveConfirm,
       openGive: openGive, closeGive: closeGive, commitBodies: commitBodies,
+      openImport: openImport, closeImport: closeImport, xlsxToRows: xlsxToRows,
       cleanSaved: cleanSaved, savedSequences: savedSequences, sequenceSources: sequenceSources,
       sequencePreview: sequencePreview, savedBody: savedBody, saveSequenceFor: saveSequenceFor,
       renameSaved: renameSaved, deleteSaved: deleteSaved, renderSequences: renderSequences, renderWordLists: renderWordLists,
