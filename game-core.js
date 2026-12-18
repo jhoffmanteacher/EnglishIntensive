@@ -416,6 +416,10 @@ window.GameCore = (function(){
       var v = parseInt(d,10);
       return NUM_WORDS[v] !== undefined ? NUM_WORDS[v] : d;
     });
+    /* Fold accents first: a recogniser that hears "résumé" can hand back
+       the accents, and [^a-z] below turned each é into a space ("r sum").
+       NFD splits é into e + a combining mark, which is then dropped. */
+    s = s.normalize ? s.normalize("NFD").replace(/[\u0300-\u036f]/g, "") : s;
     s = s.toLowerCase().replace(/[^a-z' ]/g," ").replace(/\s+/g," ").trim();
     if(has(EXPANSIONS, s)) return EXPANSIONS[s];
     if(s.indexOf(" ") === -1) return has(SPOKEN_WORDS, s) ? SPOKEN_WORDS[s] : s;
@@ -1348,6 +1352,7 @@ window.GameCore = (function(){
   var PH_DIR = "audio/ph/";
   var PH_COMPOUND = { KS: ["K","S"], KW: ["K","W"] };
   var phAudioPromise = null;
+  var phAudioFailed = false;   // the last try resolved null (see phonemeAudio)
 
   // The sounds a list of tokens actually plays as. Pure, so a test can
   // pin it without any audio at all.
@@ -1361,7 +1366,11 @@ window.GameCore = (function(){
     return out;
   }
 
-  function phonemeAudio(){
+  /* `retry` is for a caller that has to have the sounds (Blend it): if the
+     last try failed, ask again now instead of waiting out the few seconds
+     the failure is remembered for. A good answer is never re-fetched. */
+  function phonemeAudio(retry){
+    if(retry && phAudioFailed){ phAudioPromise = null; phAudioFailed = false; }
     if(phAudioPromise) return phAudioPromise;
     phAudioPromise = (window.fetch
       ? window.fetch(PH_DIR + "manifest.json", { cache: "force-cache" })
@@ -1398,13 +1407,22 @@ window.GameCore = (function(){
          to know: the microphone stays shut until then, the same way it
          does around anything the page says out loud.
 
+         `onClip(i, token)`, if given, is called as each clip starts.
+
          A new call cancels the one before it. Two overlapping reads of a
          word is not a slower version of one read; it is noise. */
-      function play(tokens, gapMs){
-        var want = expandPhonemes([].concat(tokens)).filter(function(t){ return have[t]; });
+      function play(tokens, gapMs, onClip){
+        // `want` keeps each clip's place in the full expanded list, so
+        // onClip(i, token) means the same thing whether or not a file
+        // was missing: i counts clips as expandPhonemes() lists them
+        // (x is two: K then S).
+        var want = expandPhonemes([].concat(tokens)).map(function(t, i){
+          return { t: t, i: i };
+        }).filter(function(c){ return have[c.t]; });
         var mine = ++generation;
         var gap = typeof gapMs === "number" ? gapMs : 300;
-        return want.reduce(function(chain, token){
+        return want.reduce(function(chain, c){
+          var token = c.t;
           return chain.then(function(){
             if(mine !== generation) return null;
             return new Promise(function(resolve){
@@ -1418,6 +1436,12 @@ window.GameCore = (function(){
               }
               a.onended = finish;
               a.onerror = finish;
+              // Fires as each clip starts, so a caller can light a dot or a
+              // letter with the sound itself instead of guessing from a
+              // timer. A throw in it must not stop the sounds.
+              if(typeof onClip === "function"){
+                try{ onClip(c.i, token); }catch(e){}
+              }
               try{
                 a.currentTime = 0;
                 var p = a.play();
@@ -1450,7 +1474,8 @@ window.GameCore = (function(){
          dropped request. Forget it so a later call can try again, but not
          for a few seconds, so a manifest that really is missing isn't
          re-requested on every card. */
-      setTimeout(function(){ phAudioPromise = null; }, 5000);
+      phAudioFailed = true;
+      setTimeout(function(){ phAudioPromise = null; phAudioFailed = false; }, 5000);
       return null;
     });
     return phAudioPromise;

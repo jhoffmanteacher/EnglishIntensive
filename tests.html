@@ -392,6 +392,12 @@
   eq('normalize("10") -> "ten"', I.normalize("10"), "ten");
   eq('normalize("2") -> "two"', I.normalize("2"), "two");
   eq('normalize("I heard 10.") -> "i heard ten"', I.normalize("I heard 10."), "i heard ten");
+  // ---- accents are folded, not turned into spaces ----
+  eq('normalize("résumé") -> "resume"', I.normalize("résumé"), "resume");
+  eq('normalize("café") -> "cafe"', I.normalize("Café"), "cafe");
+  eq('normalize("naïve") -> "naive"', I.normalize("naïve"), "naive");
+  eq('normalize with a combining accent (e + U+0301) folds too', I.normalize("re\u0301sume\u0301"), "resume");
+  eq('normalize still drops a symbol that is not an accent', I.normalize("a€b"), "a b");
   eq("tent <- tenth (curated mishearing)", match("tenth","tent",1,END), true);
 
   // ---- "cropped" for "crop" is too far even at Regular (no prefix rule) ----
@@ -1224,6 +1230,67 @@
       });
       eq("every sound in the library has a clip", Object.keys(missing).join(","), "",
          JSON.stringify(missing));
+    })();
+
+    /* The player, with fetch and Audio stood in for. Two things were
+       wrong that only a run shows: a failed manifest fetch stayed failed
+       for the page (Blend It sat at "sound files missing" until reload),
+       and play() gave a caller no way to know WHICH clip was sounding,
+       so Blend It lit its dots from a timer that ran ahead of the audio. */
+    (function(){
+      /* Runs after every other async test has finished (see the last line
+         of this file), because it makes setTimeout instant for its
+         duration: play() pauses between clips with real timers, and a
+         headless page is dumped before a timer fires. */
+      var realFetch = window.fetch, RealAudio = window.Audio, realTimeout = window.setTimeout;
+      var calls = 0, failFirst = true;
+      window.fetch = function(){
+        calls++;
+        if(failFirst){ failFirst = false; return Promise.reject(new Error("dropped")); }
+        return Promise.resolve({ ok: true, json: function(){
+          return Promise.resolve({ format: "mp3", tokens: ["B","K","S","AE"] });
+        } });
+      };
+      window.Audio = function(src){
+        var a = { src: src, currentTime: 0, onended: null, onerror: null };
+        a.play = function(){ setTimeout(function(){ if(a.onended) a.onended(); }, 1); return Promise.resolve(); };
+        return a;
+      };
+      window.__afterTests = window.__afterTests || [];
+      window.__afterTests.push(function(){
+      // Instant for the pauses between clips; the 5 s "forget a failure"
+      // timer stays real, so a failure is still remembered when asked again.
+      window.setTimeout = function(fn, ms){
+        if(ms >= 5000) return realTimeout(fn, ms);
+        Promise.resolve().then(fn); return 0;
+      };
+      return C.phonemeAudio().then(function(first){
+        eq("a failed manifest fetch resolves to null", first, null);
+        return C.phonemeAudio().then(function(again){
+          eq("…and asking again at once is the same answer, not a new fetch", again === null && calls === 1, true);
+          return C.phonemeAudio(true);
+        });
+      }).then(function(player){
+        eq("asking with retry fetches again and gets the player", !!player && typeof player.play, "function");
+        var seen = [];
+        return player.play(["B","KS","AE"], 0, function(i, t){ seen.push(i + ":" + t); })
+          .then(function(ok){
+            eq("play says each clip as it starts, x as two clips", seen.join(","), "0:B,1:K,2:S,3:AE");
+            eq("…and still resolves true when it ran through", ok, true);
+            var seen2 = [];
+            return player.play(["AE","B"], 0, function(i, t){ seen2.push(i + ":" + t); }).then(function(){
+              eq("play without a callback still works", true, true);
+              // A clip with no file keeps the others' places: "Q" is not in the manifest.
+              var seen3 = [];
+              return player.play(["B","Q","AE"], 0, function(i, t){ seen3.push(i + ":" + t); }).then(function(){
+                eq("a missing clip is skipped and the rest keep their numbers", seen3.join(","), "0:B,2:AE");
+              });
+            });
+          });
+      }).then(null, function(e){
+        results.push({ pass:false, desc: "phonemeAudio retry / onClip — threw", detail: String(e && e.message || e) });
+      }).then(function(){ window.fetch = realFetch; window.Audio = RealAudio; window.setTimeout = realTimeout; });
+      });
     })();
 
     // ---- the pressable pieces ----
@@ -8767,7 +8834,9 @@
   summary.className = pass === results.length ? "pass" : "fail";
   summary.textContent = pass + "/" + results.length + " passing";
   }
-  Promise.all(window.__pendingTests || []).then(renderResults, renderResults);
+  Promise.all(window.__pendingTests || []).then(function(){
+    return Promise.all((window.__afterTests || []).map(function(f){ return f(); }));
+  }).then(renderResults, renderResults);
 })();
 </script>
 </body>
