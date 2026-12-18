@@ -2198,9 +2198,23 @@
     var t = d.steps[i]; d.steps[i] = d.steps[j]; d.steps[j] = t;
     return true;
   }
+  /* Any step can be taken out: one still to come, the one they are on, or
+     one they finished. Only the sequence changes; their practice record
+     (stats) is kept. K1: it never moves a student back.
+       - Later: it goes, nothing else moves.
+       - Now: it goes and the list after it is Now (`at` stays where Now
+         was; past the end when it was the last list, which leaves them
+         finished). The hold comes off: it was for the list that is gone.
+       - Finished: it goes, and the places after it (`at`, and `endAt` for a
+         student who finished every list) each step down one. */
   function draftRemove(d, i, idx){
-    if(i <= idx || i >= d.steps.length) return false;
+    if(i < 0 || i >= d.steps.length) return false;
     d.steps.splice(i, 1);
+    if(i === idx){ d.at = idx; d.hold = false; }
+    else if(i < idx){
+      if(d.at > i) d.at -= 1;
+      if(d.endAt > i) d.endAt -= 1;
+    }
     return true;
   }
   // The ways of playing one list: at least one, all of the same list.
@@ -2323,8 +2337,8 @@
      fields always, so the document written holds the student's whole state
      and can never become the source (Adaptive.plansOf) with a sequence
      missing. null when there is neither. */
-  function seqBody(uid, entries, now){
-    if(!entries[0] && !entries[1]) return null;
+  function seqBody(uid, entries, now, allowEmpty){
+    if(!entries[0] && !entries[1] && !allowEmpty) return null;
     var body = {};
     Adaptive.planFields.forEach(function(f, k){ body[f] = entries[k] ? entries[k].plan : DELETE; });
     body.lists = unionIds(present(entries).map(function(e){ return e.lists; }));
@@ -2345,9 +2359,12 @@
     if(!d || !draftDirty(d)) return storedEntry(uid, which);
     return d.steps.length ? planBody(d, draftIndex(d), now) : null;
   }
-  // What Save writes for a student: seqBody of both sections.
+  /* What Save writes for a student: seqBody of both sections. When the
+     teacher took out every list they had, both entries are null: that is
+     still a Save (both fields deleted, `lists` empty), not "nothing to
+     write", so it is allowed when a draft changed. */
   function saveBody(uid, now){
-    return seqBody(uid, [sectionEntry(uid, 0, now), sectionEntry(uid, 1, now)], now);
+    return seqBody(uid, [sectionEntry(uid, 0, now), sectionEntry(uid, 1, now)], now, seqDirty());
   }
 
   // ---- words for the screen ----
@@ -2461,6 +2478,10 @@
   function waysBtnHtml(i, t){
     return '<button type="button" class="btn ghost sm" data-seq="ways" data-i="' + i + '" aria-label="Assign activities for ' + t + '">Assign activities</button>';
   }
+  // On every row: a list can be taken out whether it is finished, the one they are on, or to come.
+  function takeOutBtnHtml(i, t){
+    return '<button type="button" class="btn ghost sm" data-seq="remove" data-i="' + i + '" aria-label="Take ' + t + ' out of the sequence">Take out</button>';
+  }
   function seqRowHtml(s, d, i, idx, saved, which){
     var step = d.steps[i], n = d.steps.length, title = stepTitle(step), t = esc(title);
     var stats = s.stats, kind = i < idx ? "fin" : i === idx ? "now" : "later";
@@ -2480,7 +2501,7 @@
          saved.steps[i] && JSON.stringify(saved.steps[i]) === JSON.stringify(step)) when = mark.when;
       body += '<div class="muted seqNote">' + (when ? "Finished " + esc(dayText(when)) + " · " : "") +
         (low ? low.solid + " of " + low.total + " solid" : "") + "</div>";
-      btns = '<button type="button" class="btn ghost sm" data-seq="goback" data-i="' + i + '" aria-label="Go back to ' + t + '">Go back to this list</button>';
+      btns = '<button type="button" class="btn ghost sm" data-seq="goback" data-i="' + i + '" aria-label="Go back to ' + t + '">Go back to this list</button>' + takeOutBtnHtml(i, t);
     } else if(kind === "now"){
       // One way at a time: which are open to the student now (Adaptive.openIds, as their own page works it out).
       if(step.ids.length > 1) body += '<div class="muted tiny seqOpen">' + esc(openText(step, Adaptive.openIds(step, d.bar, stats, listWords))) + "</div>";
@@ -2489,11 +2510,11 @@
         return '<div class="seqWay"><div class="seqLine">' + esc(w.text) + "</div>" + seqMeter(w) + "</div>";
       }).join("");
       if(d.hold && d.at === i) body += '<div class="seqNote seqHeld">Staying here until you press Move on now.</div>';
-      // The list they are on can have its ways changed too, but not moved or taken out.
+      // The list they are on can have its ways changed or be taken out, but not moved.
       if(seqUIs[which].changing === i) body += waysEditorHtml(d, i, which);
       else {
         if(i < n - 1 || (d.hold && d.at === i)) btns = '<button type="button" class="btn sm" data-seq="moveon" aria-label="Move on now from ' + t + '">Move on now</button>';
-        btns += waysBtnHtml(i, t);
+        btns += waysBtnHtml(i, t) + takeOutBtnHtml(i, t);
       }
     } else {
       if(seqUIs[which].changing === i){
@@ -2504,8 +2525,7 @@
             (i <= idx + 1 ? " disabled" : "") + ">▲</button>" +
           '<button type="button" class="btn ghost sm seqIcon" data-seq="down" data-i="' + i + '" aria-label="Move ' + t + ' later" title="Move later"' +
             (i >= n - 1 ? " disabled" : "") + ">▼</button>" +
-          waysBtnHtml(i, t) +
-          '<button type="button" class="btn ghost sm" data-seq="remove" data-i="' + i + '" aria-label="Take ' + t + ' out of the sequence">Take out</button>';
+          waysBtnHtml(i, t) + takeOutBtnHtml(i, t);
       }
     }
     return '<li class="seqRow ' + kind + '"><span class="seqNum" aria-hidden="true">' + (i + 1) + '</span>' +
@@ -2697,7 +2717,8 @@
     }
 
     var nothing = !d && !d2, dirty = draftUid() === uid && seqDirty();
-    var canSave = (d && d.steps.length > 0) || (d2 && d2.steps.length > 0);
+    // Save is there when there is something to write: a list, or lists taken out (an emptied sequence is a change).
+    var canSave = dirty || (d && d.steps.length > 0) || (d2 && d2.steps.length > 0);
     var main = (d ? editorHtml(s, d, 0) : giveRedHtml()) +
       editorHtml(s, d2 || emptyDraft(uid, 1), 1, nothing ? fold : "");
     main += '<div class="seqSave" id="seqSave"' + (dirty ? "" : " hidden") + ' role="status">' +
@@ -2976,7 +2997,9 @@
         break;
       case "remove":
         d = ensureDraft(uid, which); draftRemove(d, i, draftIndex(d)); ui.changing = -1;
-        focus = [F('[data-seq="remove"][data-i="' + i + '"]'), F('[data-seq="remove"][data-i="' + (i - 1) + '"]'), F('[data-seq="add-open"]')];
+        // The row that moved up into this place, the one before it, then Move on now, Add a list, Save.
+        focus = [F('[data-seq="remove"][data-i="' + i + '"]'), F('[data-seq="remove"][data-i="' + (i - 1) + '"]'),
+                 F('[data-seq="moveon"]'), F('[data-seq="add-open"]'), '[data-seq="save"]'];
         break;
       case "ways": ui.changing = i; ensureDraft(uid, which); focus = F('[data-ways]'); break;
       case "ways-cancel": ui.changing = -1; focus = F('[data-seq="ways"][data-i="' + i + '"]'); break;

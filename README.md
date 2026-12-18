@@ -1221,7 +1221,7 @@ dashboard with `teacher.js`, each student's home page with `store.js` and
 `practice.js`, and Student view at the address its button opens. The teacher
 acts only through the dashboard's own controls, in both sections of a
 student's page — Red Words and Other lists (Give Red Words, Use a saved
-sequence, Copy from another student, Add a list, ▲ ▼, Take out, the percent,
+sequence, Copy from another student, Add a list, ▲ ▼, Take out on the Now, a finished or a later row (and now and then on every list in turn, which empties the section and ends in a Save that removes the sequence), the percent,
 Move on now, Go back to this list, Put these in order, Save, Stop using this
 sequence) — and Give a sequence to N selected, whose warning it reads; every
 write goes through `teacher.js`'s own batch. A student
@@ -1262,7 +1262,10 @@ student:
   draft), every list in the finished fold before is there after, and every
   current list is current or finished after; a held list stays held. Exempt
   only: Go back, a raised percent, a list taken out, and the sequence Give
-  replaced or Stop removed.
+  replaced or Stop removed. The dashboard's own "at or past where they were"
+  allows for the finished lists an edit took out (taking one out makes *List 3
+  of 8* read *List 2 of 7*); the home-page check above is by list and allows
+  nothing more.
 - **S5 new plan, fresh start** — a sequence saved afresh has a setAt new for
   that field, and the student lands where the walk from its `at` puts them;
   Give starts each on the first list they haven't finished.
@@ -3107,8 +3110,8 @@ Cards"* when two are waiting; just *"Open: …"* once all are), from the same
 in the teaching order, with a tick at the percent, and
 the count in whole words — *"Say it: 14 of 20 solid. 4 more to finish (18 of
 20). 2 more are right but slow."* — with **Move on now** (not on the last list,
-which finishes at the bar) and **Assign activities** (the same panel as a later row's;
-the Now row can't be moved or taken out). Changing the Now list's ways is an
+which finishes at the bar), **Assign activities** (the same panel as a later row's)
+and **Take out**; the Now row can't be moved. Changing the Now list's ways is an
 edit like any other: the walk starts where the student is (K1), so unticking a
 way they have already met the bar on can finish the list and move them on, and
 ticking a new one keeps them there. Later rows — the first is *Next* — can be moved
@@ -3116,7 +3119,35 @@ earlier or later (buttons, not drag), have their ways of playing changed
 (**Assign activities**: the boxes in the teaching order, the order the student will
 meet them; Say it can be unticked, with the line that says why it matters —
 *Say it is on by default*, above), or be taken out. There is no reordering the ways of a
-list: the site sets it. Under the rows: **Add a list** (one list not already there, at least
+list: the site sets it.
+
+**Take out works on every row** (the teacher, 2026-12-18: *"add a delete list for students to
+remove assigned lists even if they aren't finished"*): a later row, the Now row, or a
+finished row (which has **Go back to this list** beside it). It edits the draft like any other
+button, so nothing is written until Save, and **Discard** puts the list back. It never touches
+the student's practice record: their stats stay under the list's id, so a list added again later
+has its history. `draftRemove(d, i, idx)` in `teacher.js`:
+
+- **A later row** goes; nothing else moves.
+- **The Now row** goes and the list after it is Now: `at` is set to where Now was, and
+  `hold` comes off (the hold was for the list that is gone). The walk then goes on from
+  there as it does for any edit, so a student who has already met the bar on the next list
+  moves past it. Taking out the *last* list puts `at` past the end: they have finished
+  every list.
+- **A finished row** leaves the *Lists you finished* fold. The places after it step down
+  one — `at`, and `endAt` for a student who had finished every list — so the list they are on
+  stays the one they are on.
+- Taking out **the only list** leaves that section empty, and Save removes that sequence
+  (unlike *Stop using this sequence*, which leaves the list they were on as a game, this
+  leaves nothing of that sequence). When that was every sequence they had, Save writes both plan fields deleted and `lists: []` — a body
+  with no sequence in it, which `seqBody` writes only when the teacher changed something
+  (`saveBody` passes `allowEmpty`); Stop and the other writers still get `null` for no sequence.
+  `firestore.rules` is not involved: it has no list of allowed fields on these documents.
+  The section reads as it does for a student with no sequence (an empty Other lists editor;
+  Red Words keeps its editor with *"No lists yet"* until Save, then shows **Give Red Words**).
+  Save stays pressable for an emptied sequence.
+
+Under the rows: **Add a list** (one list not already there, at least
 one way ticked, the boxes in the teaching order; Say it starts ticked and can
 be unticked, and the other ticks start as a copy of the step above when
 it is the same family; the chooser opens on the next list of that family),
@@ -3172,7 +3203,10 @@ high-water mark stops counting, and it does not need to.
 this list and raising the percent.** An edited draft's Now is walked from
 where the student is (`draftStart`): a lowered percent, a saved, ready-made or
 copied order, and moving or taking out later lists all leave them where they
-were or further on — a finished student stays finished, because `at` can say
+were or further on — and so does taking out the list they are on (the next list
+becomes Now, or one further on if they have already met its bar) or one they
+finished (the list they are on stays the one they are on; the counts, *List 3 of 8*,
+just get shorter) — a finished student stays finished, because `at` can say
 "past the end" — and lists added after the end start them on the first added
 list they have not already finished. A **raised** percent measures again from
 where they are: a finished student is measured again on the last list, and is

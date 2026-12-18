@@ -5055,8 +5055,50 @@
       d = d5();
       eq("a later step is taken out", T.draftRemove(d, 3, 1), true);
       eq("…and the others stay", d.steps.length, 4);
-      eq("Now cannot be taken out", T.draftRemove(d, 1, 1), false);
-      eq("a finished step cannot be taken out", T.draftRemove(d, 0, 1), false);
+      function names(x){ return x.steps.map(function(st){ return st.ids[0].replace("red-", "").replace("-say", ""); }).join(","); }
+      // Taking out Now: the next list is Now, the hold comes off, and nobody is moved back (K1).
+      d = d5();
+      eq("Now is taken out", T.draftRemove(d, 1, 1), true);
+      eq("…the next list is Now (at stays where Now was)", names(d) + "/" + d.at + "/" + d.hold, "1,3,4,5/1/false");
+      d = d5(); d.hold = true;
+      T.draftRemove(d, 1, 1);
+      eq("…and a hold on it comes off", d.hold + "/" + d.at, "false/1");
+      d = d5(); d.at = 0;     // the walk carried them from at 0 to Now = 1
+      T.draftRemove(d, 1, 1);
+      eq("…even when `at` was behind Now, it is now at the next list", d.at, 1);
+      d = d5(); d.at = 4;
+      eq("Now is the last list", T.draftRemove(d, 4, 4), true);
+      eq("…taking it out leaves them past the end: finished every list", d.at + "/" + d.steps.length + "/" + d.hold, "4/4/false");
+      d = { uid: "u1", steps: steps(["red-1-say"]), bar: 0.9, at: 0, hold: true, hasPlan: true };
+      eq("the only list, which is Now, is taken out", T.draftRemove(d, 0, 0), true);
+      eq("…and nothing is left", d.steps.length + "/" + d.at + "/" + d.hold, "0/0/false");
+      // Taking out a finished list: the places after it step down one.
+      d = d5(); d.at = 1;
+      eq("a finished step is taken out", T.draftRemove(d, 0, 1), true);
+      eq("…the others stay in order, and `at` stepped down one", names(d) + "/" + d.at, "2,3,4,5/0");
+      eq("…so Now is still List 2", d.steps[d.at].ids[0], "red-2-say");
+      d = d5(); d.at = 3;
+      T.draftRemove(d, 0, 2);
+      eq("…a finished step before `at` moves `at` down one", d.at, 2);
+      d = d5(); d.at = 3;
+      T.draftRemove(d, 3, 4);      // Now is List 5 (idx 4); the finished List 4 is taken out
+      eq("…the one `at` was on: `at` stays, on the list that followed it", d.at + "/" + d.steps[d.at].ids[0], "3/red-5-say");
+      d = d5(); d.at = 0;
+      T.draftRemove(d, 2, 3);
+      eq("…and when `at` is behind it, `at` is left alone", d.at, 0);
+      d = d5(); d.at = 5; d.endAt = 5;
+      eq("a student who finished every list: a finished step is taken out", T.draftRemove(d, 2, 5), true);
+      eq("…the end, `at` and endAt each step down one", d.at + "/" + d.endAt + "/" + d.steps.length, "4/4/4");
+      d = d5(); d.at = 5; d.endAt = 5;
+      T.draftRemove(d, 4, 5);
+      eq("…also when it is the last list", d.at + "/" + d.endAt + "/" + d.steps.length, "4/4/4");
+      d = d5(); d.endAt = -1;
+      T.draftRemove(d, 0, 1);
+      eq("endAt -1 (not finished) stays -1", d.endAt, -1);
+      d = d5();
+      eq("a place before the first is refused", T.draftRemove(d, -1, 1), false);
+      eq("a place past the last is refused", T.draftRemove(d, 5, 1), false);
+      eq("…and nothing changed", names(d) + "/" + d.at, "1,2,3,4,5/1");
       d = { uid: "u1", steps: [{ ids: ["red-1-say", "red-1-cards"] }], bar: 0.9, at: 0, hold: false };
       eq("the ways of a list can be changed", T.draftWays(d, 0, ["red-1-say", "red-1-match"]), true);
       eq("…and are kept in the family's teaching order (Red Words: Match It, Cards, Say it)", d.steps[0].ids.join(","), "red-1-match,red-1-say");
@@ -5221,9 +5263,28 @@
       eq("…and the later lists are later again", Array.prototype.map.call(body.querySelectorAll(".seqTag"), function(t){ return t.textContent; }).join(","), "Now,Next,Later");
       body.querySelector('[data-seq="discard"]').click();
 
-      // The list they are on: its ways can be changed, but it can't be moved or taken out.
+      // The list they are on: its ways can be changed and it can be taken out, but it can't be moved.
       eq("Now offers Assign activities", body.querySelector('.seqRow.now [data-seq="ways"]').textContent, "Assign activities");
-      eq("…but not moving or taking out", ["up", "down", "remove"].some(function(a){ return body.querySelector('.seqRow.now [data-seq="' + a + '"]'); }), false);
+      eq("…and Take out", (body.querySelector('.seqRow.now [data-seq="remove"]') || {}).textContent, "Take out");
+      eq("…but not moving", ["up", "down"].some(function(a){ return body.querySelector('.seqRow.now [data-seq="' + a + '"]'); }), false);
+      eq("a finished row offers Take out too", (body.querySelector('.seqRow.fin [data-seq="remove"]') || {}).textContent, "Take out");
+      eq("…and Go back to this list", !!body.querySelector('.seqRow.fin [data-seq="goback"]'), true);
+      eq("…and not moving", ["up", "down"].some(function(a){ return body.querySelector('.seqRow.fin [data-seq="' + a + '"]'); }), false);
+      eq("a later row still offers Take out", !!body.querySelector('.seqRow.later [data-seq="remove"]'), true);
+      // Take out the list they are on: the next one is Now.
+      body.querySelector('.seqRow.now [data-seq="remove"]').click();
+      eq("Take out on Now: the next list becomes Now", body.querySelector(".seqRow.now .seqName").textContent, "Red Words · List 3");
+      eq("…and the rows are Finished, Now", Array.prototype.map.call(body.querySelectorAll(".seqTag"), function(t){ return t.textContent; }).join(","), "Finished,Now");
+      eq("…and there is something to save", body.querySelector("#seqSave").hidden, false);
+      eq("…and Save is there to press", body.querySelector('[data-seq="save"]').disabled, false);
+      body.querySelector('[data-seq="discard"]').click();
+      eq("Discard puts the list back", body.querySelector(".seqRow.now .seqName").textContent + "/" + body.querySelectorAll(".seqRow").length, "Red Words · List 2/3");
+      // Take out a finished list: the one they are on stays Now.
+      body.querySelector('.seqRow.fin [data-seq="remove"]').click();
+      eq("Take out on a finished row: Now stays the same list", body.querySelector(".seqRow.now .seqName").textContent, "Red Words · List 2");
+      eq("…and it has left the rows", Array.prototype.map.call(body.querySelectorAll(".seqTag"), function(t){ return t.textContent; }).join(","), "Now,Next");
+      eq("…and there is something to save", body.querySelector("#seqSave").hidden, false);
+      body.querySelector('[data-seq="discard"]').click();
       body.querySelector('.seqRow.now [data-seq="ways"]').click();
       eq("…which opens the ways of the list they are on", body.querySelector("[data-ways]").dataset.ways.indexOf("red-2-"), 0);
       eq("…in place of Move on now", body.querySelectorAll('.seqRow.now [data-seq="moveon"]').length, 0);
@@ -5853,6 +5914,34 @@
       var o = T.saveBody("u1", 8000);
       eq("Other lists alone is written as plan2, and plan deleted", o.plan + "/" + o.plan2.steps.length + "/" + o.lists.join(","), "\u0000delete/1/" + TB1);
       eq("…which both sides read as Other lists", JSON.stringify(A4.plansOf(o, null).map(function(p){ return p && p.setAt; })), "[null,8000]");
+    });
+
+    guard("taking out every list is still a Save", function(){
+      // Red Words alone, one list, taken out: both fields deleted, lists empty, and a body at all.
+      feed({ students: [kid("u1", "Ana", { stats: solid("red-1-say", 5) })],
+             assignments: { u1: merge({ plan: planDoc({ steps: [{ ids: ["red-1-say"] }], at: 0 }) }, stamp) } });
+      var d = T.ensureDraft("u1", 0);
+      eq("the draft has the one list", d.steps.length + "/" + T.draftIndex(d), "1/0");
+      eq("it is taken out", T.draftRemove(d, 0, T.draftIndex(d)), true);
+      eq("the draft is a change", T.seqDirty(), true);
+      var b = T.saveBody("u1", 5000);
+      eq("Save still has a body", !!b, true);
+      eq("…which deletes both plan fields", b.plan + "/" + b.plan2, "\u0000delete/\u0000delete");
+      eq("…with `lists` empty, the time and the class stamp", JSON.stringify(b.lists) + "/" + b.updatedAt + "/" + b.classId, "[]/5000/" + stamp.classId);
+      eq("…and nothing else", Object.keys(b).sort().join(","), "classId,lists,plan,plan2,teachers,updatedAt");
+      eq("Stop still has nothing to write for a sequence it does not have", T.stopBody("u1", 5001, 1), null);
+      T.reset();
+      // Red Words emptied beside an Other lists that stays: Other lists is written back, lists is its list.
+      feed(twoFixture());
+      var d2 = T.ensureDraft("u1", 0);
+      while(d2.steps.length) T.draftRemove(d2, d2.steps.length - 1, T.draftIndex(d2));
+      var c = T.saveBody("u1", 6000);
+      eq("Red Words emptied: it is deleted and Other lists is as stored", c.plan + "/" + c.plan2.setAt + "/" + c.lists.join(","), "\u0000delete/" + SETAT2 + "/" + TB2);
+      T.reset();
+      // Nothing edited is still nothing to save.
+      feed(fixture());
+      T.ensureDraft("u1", 0);
+      eq("an untouched draft is not a change (and Save is not pressed)", T.seqDirty(), false);
     });
 
     /* K1: no edit but Go back or a
