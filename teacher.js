@@ -962,6 +962,16 @@
     return { choice: sel ? sel.value : "", newName: box ? box.value : "" };
   }
 
+  // Which columns the import took by what is in them, when their headers
+  // weren't ones it knows. Said so the teacher can check the preview.
+  function guessedNote(g){
+    var parts = [];
+    if(g && g.id) parts.push("the ID came from “" + esc(g.id) + "”");
+    if(g && g.name) parts.push((parts.length ? "the name from “" : "the name came from “") + esc(g.name) + "”");
+    if(g && g.period) parts.push((parts.length ? "the period from “" : "the period came from “") + esc(g.period) + "”");
+    return parts.length ? " · " + parts.join(" and ") + ", going by what's in them — check the preview" : "";
+  }
+
   function renderImportPreview(){
     var box = document.getElementById("riPreview");
     if(!box) return;
@@ -989,7 +999,7 @@
     box.innerHTML =
       "<p class=\"note\"><b>" + taking + (taking === 1 ? " student" : " students") + "</b> ready" +
       (p.errors.length ? ", <b>" + p.errors.length + "</b> " + (p.errors.length === 1 ? "row" : "rows") + " left out" : "") +
-      (p.hadHeader ? "" : " · no header row found, so the columns were guessed from their shape") +
+      (p.hadHeader ? guessedNote(p.guessed) : " · no header row found, so the columns were guessed from their shape") +
       ".</p>" +
       (p.errors.length ? '<div class="empty"><b>Left out:</b><br>' + p.errors.map(function(e){
         return "line " + e.line + (e.name ? " (" + esc(e.name) + ")" : "") + " — " + esc(e.message);

@@ -1737,7 +1737,175 @@ window.GameCore = (function(){
     return has(cols, key) && row[cols[key]] !== undefined ? String(row[cols[key]]).trim() : "";
   }
 
-  /* parseRoster(text) -> { rows, errors, columns, hadHeader }
+  /* ---- reading columns by what is in them ----
+     A header row whose ID or name column has a name the alias list doesn't
+     know ("Pupil Number", "Learner") used to fail. The columns are now also
+     read by shape, but never loosely: an ID is a student matched to a
+     sign-in, so a column is taken as the ID only when every value in it is
+     all digits, at least four long and different from every other, and its
+     header isn't something that is a number but not this one (a phone, a
+     zip, a state ID, a grade, a room). A column of
+     <digits>@seq.org addresses is the same ID, read out of the address.
+     When two columns pass, a header that sounds like an ID decides; when
+     that doesn't, nothing is picked and the teacher is asked. Names are
+     only ever a display label, so they are read more freely. */
+  var HDR_EDGE = "(?:^|[^a-z])", HDR_END = "(?:[^a-z]|$)";
+  function hdrWords(list){ return new RegExp(HDR_EDGE + "(?:" + list + ")" + HDR_END); }
+  // Numbers that are not the sign-in ID.
+  var ID_EXCLUDED = hdrWords("state|school|phone|tel|telephone|zip|zipcode|grade|gr|birth\\w*|dob|date|year|room|teacher|course|row|line|seq|index|rank|count");
+  var ID_HINT = hdrWords("id|ids|perm|permanent|number|num|no|stu|student|sis|local|pupil");
+  // Not a student's name, whatever is in the column.
+  var NAME_EXCLUDED = hdrWords("state|school|phone|tel|telephone|zip|zipcode|grade|gr|birth\\w*|dob|date|year|room|teacher|" +
+    "course|class|section|gender|sex|email|mail|counselor|counsellor|advisor|adviser|ell|status|program|ethnicity|race|" +
+    "language|iep|homeroom|house|address|city|parent|guardian|contact|notes?|comments?|subject|dept|department|level|" +
+    "cohort|track|team|lunch|bus|locker|id|ids|perm|number|period|per|pd|hour|block");
+  var NAME_HINT = hdrWords("name|learner|pupil|student");
+  var LAST_WORD = hdrWords("last|surname|family");
+  var FIRST_WORD = hdrWords("first|given|forename");
+  var PERIOD_HINT = hdrWords("hour|per|period|pd|prd");
+  var SEQ_EMAIL = /^\d+@seq\.org$/i;
+
+  function bodyValues(body, c){
+    var vals = [];
+    body.forEach(function(r){
+      if(r.bad || r[c] === undefined) return;
+      var v = String(r[c]).trim();
+      if(v) vals.push(v);
+    });
+    return vals;
+  }
+  function rowWidth(head, body){
+    var w = head.length;
+    body.forEach(function(r){ if(r.length > w) w = r.length; });
+    return w;
+  }
+
+  /* Columns that could be the ID, left to right: { col, email, hint, ids }.
+     `claimed` is the columns a known header has already taken. */
+  function idCandidates(head, body, claimed){
+    var out = [], width = rowWidth(head, body), c, h, vals, email, ids, seen, i;
+    for(c=0;c<width;c++){
+      if(claimed[c]) continue;
+      h = normHeader(head[c]);
+      if(h && (ID_EXCLUDED.test(h) || /^(#|no|num)$/.test(h))) continue;
+      vals = bodyValues(body, c);
+      if(!vals.length) continue;
+      email = vals.every(function(v){ return SEQ_EMAIL.test(v); });
+      if(!email && !vals.every(function(v){ return /^\d{4,}$/.test(v); })) continue;
+      ids = vals.map(function(v){ return email ? v.replace(/@seq\.org$/i, "") : v; });
+      seen = {};
+      for(i=0;i<ids.length;i++){ if(has(seen, ids[i])) break; seen[ids[i]] = true; }
+      if(i < ids.length) continue;
+      out.push({ col: c, email: email, hint: ID_HINT.test(h), ids: ids.join(",") });
+    }
+    return out;
+  }
+
+  /* One column to take as the ID, or null, or (when it can't tell) the
+     candidates it was choosing between. */
+  function pickId(cands){
+    var hinted, kept = [];
+    // An ID column and an email column holding the same IDs are one
+    // answer; the one with an ID-sounding header, or else the plain digits,
+    // stands for both.
+    function worth(c){ return (c.hint ? 2 : 0) + (c.email ? 0 : 1); }
+    cands.forEach(function(c){
+      for(var i=0;i<kept.length;i++){
+        if(kept[i].ids !== c.ids) continue;
+        if(worth(c) > worth(kept[i])) kept[i] = c;
+        return;
+      }
+      kept.push(c);
+    });
+    if(kept.length <= 1) return { pick: kept[0] || null };
+    hinted = kept.filter(function(c){ return c.hint; });
+    if(hinted.length === 1) return { pick: hinted[0] };
+    return { pick: null, ambiguous: hinted.length > 1 ? hinted : kept };
+  }
+
+  // Is row 0 a label row, though no alias in it is known? It is when the
+  // body has an ID-shaped column whose row-0 cell is a word, or when row 0
+  // has no number-only cell and most rows after it do.
+  function headerByShape(rows){
+    var head = rows[0], body = rows.slice(1).filter(function(r){ return !r.bad; });
+    if(!body.length || !head.some(function(c){ return String(c).trim(); })) return false;
+    var cands = idCandidates(head, body, {});
+    if(cands.some(function(c){
+      var t = String(head[c.col] == null ? "" : head[c.col]).trim();
+      return t && /[A-Za-z]/.test(t) && !/\d/.test(t);
+    })) return true;
+    function digits(c){ return /^\d+$/.test(String(c).trim()); }
+    if(body.length < 2 || head.some(digits)) return false;
+    return body.filter(function(r){ return r.some(digits); }).length * 2 > body.length;
+  }
+
+  // The leftmost unclaimed column that reads like names, preferring one
+  // whose header says name, then one whose values have a space or comma.
+  function nameByShape(head, body, claimed){
+    var best = -1, bestScore = -1, width = rowWidth(head, body), c, h, vals, score;
+    for(c=0;c<width;c++){
+      if(claimed[c]) continue;
+      h = normHeader(head[c]);
+      if(h && NAME_EXCLUDED.test(h)) continue;
+      vals = bodyValues(body, c);
+      if(!vals.length) continue;
+      if(!vals.every(function(v){
+        return v.length > 1 && /[A-Za-z\u00C0-\u024F]/.test(v) && !/\d/.test(v) && !/@/.test(v);
+      })) continue;
+      score = (NAME_HINT.test(h) ? 2 : 0) +
+        (vals.filter(function(v){ return /[ ,]/.test(v); }).length * 2 >= vals.length ? 1 : 0);
+      if(score > bestScore){ best = c; bestScore = score; }
+    }
+    return best;
+  }
+
+  /* With a header row: whatever mapColumns left unfound is looked for in
+     the headers' wording, then in the body. Fills `cols` and `guessed`
+     (field -> header text, for what was found by content). Returns
+     { email } when the ID column holds @seq.org addresses, or { error }. */
+  function fillColumns(head, body, cols, guessed){
+    var claimed = {}, info = {}, k, i, h, r;
+    for(k in cols) if(has(cols, k)) claimed[cols[k]] = true;
+    function label(c){ var t = String(head[c] == null ? "" : head[c]).trim(); return t || "column " + (c + 1); }
+    function take(field, c, byShape){
+      cols[field] = c; claimed[c] = true;
+      if(byShape) guessed[field] = label(c);
+    }
+
+    if(!has(cols, "id")){
+      r = pickId(idCandidates(head, body, claimed));
+      if(r.pick){ take("id", r.pick.col, true); info.email = r.pick.email; }
+      else if(r.ambiguous){
+        info.error = "More than one column could be the student ID: " +
+          r.ambiguous.map(function(c){ return "“" + label(c.col) + "”"; }).join(" and ") +
+          ". Name the right one Student ID and import again.";
+        return info;
+      }
+    }
+    // "Student Last Name", "Legal First Name", "Class Period", "Hour".
+    for(i=0;i<head.length;i++){
+      h = normHeader(head[i]);
+      if(claimed[i] || !h) continue;
+      if(/(?:^|[^a-z])name(?:[^a-z]|$)/.test(h)){
+        if(NAME_EXCLUDED.test(h)) continue;
+        if(LAST_WORD.test(h)){ if(!has(cols, "last")) take("last", i); }
+        else if(FIRST_WORD.test(h)){ if(!has(cols, "first")) take("first", i); }
+        else if(!has(cols, "name") && !has(cols, "last") && !has(cols, "first")) take("name", i);
+      } else if(!has(cols, "period") && PERIOD_HINT.test(h) && !hdrWords("teacher|room").test(h)){
+        take("period", i);
+      }
+    }
+    if(!has(cols, "name") && !has(cols, "last") && !has(cols, "first")){
+      i = nameByShape(head, body, claimed);
+      if(i >= 0) take("name", i, true);
+    }
+    return info;
+  }
+
+  /* parseRoster(text) -> { rows, errors, columns, hadHeader, guessed }
+     `guessed` says which of id / name / period came from what was in the
+     column rather than from its header: { id: "Pupil Number" }, or
+     { id: "column 1" } when there was no header row.
      ID, name and period. Which lists a student gets is chosen on the
      dashboard, not in the export. */
   function parseRoster(text){
@@ -1745,7 +1913,7 @@ window.GameCore = (function(){
     var firstLine = (raw.replace(/\r\n?/g, "\n").split("\n").filter(function(l){ return l.trim(); })[0]) || "";
     var delim = sniffDelimiter(firstLine);
     var rows = parseDelimited(raw, delim);
-    var out = { rows: [], errors: [], columns: {}, hadHeader: false, delimiter: delim };
+    var out = { rows: [], errors: [], columns: {}, hadHeader: false, guessed: {}, delimiter: delim };
     if(!rows.length) return out;
 
     if(rows[0].bad){
@@ -1754,13 +1922,21 @@ window.GameCore = (function(){
       return out;
     }
 
-    var body = rows, cols;
-    if(looksLikeHeader(rows[0])){
+    var body = rows, cols, idEmail = false;
+    if(looksLikeHeader(rows[0]) || headerByShape(rows)){
       out.hadHeader = true;
       cols = mapColumns(rows[0]);
       body = rows.slice(1);
+      var filled = fillColumns(rows[0], body, cols, out.guessed);
+      if(filled.error){
+        out.columns = cols;
+        out.errors.push({ line: rows[0].line, message: filled.error });
+        return out;
+      }
+      idEmail = !!filled.email;
     } else {
       cols = guessColumns(rows);
+      Object.keys(cols).forEach(function(k){ out.guessed[k] = "column " + (cols[k] + 1); });
     }
     out.columns = cols;
 
@@ -1784,6 +1960,7 @@ window.GameCore = (function(){
         return;
       }
       var id = cellAt(r, cols, "id").replace(/\s+/g, "");
+      if(idEmail) id = id.replace(/@seq\.org$/i, "");
       var name = cellAt(r, cols, "name");
       if(!name && (has(cols, "last") || has(cols, "first"))){
         // "Last, First" columns are the other common shape. Printed the

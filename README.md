@@ -3393,9 +3393,40 @@ quote in the header row stops the import with one message, since the
 columns can't be trusted. Error lines are lines in the file, blank ones
 counted.
 
-It will **not** guess an ID. A row without one, or with a non-numeric or
-duplicate one, is listed and left out — a guessed ID is a student matched to
-somebody else's record.
+**Headers it doesn't know.** An export's ID or name column can be called
+anything (*Pupil Number*, *Perm*, *Learner*), so a column the alias list
+missed is read by what is in it (`fillColumns`, after `mapColumns`). A first
+row counts as a header when `looksLikeHeader` says so, when the body has an
+ID-shaped column whose row-0 cell is a word with no digits, or when row 0 has
+no number-only cell and most rows after it do (`headerByShape`); a headerless
+file still goes to `guessColumns` as before. `hadHeader` says which it was.
+
+- **The ID stays safe.** A column is taken only if every non-empty value is
+  all digits, at least four long, and none repeats, and its header isn't a
+  kind of number that isn't the sign-in ID (state, school, phone, zip, grade,
+  birth, date, year, room, teacher, course, row, line, a bare `#` or `No`).
+  A column of `<digits>@seq.org` addresses counts too, read as the digits. If
+  one column passes it is used. If several do, one whose header sounds like an
+  ID (*id*, *perm*, *number*, *student*, *pupil*…) wins; if that doesn't settle
+  it, nothing is picked and the import stops with one message naming the
+  columns and asking for one to be called *Student ID*. Two columns holding
+  the same IDs (a number column and its email) count as one. Short numbers
+  under an unknown header are never taken: an ID under a header it knows still
+  may be short, as before.
+- **Names are looser** because a wrong one is a label, not a wrong student:
+  a column of letters, no digits, no `@`, more than a character, whose header
+  isn't a teacher, class, gender, email, status… Its header saying *name*
+  comes first, then values with a space or comma, then the leftmost. Headers
+  like *Student Last Name* and *Legal First Name* are read for last and first,
+  and *Hour* or *Class Period* for the period. The period is never guessed
+  from digits when a header row exists: it sends a student to a class.
+- `out.guessed` is `{ id: "Pupil Number", name: "Learner" }`: the fields found
+  by content, with the header's text (or `column 2` with no header row). The
+  import preview says so in a line under the count, so the teacher checks it.
+
+It will **not** guess an ID that isn't unique and long enough to be one. A row
+without one, or with a non-numeric or duplicate one, is listed and left out —
+a guessed ID is a student matched to somebody else's record.
 
 Nothing is written until the preview has been looked at: name, email, the
 period in the file, the class each row will go into, and a status of *new*,
