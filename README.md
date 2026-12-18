@@ -855,6 +855,15 @@ exactly that phrase. Folding inside a longer transcript would destroy tokens
 the matcher needs: "they have" is the expansion of "they've" and also a
 student reading *have* with a run-up.
 
+**Accents.** `GameCore.normalize` folds accents before it strips anything
+that isn't a letter (NFD, then the combining marks are dropped), so a
+recogniser that returns *résumé* gives "resume", not "r sum" (each é used to
+become a space). `spell-game.js` already folded the same way for typed
+answers. This is a listening-rule change, so it went through the listening
+loop: 0 of 1464 verdicts moved against the unchanged code, on the takes and
+the virtual reader alike, and the pin held as it was (no takes contain an
+accented word; the fold is for words a list may gain).
+
 The mode runs on a generic `say-game.html?list=red-3-say`, the way
 `cards-game.html` already works; so do the four pattern lists. The five
 older phonics families keep their own pages, because each carries a rule
@@ -941,7 +950,10 @@ miss) but never printed before it's answered; a second miss reveals the
 spelling with the letters the student failed to produce in gold (a
 Levenshtein backtrace, `diffLetters()`), then moves on. Scoring, streaks,
 stars and the missed-words list match the blend games, and the pure helpers
-are covered by `tests.html`.
+are covered by `tests.html`. Every button that hands typing back (Say it
+again) goes through `focusInput()`, which in sound-box mode focuses the first
+empty box (or the first box), because `#uiInput` is hidden there and focusing
+it sent the keys nowhere.
 
 Every list but Nonsense Words can be spelled. oi/oy has its own page and
 sound boxes; every other list plays on the shared `spell-game.html`, with
@@ -1857,6 +1869,24 @@ The ten red-word lists live in `data/red-words.md` as the source of
 record; the arrays in `word-lists.js` are that file transcribed, so
 corrections belong in both.
 
+**Wording that isn't "on sight".** The end screen says *You knew X of N words
+on sight* only for real words flipped and rated. Split it says *You split X of
+N words right* and hides the Fast figure (there is no clock to be fast on, so
+it always read "0 of N"), and its card front says *Then check the split.*
+instead of telling the student to flip. A self-checked list (Nonsense Words)
+says *You read X of N made-up words right*: nobody knows a made-up word on
+sight.
+
+**The spelling-out waits for the mic.** After Not yet on a red word the card
+spells it ("s. a. i. d. said", 4-6 s at the slow rate). With Listen on, the
+next card used to render 1.6 s later and open the mic about 400 ms after
+that, so the recogniser heard the computer's own voice. `scheduleNext()` now
+keeps its 1.6 s beat and, with Listen on, then waits until
+`speechSynthesis` is no longer speaking (checked every 120 ms) before moving
+on, for at most 9 s (`SPEECH_WAIT_MAX`) so a browser that leaves `speaking`
+stuck can't stall the round. The spelling is never cut off. It is the
+`cards-red-spell` case in `tools/boot-check.html`.
+
 Scoring, streaks, stars, the missed-word list and the comeback deck all match
 the other two engines exactly. A skipped card counts as missed, and ending a
 round early scores only the cards actually seen.
@@ -2180,8 +2210,13 @@ microphone stays shut, and check the 1400 ms per-clip safety timeout still
 exceeds the longest clip.
 
 `GameCore.phonemeAudio()` fetches `audio/ph/manifest.json` once per page and
-resolves to a player — `play(tokens, gapMs)`, `has()`, `estimate()`,
-`cancel()` — or to **null**. Null is the feature switch: without the folder,
+resolves to a player — `play(tokens, gapMs, onClip)`, `has()`, `estimate()`,
+`cancel()` — or to **null**. `onClip(i, token)` is called as each clip
+*starts*, `i` counting clips as `expandPhonemes()` lists them (x is two), so a
+caller can show which sound is playing instead of running a timer beside the
+audio. A failed fetch is remembered for 5 s so a missing folder isn't
+re-requested on every card; `phonemeAudio(true)` asks again at once if the
+last try failed (Blend It's retry; a good answer is never re-fetched). Null is the feature switch: without the folder,
 everything built on it hides rather than playing silence at a student. `x`
 and `qu` stay single tokens everywhere else (the distance arithmetic depends
 on it) and are expanded to two clips only here.
@@ -2198,7 +2233,15 @@ their go — phonological blending with nothing to read off, the sub-skill
 every printed list has to assume.
 
 Dots under the prompt show how many sounds are coming, worth knowing before
-trying to blend them. On the second miss the sounds play once more and **the
+trying to blend them. Each dot (and, on the reveal, each run of letters) is
+lit by the player's `onClip` as *its* sound starts, and cleared when the run
+ends; an earlier version stepped them on a timer sized for the old 0.25 s
+clips and ran ahead of the 0.5 s ones. A dot is a spelled sound, not a clip:
+*tix* has three dots and four clips, and x's dot stays lit through its K and
+its S (`clipSpan` in `playSounds()`; the `blendit-lights` boot-check case).
+If the sound list doesn't load, the game asks again (four tries, a second
+apart) before telling the student *Couldn't load the sounds. Reload the page.*
+(`blendit-retry`, `blendit-retry-fail`). On the second miss the sounds play once more and **the
 letters light up with them**, in order, using `phonemeSpans` — *that* sound
 is spelled by *those* letters, the join the whole game exists to make. Then
 the whole word, spoken; nothing for the nonsense list, where a synthesiser
