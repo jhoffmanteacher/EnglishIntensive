@@ -521,11 +521,18 @@
      write here is a set-merge, or a delete ({ col, id, del: true }), so a
      chunk that lands twice is harmless. */
   function commitWrites(writes){
+    /* A DELETE marker anywhere inside plain maps becomes FieldValue.delete():
+       a set-merge with { archived: { <key>: DELETE } } removes just that key
+       (Delete student uses it on a class's archived map). Arrays and
+       anything that isn't a plain object go through untouched. */
     function prep(data){
       var o = {};
       for(var k in data){
         if(!Object.prototype.hasOwnProperty.call(data, k)) continue;
-        o[k] = data[k] === DELETE ? firebase.firestore.FieldValue.delete() : data[k];
+        var v = data[k];
+        o[k] = v === DELETE ? firebase.firestore.FieldValue.delete()
+          : (v && typeof v === "object" && Object.getPrototypeOf(v) === Object.prototype) ? prep(v)
+          : v;
       }
       return o;
     }
@@ -715,6 +722,75 @@
           else localApply(s.uid, w.data);
         });
       });
+    });
+  }
+
+  /* ---------------- deleting a student ----------------
+     The admin's button, and the only thing that erases a student's practice
+     (README "Delete a student"). Archive hides and Remove from roster takes
+     the imported row; this takes every document about one student.
+
+     What goes, as data: their practice (students/{uid}, once they have signed
+     in: a pending student's uid is the made-up roster:<email>), their
+     assignment and note when there are any, their roster row, and their keys
+     in the archive map of every class that has them (both the uid and
+     roster:<email>, a `false` left by Unarchive too), so no class keeps dead
+     keys. Those keys go with a nested DELETE marker.
+
+     ONE BATCH, in this order: practice, note, roster row, assignment, then
+     the archive keys. A batch lands whole or not at all, so a failure leaves
+     the student exactly as they were, with the same button to press again;
+     there is no part-way state to design around (the six writes at most are
+     far under commitWrites' 400). The order is only the order the log reads
+     in. A document that is already gone is left out, so what the plan says
+     is what is there. Nothing for the test student, who has its own Remove,
+     and nothing for the signed-in teacher's own record. */
+  function deleteStudentBody(s){
+    var out = [];
+    if(!s || s.test || (meUid && s.uid === meUid)) return out;
+    var email = low(s.email), uid = s.uid;
+    if(!s.pending){
+      out.push({ col: "students", id: uid, del: true });
+      if(notes[uid]) out.push({ col: "notes", id: uid, del: true });
+    }
+    if(email && roster[email]) out.push({ col: "roster", id: email, del: true });
+    if(!s.pending && assignments[uid]) out.push({ col: "assignments", id: uid, del: true });
+    var keys = [uid];
+    if(email) keys.push(PENDING_PREFIX + email);
+    Object.keys(classes).sort().forEach(function(id){
+      var map = classes[id].archived || {}, patch = {}, any = false;
+      keys.forEach(function(k){
+        if(Object.prototype.hasOwnProperty.call(map, k)){ patch[k] = DELETE; any = true; }
+      });
+      if(any) out.push({ col: "classes", id: id, data: { archived: patch } });
+    });
+    return out;
+  }
+  // The page forgets them: every local copy, so the lists and counts redraw without them.
+  function dropStudentLocal(s){
+    var email = low(s.email), keys = [s.uid];
+    if(email) keys.push(PENDING_PREFIX + email);
+    delete assignments[s.uid]; delete notes[s.uid]; delete noteDrafts[s.uid]; delete picked[s.uid];
+    if(email) delete roster[email];
+    Object.keys(classes).forEach(function(id){
+      var map = classes[id].archived;
+      if(map) keys.forEach(function(k){ delete map[k]; });
+    });
+    applyArchive(everyone.filter(function(x){ return x.uid !== s.uid; }));
+  }
+  /* Read what a co-teacher may have changed since this page loaded (the
+     assignment and roster row, as Remove from roster does, and the note), so
+     nothing is left behind and the plan matches what is stored. */
+  function deleteStudent(s){
+    if(!admin || !s) return Promise.reject(new Error("not the admin"));
+    return freshen([s]).then(function(){
+      if(s.pending) return;
+      return db.collection("notes").doc(s.uid).get().then(function(snap){
+        if(snap.exists) notes[s.uid] = snap.data() || {}; else delete notes[s.uid];
+      });
+    }).then(function(){
+      var writes = deleteStudentBody(s);
+      return (writes.length ? commitWrites(writes) : Promise.resolve()).then(function(){ dropStudentLocal(s); });
     });
   }
 
@@ -3207,7 +3283,16 @@
           : '<button class="btn ghost sm" id="tArchive">Archive</button>' +
             '<span class="muted tiny">Hides them from every view. Nothing is deleted; Manage → Archived brings them back.</span>') +
         '<span class="saveNote" id="tArchiveNote"></span>' +
-      "</div></div>");
+      "</div></div>") +
+
+      /* Delete is the admin's alone (the rules say so too) and not for the
+         test student, which has its own Remove. */
+      ((admin && !s.test) ? '<div class="panel"><h2>Delete</h2>' +
+        '<p class="note">Deletes their practice, lists, note and roster row for good. This can’t be undone. ' +
+        "If they sign in again, they start a new record.</p>" +
+        '<div class="rowActions"><button class="btn ghost sm" id="tDelete">Delete student</button>' +
+        '<span class="saveNote" id="tDeleteNote" role="status" aria-live="polite"></span></div>' +
+      "</div>" : "");
 
     $("tBody").innerHTML =
       '<button class="backlink" id="tBack">← All students</button>' +
@@ -3326,6 +3411,21 @@
         return loadAll();
       }).then(function(){ render(); }).catch(function(){
         note.className = "saveNote err"; note.textContent = "Didn't remove — check the network and try again.";
+      });
+    });
+    if($("tDelete")) $("tDelete").addEventListener("click", function(){
+      if(!window.confirm("Delete " + (s.name || s.email) + " for good?\n\n" +
+        (s.pending ? "They haven’t signed in, so this deletes their roster row and anything given to them."
+                   : "Their practice, lists, note and roster row are deleted. If they sign in again, they start a new record.") +
+        "\nThis can’t be undone.")) return;
+      if(!leaveDraftOk("Delete this student")) return;
+      var note = $("tDeleteNote");
+      note.className = "saveNote"; note.textContent = "Deleting…";
+      deleteStudent(s).then(function(){
+        detailUid = null;
+        render();
+      }, function(){
+        note.className = "saveNote err"; note.textContent = "Didn’t delete — check the network and try again.";
       });
     });
     if($("tSaveA")) $("tSaveA").addEventListener("click", function(){ saveStudentAssignment(s.uid); });
@@ -5407,10 +5507,11 @@
       // reading again before a write
       freshen: freshen, planSig: planSig, clashes: clashes, assignmentDecides: assignmentDecides,
       rosterOutBody: rosterOutBody, removeFromRoster: removeFromRoster,
+      deleteStudentBody: deleteStudentBody, deleteStudent: deleteStudent,
       teachersAfter: teachersAfter, setClassTeachers: setClassTeachers,
       // What this page holds for one stored document (a copy), as a fake database's "stored" answer.
       peek: function(col, id){
-        var m = col === "assignments" ? assignments : col === "roster" ? roster : col === "classes" ? classes : null;
+        var m = col === "assignments" ? assignments : col === "roster" ? roster : col === "classes" ? classes : col === "notes" ? notes : null;
         return m && m[id] ? JSON.parse(JSON.stringify(m[id])) : undefined;
       },
       draftIndex: draftIndex, draftMove: draftMove, draftRemove: draftRemove, draftWays: draftWays,

@@ -6974,6 +6974,94 @@
         eq("…and the row is still on the page", !!T.peek("roster", "u1@seq.org"), true);
       });
     });
+    /* ---- Delete student (the admin's) ----
+       Every document about one student, in one batch, and their keys on the
+       class's archive map. A document already gone is left out of the plan. */
+    function deleteWorld(extra){
+      return merge({ admin: true, students: [ana()],
+        assignments: { u1: merge({ lists: ["red-1-say"] }, stamp) }, notes: { u1: merge({ text: "Reads well." }, stamp) },
+        roster: { "u1@seq.org": { name: "Ana Lopez", classId: "c3", teachers: [ME] } },
+        classes: { c3: { name: "Period 3", teachers: [ME], archived: { u1: true, "roster:u1@seq.org": false, u2: true } } } }, extra || {});
+    }
+    function delKind(w){ return wkind(w) + (w.data ? " " + JSON.stringify(w.data) : ""); }
+    guard("Delete student: what it writes", function(){
+      feed(deleteWorld());
+      var w = T.deleteStudentBody(T.studentByUid("u1"));
+      eq("a signed-in student: practice, note, roster row, assignment, then the archive keys",
+         w.map(delKind).join(", "),
+         'delete students/u1, delete notes/u1, delete roster/u1@seq.org, delete assignments/u1, set classes/c3 {"archived":{"u1":"\\u0000delete","roster:u1@seq.org":"\\u0000delete"}}');
+      eq("…and a classmate's key is not touched", JSON.stringify(w[4].data.archived).indexOf("u2"), -1);
+      feed(deleteWorld({ notes: {}, assignments: {} }));
+      eq("no note and no assignment: neither is deleted (a missing document can't be)",
+         T.deleteStudentBody(T.studentByUid("u1")).map(wkind).join(", "), "delete students/u1, delete roster/u1@seq.org, set classes/c3");
+      feed(deleteWorld({ roster: {}, classes: { c3: { name: "Period 3", teachers: [ME], archived: {} } } }));
+      eq("no row and nobody archived: the practice, the note and the assignment only",
+         T.deleteStudentBody(T.studentByUid("u1")).map(wkind).join(", "), "delete students/u1, delete notes/u1, delete assignments/u1");
+      feed({ admin: true, students: [], roster: { "pat@seq.org": { name: "Pat Roe", classId: "c3", teachers: [ME], plan: planDoc() } },
+             classes: { c3: { name: "Period 3", teachers: [ME], archived: { "roster:pat@seq.org": true } } } });
+      eq("a student who hasn't signed in: the row, and the key a pending student is archived under",
+         T.deleteStudentBody(T.studentByUid("roster:pat@seq.org")).map(delKind).join(", "),
+         'delete roster/pat@seq.org, set classes/c3 {"archived":{"roster:pat@seq.org":"\\u0000delete"}}');
+      feed({ admin: true, students: [], roster: { "pat@seq.org": { name: "Pat Roe", classId: "c3", teachers: [ME] } },
+             assignments: { "roster:pat@seq.org": stamp },
+             classes: { c3: { name: "Period 3", teachers: [ME] } } });
+      eq("…and never a students/, notes/ or assignments/ document for a made-up uid",
+         T.deleteStudentBody(T.studentByUid("roster:pat@seq.org")).map(wkind).join(", "), "delete roster/pat@seq.org");
+      feed(deleteWorld({ classes: { c3: { name: "Period 3", teachers: [ME], archived: { u1: true } }, c5: { name: "Period 5", teachers: [ME], archived: { "roster:u1@seq.org": false } } } }));
+      eq("a student who has moved class since: the keys are taken off every class that holds them",
+         T.deleteStudentBody(T.studentByUid("u1")).filter(function(x){ return x.col === "classes"; }).map(wkind).join(", "), "set classes/c3, set classes/c5");
+      feed(deleteWorld({ meUid: "u1" }));
+      eq("the signed-in teacher's own record is never deleted", T.deleteStudentBody(T.studentByUid("u1")).length, 0);
+      eq("…nor nothing at all for no student", T.deleteStudentBody(null).length, 0);
+    });
+    guardAsync("Delete student reads the assignment, row and note again, then writes one batch", function(){
+      feed(deleteWorld());
+      var db = fakeDb(); T.setDb(db);
+      return T.deleteStudent(T.studentByUid("u1")).then(function(){
+        eq("it read her assignment, row, note and class first", db.reads.slice().sort().join(", "), "assignments/u1, classes/c3, notes/u1, roster/u1@seq.org");
+        eq("one batch", db.ops, 1);
+        eq("…of the five writes", db.log.map(wkind).join(", "), "delete students/u1, delete notes/u1, delete roster/u1@seq.org, delete assignments/u1, set classes/c3");
+        eq("…the archive keys as field deletes under `archived`, written as a merge", JSON.stringify(db.log[4].data) + " " + JSON.stringify(db.log[4].opts), '{"archived":{"u1":"DEL","roster:u1@seq.org":"DEL"}} {"merge":true}');
+        eq("the page forgets her: not in the class, not in the archive, no documents", T.studentByUid("u1") + " " + !!T.peek("assignments", "u1") + " " + !!T.peek("notes", "u1") + " " + !!T.peek("roster", "u1@seq.org"), "null false false false");
+        eq("…and her keys are off the class's archive, a classmate's stays", Object.keys(T.peek("classes", "c3").archived).join(), "u2");
+      });
+    });
+    guardAsync("…a note a co-teacher wrote since this page loaded goes too, and one deleted since is not asked for", function(){
+      feed(deleteWorld({ notes: {} }));
+      var db = fakeDb(false, { "notes/u1": { text: "Written after this page loaded.", classId: "c3", teachers: [ME] } }); T.setDb(db);
+      return T.deleteStudent(T.studentByUid("u1")).then(function(){
+        eq("the note is in the batch", db.log.map(wkind).filter(function(x){ return /notes/.test(x); }).join(), "delete notes/u1");
+        T.reset(); feed(deleteWorld());
+        db = fakeDb(false, { "notes/u1": undefined }); T.setDb(db);
+        return T.deleteStudent(T.studentByUid("u1"));
+      }).then(function(){
+        eq("a note already gone is left out", db.log.map(wkind).filter(function(x){ return /notes/.test(x); }).length, 0);
+      });
+    });
+    guardAsync("…when the write fails, nothing is dropped and it can be pressed again", function(){
+      feed(deleteWorld());
+      var db = fakeDb(true); T.setDb(db);
+      return T.deleteStudent(T.studentByUid("u1")).then(function(){ eq("(it should have failed)", true, false); }, function(){
+        eq("the batch was tried once and left nothing", db.ops + " " + db.log.length, "1 0");
+        eq("…and the page still has her, her documents and her archive keys", !!T.studentByUid("u1") + " " + !!T.peek("assignments", "u1") + " " + Object.keys(T.peek("classes", "c3").archived).length, "true true 3");
+      });
+    });
+    guardAsync("…and a read that fails writes nothing", function(){
+      feed(deleteWorld());
+      var db = fakeDb(false, { "notes/u1": FAIL_READ }); T.setDb(db);
+      return T.deleteStudent(T.studentByUid("u1")).then(function(){ eq("(it should have failed)", true, false); }, function(){
+        eq("nothing written", db.ops, 0);
+      });
+    });
+    guardAsync("only the admin: anyone else is refused before anything is read", function(){
+      feed(deleteWorld({ admin: false }));
+      var db = fakeDb(); T.setDb(db);
+      return T.deleteStudent(T.studentByUid("u1")).then(function(){ eq("(it should have been refused)", true, false); }, function(e){
+        eq("refused", e.message, "not the admin");
+        eq("…with nothing read or written", db.ops + " " + db.reads.length, "0 0");
+      });
+    });
+
     guardAsync("Save writes the other sequence back as it is stored now, not as this page loaded it", function(){
       feed(fixture());
       // A co-teacher gave Ana Other lists after this page loaded.
@@ -7475,7 +7563,18 @@
       function apply(c, id, d, opts){
         data[c] = data[c] || {};
         var next = (opts && opts.merge && data[c][id]) ? clone(data[c][id]) : {};
-        Object.keys(d).forEach(function(k){ if(d[k] === "DEL") delete next[k]; else next[k] = clone(d[k]); });
+        Object.keys(d).forEach(function(k){
+          var v = d[k];
+          if(v === "DEL") delete next[k];
+          /* A merge holding a nested field delete ({ archived: { key: "DEL" } }) takes away just that key and leaves the
+             rest of the map, as Firestore does. A map without one still replaces (this fake never deep-merged). */
+          else if(opts && opts.merge && v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).some(function(n){ return v[n] === "DEL"; })){
+            var inner = next[k] && typeof next[k] === "object" ? next[k] : {};
+            Object.keys(v).forEach(function(n){ if(v[n] === "DEL") delete inner[n]; else inner[n] = clone(v[n]); });
+            next[k] = inner;
+          }
+          else next[k] = clone(d[k]);
+        });
         data[c][id] = next;
       }
       function snap(id, d){ return { id: id, exists: d !== undefined, data: function(){ return d && clone(d); } }; }
@@ -7794,6 +7893,76 @@
         eq("…and the sequence is on their assignment, exactly as it was (same setAt)", JSON.stringify((db.data.assignments.u1 || {}).plan), JSON.stringify(PLAN));
         eq("…in the same batch", db.tried.filter(function(t){ return /^(set|delete) (assignments|roster)\//.test(t); }).join(", "), "set assignments/u1, delete roster/u1@seq.org");
         eq("after the page's reload they have the same lists as before", T.effectiveLists("u1").ids.join(), shown);
+      });
+    });
+
+    /* Delete student, on the student's page: the admin's button, through a database that remembers. */
+    function deleteScene(admin){
+      var row = { name: "Ana Ruiz", id: "u1", classId: "c3", teachers: [ME] };
+      var classes = { c3: Object.assign(cls("Period 3", [ME]), { archived: { u1: false, "roster:u1@seq.org": false, u9: true } }) };
+      var db = memDb({ classes: classes, assignments: { u1: { lists: ["red-1-say"], classId: "c3", teachers: [ME] } },
+                       notes: { u1: { text: "n", classId: "c3", teachers: [ME] } }, roster: { "u1@seq.org": row },
+                       students: { u1: { email: "u1@seq.org", name: "Ana Ruiz", classId: "c3", teachers: [ME] }, u2: { email: "u2@seq.org", classId: "c3", teachers: [ME] } } });
+      T.feed({ me: ME, meUid: MEUID, admin: admin, students: [kid("u1", "Ana Ruiz"), kid("u2", "Ben Ortiz")],
+               assignments: { u1: { lists: ["red-1-say"], classId: "c3", teachers: [ME] } }, notes: { u1: { text: "n", classId: "c3", teachers: [ME] } },
+               roster: { "u1@seq.org": clone(row) }, classes: clone(classes) });
+      useDb(db);
+      return db;
+    }
+    guardA("Delete student is offered to the admin, and to nobody else", function(){
+      deleteScene(true);
+      T.open("u1"); T.renderDetail();
+      var btn = body.querySelector("#tDelete");
+      eq("the admin's student page has a Delete panel with a ghost, small Delete student button", !!btn && btn.className + "|" + btn.textContent, "btn ghost sm|Delete student");
+      eq("…and its note says what goes and that it can't be undone", /Deletes their practice, lists, note and roster row for good\. This can’t be undone\. If they sign in again, they start a new record\./.test(body.textContent), true);
+      T.reset(); deleteScene(false);
+      T.open("u1"); T.renderDetail();
+      eq("a teacher who isn't the admin has no Delete button", !!body.querySelector("#tDelete"), false);
+      eq("…and no Delete heading", /Delete/.test(Array.prototype.map.call(body.querySelectorAll("h2"), function(h){ return h.textContent; }).join("|")), false);
+      T.feed({ me: ME, meUid: MEUID, admin: true, students: [], assignments: { "me-uid": { test: true, lists: [], classId: "c3", teachers: [ME] } }, classes: { c3: cls("Period 3", [ME]) },
+               testStudent: T.buildTestStudent(MEUID, { test: true, lists: [], classId: "c3", teachers: [ME] }, null) });
+      T.open(MEUID); T.renderDetail();
+      eq("the test student's page has none, even for the admin (it has its own Remove)", !!body.querySelector("#tDelete"), false);
+    });
+    guardA("Delete student asks with the name, then deletes everything and goes back to the class", function(){
+      var db = deleteScene(true);
+      T.open("u1"); T.renderDetail();
+      body.querySelector("#stab-notes").click();
+      body.querySelector("#tDelete").click();
+      var said = body.querySelector("#tDeleteNote") ? body.querySelector("#tDeleteNote").textContent : "(page already redrawn)";
+      return wait().then(function(){
+        eq("it asked first, by name, saying it can't be undone", /^Delete Ana Ruiz for good\?/.test(asked[0] || "") && /can’t be undone/.test(asked[0] || ""), true);
+        eq("while it worked the page said Deleting…", said, "Deleting…");
+        eq("one batch", db.ops, 1);
+        eq("every document about her is gone", ["students/u1", "assignments/u1", "notes/u1", "roster/u1@seq.org"].filter(function(p){
+          var a = p.split("/"); return (db.data[a[0]] || {})[a[1]]; }).join(), "");
+        eq("…and her keys are off the class's archive map, another student's is not", Object.keys(db.data.classes.c3.archived).join(), "u9");
+        eq("…the class itself is as it was", db.data.classes.c3.teachers.join() + " " + db.data.classes.c3.name, ME + " Period 3");
+        eq("the page is back on the class list, without her and with Ben", !body.querySelector("#stuHead") + " " + !body.querySelector('tr[data-uid="u1"]') + " " + !!body.querySelector('tr[data-uid="u2"]'), "true true true");
+        eq("…and Ben's record is untouched", !!db.data.students.u2, true);
+      });
+    });
+    guardA("…a no to the question deletes nothing", function(){
+      var db = deleteScene(true);
+      T.open("u1"); T.renderDetail();
+      answers = [false];
+      body.querySelector("#tDelete").click();
+      return wait().then(function(){
+        eq("nothing written, and she is still on her page", db.ops + " " + !!body.querySelector("#stuHead"), "0 true");
+      });
+    });
+    guardA("…a failed delete says so and leaves her where she was", function(){
+      var db = deleteScene(true);
+      db = memDb(db.data, function(kind){ return kind === "delete"; });
+      useDb(db);
+      T.open("u1"); T.renderDetail();
+      body.querySelector("#stab-notes").click();
+      body.querySelector("#tDelete").click();
+      return wait().then(function(){
+        var n = body.querySelector("#tDeleteNote");
+        eq("the note says it didn't delete", n && n.textContent, "Didn’t delete — check the network and try again.");
+        eq("…as an error", n && n.className, "saveNote err");
+        eq("…she is still on her page, with her documents", !!body.querySelector("#stuHead") && !!db.data.students.u1 && !!db.data.assignments.u1, true);
       });
     });
 

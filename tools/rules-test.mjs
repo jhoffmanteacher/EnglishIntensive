@@ -9,7 +9,7 @@
    docs are rewritten) cuts them off, a student can only take the class
    their roster row names, nobody but the admin adds a teacher, a
    teacher can't take a record nobody has placed in a class, a student's
-   name is text, a class's maker is fixed, and a link between two
+   name is text, only the admin deletes a student's practice, a class's maker is fixed, and a link between two
    teachers is asked by one and accepted only by the other.
 
    Not part of the site and not needed to run it. Two dependencies, kept
@@ -197,6 +197,25 @@ await no("a teacher may change only the class fields", () => tA.doc("students/s1
 await ok("A moves them back", () => tA.doc("students/s1").update(inX));
 await ok("the admin moves anyone anywhere", () => admin.doc("students/s2").update({ classId: "Y", teachers: YT }));
 
+/* Deleting a student's practice is the admin's alone (the dashboard's Delete
+   student). Teachers could never erase practice and still can't; a student
+   can't wipe their own record either. */
+await no("a teacher on the class can't delete a student's practice", () => tA.doc("students/bulk0").delete());
+await no("…nor can their co-teacher", () => tB.doc("students/bulk0").delete());
+await no("…nor a teacher who isn't on the class", () => tC.doc("students/bulk0").delete());
+await no("a student can't delete their own record", () => s1.doc("students/s1").delete());
+await no("…or another student's", () => s1.doc("students/bulk0").delete());
+await no("someone who isn't a teacher can't", () => stranger.doc("students/bulk0").delete());
+await ok("the admin deletes one", () => admin.doc("students/bulk0").delete());
+await check("…and it is gone", admin.doc("students/bulk0").get().then((snap) => { if(snap.exists) throw new Error("still there"); }));
+await no("…a teacher's delete of it stays refused after the student is gone", () => tA.doc("students/bulk0").delete());
+await ok("the admin deletes a student who has signed in", () => admin.doc("students/s5").delete());
+await ok("…and if they sign in again they start a record with nothing", () => as("s5", "606@seq.org").doc("students/s5").set({ email: "606@seq.org" }));
+await check("…which holds only that", as("s5", "606@seq.org").doc("students/s5").get().then((snap) => {
+  const k = Object.keys(snap.data()).sort().join();
+  if(k !== "email") throw new Error("the new record holds " + k);
+}));
+
 // ── roster/ ───────────────────────────────────────────────────────────
 await ok("B gets a row in X", () => tB.doc("roster/101@seq.org").get());
 await no("C can't get a row in X (that's how the import knows)", () => tC.doc("roster/101@seq.org").get());
@@ -335,6 +354,49 @@ await no("…which still gives A nothing in a class only B teaches", () => tA.do
 await no("C can't end A and B's link", () => tC.doc("links/" + AB).delete());
 await ok("either of them can end it", () => tA.doc("links/" + AB).delete());
 await ok("the admin can remove any link", () => admin.doc("links/" + ADMIN + " " + A).delete());
+
+/* ── Delete student, as the dashboard sends it: one batch ────────────────
+   The student's practice, note, roster row and assignment, and their keys on
+   the class's archive map (a nested field delete), all in one commit by the
+   admin. Docs are made here so no earlier case is disturbed. */
+await env.withSecurityRulesDisabled(async (ctx) => {
+  const db = ctx.firestore();
+  await db.doc("students/del1").set({ email: "d01@seq.org", words: { "a|b": { n: 1, r: 1 } }, ...inX });
+  await db.doc("assignments/del1").set({ lists: ["x"], ...inX });
+  await db.doc("notes/del1").set({ text: "n", ...inX });
+  await db.doc("roster/d01@seq.org").set({ name: "Del One", ...inX });
+  await db.doc("classes/D").set({ name: "P8", teachers: XT, archived: { del1: true, "roster:d01@seq.org": false, keep: true } });
+  await db.doc("roster/d02@seq.org").set({ name: "Del Two", ...inX });          // a student who never signed in
+});
+await no("a teacher on the class can't delete the student's whole set", async () => {
+  const batch = tA.batch();
+  for(const d of ["students/del1", "assignments/del1", "notes/del1", "roster/d01@seq.org"]) batch.delete(tA.doc(d));
+  return batch.commit();
+});
+await check("…and none of it went", (async () => {
+  const gone = [];
+  for(const d of ["students/del1", "notes/del1"]) if(!(await admin.doc(d).get()).exists) gone.push(d);
+  if(gone.length) throw new Error("gone: " + gone.join());
+})());
+await ok("the admin deletes it all in one batch", async () => {
+  const batch = admin.batch();
+  for(const d of ["students/del1", "notes/del1", "roster/d01@seq.org", "assignments/del1"]) batch.delete(admin.doc(d));
+  if(deleteField) batch.set(admin.doc("classes/D"), { archived: { del1: deleteField(), "roster:d01@seq.org": deleteField() } }, { merge: true });
+  return batch.commit();
+});
+await check("…and every one of those is gone", (async () => {
+  const left = [];
+  for(const d of ["students/del1", "assignments/del1", "notes/del1", "roster/d01@seq.org"]) if((await admin.doc(d).get()).exists) left.push(d);
+  if(left.length) throw new Error("still there: " + left.join());
+})());
+if(deleteField) await check("…the student's archive keys are gone, another student's stay", admin.doc("classes/D").get().then((snap) => {
+  const a = snap.data().archived;
+  if(Object.keys(a).sort().join() !== "keep" || a.keep !== true) throw new Error("archived is " + JSON.stringify(a));
+  if(snap.data().teachers.join() !== XT.join()) throw new Error("the class's teachers changed");
+}));
+else console.log("SKIPPED the archive-key delete: firebase/firestore could not be loaded from RULES_TEST_DEPS, so deleting a student's keys on the class's archive map is not covered by this run.");
+await ok("the admin deletes a student who never signed in: only a roster row", () => admin.doc("roster/d02@seq.org").delete());
+await ok("…and may delete a doc that is already gone (a stale page)", () => admin.doc("notes/del1").delete());
 
 // ── config/class ──────────────────────────────────────────────────────
 await ok("the admin reads the old config/class", () => admin.doc("config/class").get());

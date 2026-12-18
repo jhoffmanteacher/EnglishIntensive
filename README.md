@@ -1323,7 +1323,7 @@ controls and reads the result back another way.
 |---|---|---|
 | `tools/emu/signin.loop.mjs` | school, outside, look-alike and unverified accounts | the sign-in screen, and separately what the rules let each one read and write |
 | `tools/emu/progress.loop.mjs` | flash cards rated with the real buttons, counted by the loop | the stored record, after a reload, after sign-out and in, on a second computer; the next student on the same computer |
-| `tools/emu/teacher.loop.mjs` | dashboard actions: class, add, games, note, co-teacher, linked co-teachers (and a class another teacher made, which the link must not pass on), move, remove (also after a sequence given before sign-in), archive, sequence, Student view, test student; a stored name that isn't text; two teachers saving from pages loaded at different times; a student who arrived from another teacher's class | the student's home page, the stored documents, and who else can read them |
+| `tools/emu/teacher.loop.mjs` | dashboard actions: class, add, games, note, co-teacher, linked co-teachers (and a class another teacher made, which the link must not pass on), move, remove (also after a sequence given before sign-in), archive, Delete student (the admin's; a teacher is refused and not offered it), sequence, Student view, test student; a stored name that isn't text; two teachers saving from pages loaded at different times; a student who arrived from another teacher's class | the student's home page, the stored documents, and who else can read them |
 | `tools/emu/downloads.loop.mjs` | known class data | the two spreadsheets and the backup, read back |
 
 **It runs on GitHub only** (`.github/workflows/emulator.yml`, every push), so
@@ -2575,6 +2575,86 @@ for the lookups a hidden row must not fool: whether an address has signed
 in, how big a class is (a class of archived students is not empty), a
 co-teacher rewrite.
 
+### Delete a student
+
+Archive hides and *Remove from roster* takes the imported row. **Delete
+student** (a panel under Archive on the student's page, Notes tab) is the only
+thing that erases a student, and it is **the admin's alone**: the panel is
+drawn only when `admin` is true (`EIAuth.isAdmin()`, read once at boot; never
+for the test student, which has its own Remove), and `deleteStudent()` refuses
+anyone else. `firestore.rules` is what enforces it: `students/{uid}` has
+`allow delete: if isAdmin()`. Until December 2026 it had no delete rule at
+all, on purpose (a compromised teacher session must not be able to erase a
+term of practice), and that still holds for teachers and for students
+themselves. `assignments/`, `notes/` and `roster/` already let the admin
+delete, and the class rule lets the admin edit `archived`. **Re-publish the
+rules in the Firebase console** or the button will be refused for everyone.
+
+What it removes, as `deleteStudentBody(s)` (pure, pinned in `tests.html`):
+
+- `students/{uid}`, only once they have signed in (a pending student's uid is
+  the made-up `roster:<email>`, which is not a document);
+- `notes/{uid}` and `assignments/{uid}`, only when one exists (the page
+  reads the note again first, and `freshen()` the assignment and row, so a
+  co-teacher's change since the page loaded is not left behind);
+- `roster/{email}`;
+- their keys in `classes/{id}.archived` on **every** class that holds one:
+  the uid and `roster:<email>`, and a `false` an Unarchive left behind. These
+  are real field deletes (a nested `DELETE` marker, which `commitWrites` now
+  turns into `FieldValue.delete()` anywhere inside a plain map, not only at
+  the top level), so the archive map keeps no dead keys. A set-merge with
+  `archived: { key: delete }` leaves every other student's key alone.
+
+**One batch, in the order above.** All of it is at most six writes, so it is
+one `commitWrites` batch: it lands whole or not at all. A failure part-way
+therefore cannot exist; the student is exactly as they were and the same
+button is pressed again ("Didn't delete — check the network and try again.").
+The order is only the order the plan reads in. A document the page knows is
+gone is left out of the plan, so what the plan says is what is there. On
+success the page drops its local copies (assignment, note, roster row, the
+archive keys, the student from `everyone` and so `students`) and goes back to
+the class list; it does not reload.
+
+**If they sign in again they start with nothing**, on any other device: there
+is no `students/{uid}` doc, no roster row and no assignment, so the home page
+is empty and the doc is made fresh with only name, email, photo and totals. The
+same address is no longer on any roster, so they join no class until a teacher
+imports them again. Two things this does not reach, both on the student's own
+computer and both in `store.js`:
+
+- **The offline mirror comes back.** `load()` reads `localStorage["eiStats:"
+  + uid]` first (`stats = readLocal()`, store.js:336) and only replaces it
+  when the `students/{uid}` doc exists (`if(d){ … }`, store.js:364). With the
+  doc gone the mirror's old per-word stats stay in memory and are written back
+  to the mirror (`writeLocal()`, :376). Nothing pushes the mirror up as a
+  whole: `payload()` sends only `dirty` keys, and totals and recent start
+  at zero. But the device acts as if the student kept their old progress
+  (word selection and `settle()`'s sequence position are computed from those
+  stats, and `settle()` can write a high-water `seq` mark from them), and a
+  word they answer again is written up with its **old history plus the new
+  answer** (`record()`, :574-581). So on the same Chromebook, "start with
+  nothing" is not quite true. The same goes for the games' missed-word piles
+  and the "you moved to a new list" notes, which are other `localStorage`
+  keys. Not changed here: clearing the mirror when the doc is missing would
+  also drop the mirror of a student whose first-ever save never landed, which
+  is a product choice, and it would be only a partial fix (the other keys).
+  If it matters, the fix is in `load()`: when `snaps[0]` came back and does
+  not exist, set `stats = {}` and call `writeLocal()`.
+- **A tab left open writes the record back.** A student playing while the
+  admin deletes them recreates `students/{uid}` at their next save (a
+  merge-write makes the doc), with only what changed since. Delete when they
+  are not at the site.
+
+Tests: `tests.html` ("Delete student …") pins the plan and the batch, the
+button and its confirm, and a failure; `tools/rules-test.mjs` the rules (admin
+yes; a teacher on the class, a co-teacher, another teacher and the student no;
+the batch the dashboard sends; a student starts over after a delete);
+`tools/emu/teacher.loop.mjs` ("Delete removes every document") does it with
+the real button against the real rules, for a student who has signed in and
+one who hasn't, and checks a teacher who isn't the admin is not offered it.
+Planted: `delete-leaves-assignment`, `delete-leaves-archive-key`,
+`rules-teacher-deletes-practice`.
+
 ### Previewing a student
 
 `index.html?preview=<id>` is the home page as one student sees it. Only a
@@ -2981,7 +3061,8 @@ row — and a **Student view** button for this student. Three tabs, a real
   they have finished.
 - **All practice data.** The numbers, *What goes wrong*, *Hardest words*,
   *Reading rate* and *By list* — what the page always held.
-- **Notes and class.** *Notes*, *Class*, *Roster row* and *Archive*, unchanged.
+- **Notes and class.** *Notes*, *Class*, *Roster row* and *Archive*, unchanged,
+  and, for the admin only, *Delete* (see "Delete a student").
 
 Below 900px the columns stack.
 
