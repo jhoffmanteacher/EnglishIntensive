@@ -53,7 +53,7 @@ const FAULTS = [
     find: "if(dirtyClass){ p.classId = dirtyClass.classId; p.teachers = dirtyClass.teachers; }", replace: "",
     why: "a signed-in student never joins the teacher's class, so the teacher cannot see them" },
   { id: "note-without-class", expect: "note to be saved", file: "teacher.js", run: emu("who can read what"),
-    find: "var body = withStamp({ text: text, updatedAt: Date.now() }, uid);", replace: "var body = { text: text, updatedAt: Date.now() };",
+    find: "body = withStamp({ text: text, updatedAt: Date.now() }, uid);", replace: "body = { text: text, updatedAt: Date.now() };",
     why: "the rules refuse a new note, which only shows as a small line" },
   { id: "shared-missed-pile", expect: "Ben is offered", file: "game-core.js", run: emu("missed words"),
     find: 'return kind + "Comeback:" + (who ? who + ":" : "") + listId;', replace: 'return kind + "Comeback:" + listId;',
