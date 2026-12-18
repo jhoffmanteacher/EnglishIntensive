@@ -272,33 +272,35 @@ window.BlendItGame = (function(){
     }
 
     /* Play one word's sounds, lighting a dot (and, on the reveal, a run
-       of letters) as each one goes. The timing is open-loop — the player
-       resolves only when the whole run is done — so the highlight is
-       driven by the same gap the audio is using rather than by trying to
-       observe it. Close enough at these speeds, and it cannot desync
-       badly because both are restarted for every word. */
+       of letters) as each one goes. The player calls back as each clip
+       STARTS, so the light is on while its own sound plays and not a
+       guess from a timer (the clips are ~0.5 s now; a timer set for the
+       old ~0.25 s ones ran ahead and went dark before the last sound).
+       x is one letter and one dot but two clips (K then S), so clips are
+       mapped back to the span they belong to. Everything is cleared when
+       play() settles, however it ends. */
     function playSounds(word, gap, showLetters){
       if(!audio) return Promise.resolve(false);
       var spans = spansOf(word);
       var tokens = spans.map(function(s){ return s.ph; });
-      // A run cut off by End game can still be ticking when Play Again
+      // clipSpan[i] is the span the i-th clip belongs to.
+      var clipSpan = [];
+      spans.forEach(function(s, k){
+        Core.expandPhonemes([s.ph]).forEach(function(){ clipSpan.push(k); });
+      });
+      // A run cut off by End game can still be playing when Play Again
       // has drawn the next round's dots; it must not light them, or put
       // the old word's letters on a card that is meant to be blank.
       var r = round;
       litDot(-1, "reset");
-      var step = 0;
-      var timer = setInterval(function(){
-        if(r !== round || step >= spans.length){ clearInterval(timer); if(r === round) litDot(-1); return; }
-        litDot(step);
-        if(showLetters) litLetters(word, spans, step);
-        step++;
-      }, 260 + gap);
-      litDot(0);
-      if(showLetters) litLetters(word, spans, 0);
-      step = 1;
       holdMic(audio.estimate(tokens, gap));
-      return audio.play(tokens, gap).then(function(ok){
-        clearInterval(timer);
+      return audio.play(tokens, gap, function(i){
+        if(r !== round) return;
+        var k = clipSpan[i];
+        if(k == null) return;
+        litDot(k);
+        if(showLetters) litLetters(word, spans, k);
+      }).then(function(ok){
         if(r !== round) return false;
         litDot(-1);
         if(showLetters) litLetters(word, spans, -1);
@@ -905,17 +907,25 @@ window.BlendItGame = (function(){
        alternative is a start button that leads to a screen of silent
        dots, which a student would read as their own headphones failing. */
     $("btnStart").disabled = true;
-    Core.phonemeAudio().then(function(player){
-      audio = player;
-      if(!player){
-        var w = $("compatWarn");
-        w.style.display = "block";
-        w.innerHTML = "<b>The sound files are missing.</b> This game plays real recorded sounds " +
-                      "(audio/ph/), and they aren't on the server. Every other game still works.";
-        return;
-      }
-      if(SR || SELF_CHECK) $("btnStart").disabled = false;
-    });
+    /* One dropped request must not end the game until a reload, so a
+       failed load is asked for again a few times, a moment apart. Only
+       then does the student get told. */
+    var LOAD_TRIES = 4, LOAD_WAIT = 1000;
+    function loadClips(attempt){
+      Core.phonemeAudio(attempt > 0).then(function(player){
+        if(!player){
+          if(attempt + 1 < LOAD_TRIES){ setTimeout(function(){ loadClips(attempt + 1); }, LOAD_WAIT); return; }
+          var w = $("compatWarn");
+          w.style.display = "block";
+          w.innerHTML = "<b>Couldn't load the sounds.</b> Reload the page. " +
+                        "Every other game still works.";
+          return;
+        }
+        audio = player;
+        if(SR || SELF_CHECK) $("btnStart").disabled = false;
+      });
+    }
+    loadClips(0);
 
     if(!window.speechSynthesis) $("btnDirections").disabled = true;
     else $("btnDirections").addEventListener("click", function(){ sayParts(Core.directionParts($("s-start"))); });

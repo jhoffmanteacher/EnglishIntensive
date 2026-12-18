@@ -444,7 +444,17 @@ window.SpellGame = (function(){
       return "";
     }
 
+    /* Gives typing back to the answer. With sound boxes #uiInput is
+       hidden, and focusing it sent keys nowhere (and Enter replayed the
+       word), so there it is the first empty box, or the first box. */
     function focusInput(){
+      if(BOXES){
+        var open = boxEls().filter(function(b){ return !b.disabled; });
+        if(!open.length) return;
+        var empty = open.filter(function(b){ return !b.value; })[0];
+        try{ (empty || open[0]).focus(); }catch(e){}
+        return;
+      }
       var el = $("uiInput");
       if(el && !el.disabled) el.focus();
     }

@@ -380,7 +380,7 @@ window.CardGame = (function(){
           <div class="flipface front">
             <div class="hint" id="uiFrontHint">Read it out loud</div>
             <div class="word" id="uiWord"></div>
-            <div class="facehint">Then flip the card to check yourself.</div>
+            <div class="facehint" id="uiFrontNote">Then flip the card to check yourself.</div>
           </div>
           <div class="flipface back" id="flipBack" aria-hidden="true">
             <div class="hint">The word is</div>
@@ -828,6 +828,8 @@ window.CardGame = (function(){
         splitDone = false;
         renderSplit();
         $("uiFrontHint").textContent = "Where does it split?";
+        // There is no flip in Split it; the button below is the check.
+        $("uiFrontNote").textContent = "Then check the split.";
       } else {
       var sentence = contextFor(w);
       if(sentence){
@@ -926,9 +928,27 @@ window.CardGame = (function(){
       render();
     }
 
+    /* The next card opens the mic ~400 ms after it renders. A spelled-out
+       red word ("s. a. i. d. said", at 0.75) runs 4-6 s, longer than the
+       beat below, so with Listen on the mic opened on the computer's own
+       voice. The beat is the least wait; with Listen on the card then
+       also waits for the voice to stop. The cap is for a browser that
+       leaves `speaking` stuck on, which must not stall the game. */
+    var SPEECH_WAIT_MAX = 9000;
     function scheduleNext(ms){
       if(pending) clearTimeout(pending);
-      pending = setTimeout(function(){ pending = null; busy = false; next(); }, ms);
+      pending = setTimeout(function(){
+        pending = null;
+        function go(){ busy = false; next(); }
+        if(!(listenOn && window.EIListen && window.speechSynthesis)){ go(); return; }
+        var since = now();
+        (function wait(){
+          var talking = false;
+          try{ talking = !!(window.speechSynthesis.speaking || window.speechSynthesis.pending); }catch(e){}
+          if(!talking || now() - since >= SPEECH_WAIT_MAX){ pending = null; go(); return; }
+          pending = setTimeout(wait, 120);
+        })();
+      }, ms);
     }
 
     function next(){
@@ -1139,7 +1159,15 @@ window.CardGame = (function(){
                                : pct >= 90 ? "You know these! 🏆"
                                : pct >= 70 ? "Nice work! 🎉"
                                : "Good practice! 💪";
-      $("uiSummary").textContent = "You knew " + right + " of " + queue.length + " words on sight (" + pct + "%).";
+      /* "On sight" is true of real words flipped and rated. It is not true
+         of Split it (the student marks a split, and "right" means the
+         split matched), or of made-up words (nobody can know one on
+         sight), and Split it has no clock, so no Fast count. */
+      var what = SPLIT ? "You split " + right + " of " + queue.length + " words right"
+               : SELF_CHECK ? "You read " + right + " of " + queue.length + " made-up words right"
+               : "You knew " + right + " of " + queue.length + " words on sight";
+      $("uiSummary").textContent = what + " (" + pct + "%).";
+      $("uiFFast").parentNode.style.display = SPLIT ? "none" : "";
 
       Core.renderStars($("uiStars"), pct);
       var block = $("missBlock"), grid = $("uiMissed");

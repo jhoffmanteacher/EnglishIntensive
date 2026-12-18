@@ -817,6 +817,14 @@
 
     "spell":      { engine: "SpellGame",   list: "oi-oy-spell", drive: function(q, click){
                       click(q("#btnStart"));
+                      // "Say it again" has to hand typing back to a box:
+                      // #uiInput is hidden here, and focusing it sent keys nowhere.
+                      q("#sbox0").blur();
+                      click(q("#btnHear"));
+                      var at = document.activeElement;
+                      if(!at || !at.classList || !at.classList.contains("sbox")){
+                        throw new Error("Say it again left the focus on " + (at && (at.id || at.tagName)) + ", not on a sound box");
+                      }
                       // Two wrong answers, to reach the sound-box reveal.
                       q("#sbox0").value = "z";
                       click(q("#btnCheck"));
@@ -909,6 +917,11 @@
                         must(window.__results[1][0] === "sug" && window.__results[1][1] === false && window.__results[1][2] === 0,
                           "Not yet reported " + JSON.stringify(window.__results));
                         mustNotListen("the nonsense cards");
+                        return wait(1800);
+                      }).then(function(){
+                        must(q("#s-end").classList.contains("on"), "the round didn't end");
+                        // Nobody knows a made-up word "on sight".
+                        must(q("#uiSummary").textContent === "You read 1 of 2 made-up words right (50%).", "the summary is " + q("#uiSummary").textContent);
                       });
                     } },
     // The control: the same stand-ins and the same stored "Listen: On"
@@ -922,6 +935,35 @@
                     drive: function(q, click){
                       must(q("#btnListen").style.display !== "none", "Listen isn't offered on a real list");
                       must(window.__mic.listens >= 1, "a stored Listen: On didn't start listening, so the counters see nothing");
+                    } },
+    /* A red word's "Not yet" spells it out ("s. a. i. d. said"), longer
+       than the 1.6 s beat before the next card, and the next card opens
+       the mic. With Listen on the card waits for the voice to stop. The
+       stand-in voice speaks for 2.5 s: at 2 s the first card must still be
+       up, and by 3 s the next. */
+    "cards-red-spell": { engine: "CardGame", list: "red-1-cards", fake: true,
+                    cfg: function(c){
+                      c.words = ["said", "what"];
+                      watchMic(); recordTimed(c);
+                      try{ localStorage.setItem("cardListen", "1"); }catch(e){}
+                      var until_ = 0;
+                      window.__said = [];
+                      window.speechSynthesis.speak = function(u){ window.__said.push(String(u.text)); until_ = Date.now() + 2500; };
+                      Object.defineProperty(window.speechSynthesis, "speaking", { configurable: true, get: function(){ return Date.now() < until_; } });
+                    },
+                    drive: function(q, click, wait){
+                      if(q("#shufLbl").textContent !== "Off") click(q("#btnShuffle"));
+                      click(q("#btnStart"));
+                      must(q("#uiWord").textContent === "said", "the first card is " + q("#uiWord").textContent);
+                      click(q("#btnFlip"));
+                      click(q("#btnMiss"));
+                      must(/s\. a\. i\. d/i.test(window.__said.join(" ")), "the word wasn't spelled out: " + window.__said.join(" | "));
+                      return wait(2000).then(function(){
+                        must(q("#uiCount").textContent === "1/2", "the next card came up while the spelling was still playing: " + q("#uiCount").textContent);
+                        return wait(1000);
+                      }).then(function(){
+                        must(q("#uiCount").textContent === "2/2", "the next card never came up after the spelling: " + q("#uiCount").textContent);
+                      });
                     } },
     /* Got it sits one key away from the flip. After a flip the focus
        must not be ON it — Space, the key that flipped the card, would
@@ -958,6 +1000,20 @@
                       if(q("#flipCard").className.indexOf("flipped") === -1){
                         throw new Error("Enter from a gap didn't check the split");
                       }
+                    } },
+    /* Split it has no flip, no "on sight" and no clock: its front says
+       to check the split, and its end screen counts splits and has no
+       Fast figure (it would always read "0 of N"). */
+    "split-end":  { engine: "CardGame",    list: "multi-1-split",
+                    cfg: function(c){ c.words = [c.words[0]]; },
+                    drive: function(q, click, wait){
+                      click(q("#btnStart"));
+                      must(q("#uiFrontNote").textContent === "Then check the split.", "the front says: " + q("#uiFrontNote").textContent);
+                      click(q("#btnFlip"));
+                      key("Enter");
+                      must(q("#s-end").classList.contains("on"), "the round didn't end");
+                      must(/^You split [01] of 1 words right \((0|100)%\)\.$/.test(q("#uiSummary").textContent), "the summary is " + q("#uiSummary").textContent);
+                      must(q("#uiFFast").parentNode.style.display === "none", "Split it showed a Fast count");
                     } },
     "match":      { engine: "MatchGame",   list: "oi-oy-1-match", drive: function(q, click){
                       click(q("#btnStart"));
@@ -1321,6 +1377,96 @@
           must(q("#uiWord").textContent === "" || !/^[a-z]{3}$/.test(q("#uiWord").textContent) || q("#uiHint").textContent !== "The word is",
             "the new card shows the old reveal: " + q("#uiHint").textContent + " " + q("#uiWord").textContent);
           must(window.__results.length === 0, "End game reported the unrated word: " + JSON.stringify(window.__results));
+        });
+      } },
+    /* The dots and the revealed letters follow the sounds as they PLAY,
+       not a timer: the clips are ~0.5 s and a timer set for shorter ones
+       ran ahead (every dot dark before the last sound, letters lit before
+       their sound). Here the stand-in player calls onClip as each clip
+       starts, a clip taking 25 ms, and each call is followed at once by a
+       look at the page. "tix" has three dots and four clips: x is one
+       letter, one dot, two sounds. */
+    "blendit-lights": { engine: "BlendItGame", list: "nonsense-1-blendit", fake: true,
+      cfg: function(c){
+        c.words = ["tix"];
+        recordTimed(c);
+        window.__snaps = [];
+        window.GameCore.phonemeAudio = function(){
+          var gen = 0;
+          return Promise.resolve({
+            estimate: function(){ return 30; }, has: function(){ return true; }, tokens: [],
+            cancel: function(){ gen++; },
+            play: function(t, gap, onClip){
+              var mine = ++gen, toks = window.GameCore.expandPhonemes(t), i = 0;
+              return new Promise(function(done){
+                (function step(){
+                  if(mine !== gen){ done(false); return; }
+                  if(i >= toks.length){ done(true); return; }
+                  if(onClip) onClip(i, toks[i]);
+                  var dots = [].slice.call(document.querySelectorAll("#uiDots .dot")), on = [];
+                  dots.forEach(function(d, k){ if(d.classList.contains("on")) on.push(k); });
+                  var lit = document.querySelector("#uiWord .ph.lit");
+                  window.__snaps.push({ clip: toks[i], dots: dots.length, on: on.join(","), lit: lit ? lit.textContent : "" });
+                  i++;
+                  setTimeout(step, 25);
+                })();
+              });
+            }
+          });
+        };
+      },
+      drive: function(q, click, wait){
+        return until(function(){ return !q("#btnStart").disabled; }, 500, "Start never came on").then(function(){
+          click(q("#btnStart"));
+          return until(function(){ return !q("#btnCheck").disabled; }, 2000, "Check never came on");
+        }).then(function(){
+          var a = window.__snaps.map(function(x){ return x.clip + "@" + x.on; }).join(" ");
+          must(window.__snaps.length === 8, "two passes of four clips were expected, got " + window.__snaps.length + ": " + a);
+          must(window.__snaps.every(function(x){ return x.dots === 3; }), "tix should show three dots: " + a);
+          // The first pass: T, IH, then K and S on the one dot.
+          must(a === "T@0 IH@1 K@2 S@2 T@0 IH@1 K@2 S@2", "the dots didn't follow the clips: " + a);
+          must(!document.querySelector("#uiDots .dot.on"), "a dot stayed lit after the sounds finished");
+          window.__snaps = [];
+          click(q("#btnCheck"));
+          return until(function(){ return q("#btnGot").style.display !== "none"; }, 2000, "the ratings never appeared");
+        }).then(function(){
+          var a = window.__snaps.map(function(x){ return x.clip + "@" + x.lit; }).join(" ");
+          must(a === "T@t IH@i K@x S@x", "the letters didn't light with their sounds: " + a);
+          must(q("#uiWord").textContent === "tix", "the word after Check is " + q("#uiWord").textContent);
+        });
+      } },
+    /* One dropped download of the sound list must not end the game until a
+       reload: the load is asked for again, and Start comes on once it
+       answers. And when it never does, the student is told what to do. */
+    "blendit-retry": { engine: "BlendItGame", list: "nonsense-1-blendit", fake: true,
+      cfg: function(c){
+        c.words = c.words.slice(0, 1);
+        window.__loads = [];
+        var fail = 2;
+        window.GameCore.phonemeAudio = function(retry){
+          window.__loads.push(!!retry);
+          if(fail-- > 0) return Promise.resolve(null);
+          return Promise.resolve({ play: function(){ return Promise.resolve(true); },
+                                   estimate: function(){ return 0; }, cancel: function(){}, has: function(){ return true; } });
+        };
+      },
+      drive: function(q, click, wait){
+        must(q("#btnStart").disabled, "Start was on before the sounds loaded");
+        return until(function(){ return !q("#btnStart").disabled; }, 3000, "Start never came on after two failed loads").then(function(){
+          must(window.__loads.join() === "false,true,true", "the loads were asked for as " + window.__loads.join());
+          must(q("#compatWarn").style.display !== "block", "a warning showed though the third try worked");
+        });
+      } },
+    "blendit-retry-fail": { engine: "BlendItGame", list: "nonsense-1-blendit", fake: true,
+      cfg: function(c){
+        c.words = c.words.slice(0, 1);
+        window.GameCore.phonemeAudio = function(){ return Promise.resolve(null); };
+      },
+      drive: function(q, click, wait){
+        return until(function(){ return q("#compatWarn").style.display === "block"; }, 3500, "the student was never told the sounds failed").then(function(){
+          must(/Couldn't load the sounds/.test(q("#compatWarn").textContent) && /Reload the page/.test(q("#compatWarn").textContent),
+            "the warning says: " + q("#compatWarn").textContent);
+          must(q("#btnStart").disabled, "Start was on with no sounds");
         });
       } },
     /* Blend it's mic proof, on the Nonsense list. */
