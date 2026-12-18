@@ -1013,6 +1013,93 @@
       (taking === 1 ? " student" : " students");
   }
 
+  /* ---- an Excel (.xlsx) file as rows of text ----
+     Ported from the teachertools roster reader. An .xlsx is a zip: its
+     directory is read by hand and each part inflated with the browser's
+     own DecompressionStream ("deflate-raw"), so there is no library and no
+     script to allow in the CSP. The first sheet is read, with its shared
+     strings and inline strings. Rows keep their sheet row number (a skipped
+     row comes back as an empty one), so an error's "line" is the row in
+     Excel. Resolves to an array of arrays of text; rejects if the file
+     isn't a workbook this can read. */
+  function zipEntries(buf){
+    var b = new Uint8Array(buf), files = {}, e = b.length - 22;
+    function u16(o){ return b[o] | (b[o + 1] << 8); }
+    function u32(o){ return (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0; }
+    while(e >= 0 && u32(e) !== 0x06054b50) e--;
+    if(e < 0) throw new Error("not a zip");
+    var count = u16(e + 10), off = u32(e + 16);
+    for(var i = 0; i < count; i++){
+      if(u32(off) !== 0x02014b50) break;
+      var method = u16(off + 10), csize = u32(off + 20), nlen = u16(off + 28),
+          xlen = u16(off + 30), clen = u16(off + 32), loff = u32(off + 42);
+      var name = new TextDecoder().decode(b.subarray(off + 46, off + 46 + nlen));
+      var start = loff + 30 + u16(loff + 26) + u16(loff + 28);
+      files[name] = { method: method, data: b.subarray(start, start + csize) };
+      off += 46 + nlen + xlen + clen;
+    }
+    return files;
+  }
+  function zipText(entry){
+    if(entry.method === 0) return Promise.resolve(new TextDecoder().decode(entry.data));
+    if(typeof DecompressionStream === "undefined") return Promise.reject(new Error("no-inflate"));
+    var stream = new Blob([entry.data]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    return new Response(stream).text();
+  }
+  function xlsxToRows(buf){
+    var files;
+    try{ files = zipEntries(buf); }catch(err){ return Promise.reject(err); }
+    function get(n){ return files[n] ? zipText(files[n]) : Promise.resolve(""); }
+    function xml(t){ return new DOMParser().parseFromString(t, "application/xml"); }
+    // Text of a shared or inline string: its <t> runs, not the phonetic ones.
+    function runs(el){
+      return Array.prototype.filter.call(el.getElementsByTagName("t"), function(t){
+        return !t.parentNode || t.parentNode.nodeName !== "rPh";
+      }).map(function(t){ return t.textContent; }).join("");
+    }
+    return Promise.all([get("xl/workbook.xml"), get("xl/_rels/workbook.xml.rels"), get("xl/sharedStrings.xml")]).then(function(r){
+      var sheetPath = "xl/worksheets/sheet1.xml";
+      if(r[0] && r[1]){
+        var first = xml(r[0]).getElementsByTagName("sheet")[0];
+        var rid = first && (first.getAttribute("r:id") ||
+          first.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id"));
+        Array.prototype.forEach.call(xml(r[1]).getElementsByTagName("Relationship"), function(rel){
+          if(rel.getAttribute("Id") !== rid) return;
+          var t = rel.getAttribute("Target") || "";
+          sheetPath = t.charAt(0) === "/" ? t.slice(1) : "xl/" + t;
+        });
+      }
+      var shared = r[2] ? Array.prototype.map.call(xml(r[2]).getElementsByTagName("si"), runs) : [];
+      return get(sheetPath).then(function(sheet){
+        if(!sheet) throw new Error("no sheet");
+        var doc = xml(sheet);
+        if(doc.getElementsByTagName("parsererror").length) throw new Error("bad sheet");
+        var rows = [], at = 0;
+        Array.prototype.forEach.call(doc.getElementsByTagName("row"), function(row){
+          var n = parseInt(row.getAttribute("r"), 10) || at + 1;
+          // A gap in the numbering is kept as empty rows (at most 50 of
+          // them), so line numbers match Excel's.
+          for(var gap = Math.min(n - 1 - at, 50); gap > 0; gap--){ rows.push([]); }
+          at = n;
+          var cells = [];
+          Array.prototype.forEach.call(row.getElementsByTagName("c"), function(c){
+            var ref = (c.getAttribute("r") || "").replace(/\d+/g, ""), col = 0, i;
+            for(i = 0; i < ref.length; i++) col = col * 26 + (ref.charCodeAt(i) - 64);
+            col = ref ? col - 1 : cells.length;
+            var t = c.getAttribute("t"), v = c.getElementsByTagName("v")[0], val = "";
+            if(t === "s" && v) val = shared[parseInt(v.textContent, 10)] || "";
+            else if(t === "inlineStr") val = runs(c);
+            else if(v) val = v.textContent;
+            cells[col] = String(val).trim();
+          });
+          for(var k = 0; k < cells.length; k++) if(cells[k] === undefined) cells[k] = "";
+          rows.push(cells);
+        });
+        return rows;
+      });
+    });
+  }
+
   function readImport(text){
     importParsed = GameCore.parseRoster(text);
     renderImportPreview();
@@ -1039,8 +1126,8 @@
           "aren't published yet.</b> This import will fail until somebody pastes <code>firestore.rules</code> into " +
           "Firebase console → Firestore → Rules → Publish.</div>") +
         '<div class="riDrop" id="riDrop">' +
-          "<b>Drop a file here</b><br><span class=\"muted tiny\">.csv, .tsv or .txt</span><br>" +
-          '<input type="file" id="riFile" accept=".csv,.tsv,.txt,text/plain,text/csv">' +
+          "<b>Drop a file here</b><br><span class=\"muted tiny\">.csv, .tsv, .txt or Excel (.xlsx)</span><br>" +
+          '<input type="file" id="riFile" accept=".csv,.tsv,.txt,.xlsx,text/plain,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">' +
         "</div>" +
         '<p class="note" style="margin:14px 0 6px">…or paste it:</p>' +
         '<textarea class="riPaste" id="riPaste" spellcheck="false" ' +
@@ -1079,8 +1166,30 @@
     var file = document.getElementById("riFile");
     function takeFile(f){
       if(!f) return;
+      var note = document.getElementById("riNote");
+      if(note) note.textContent = "";
+      function show(text){ paste.value = text; readImport(paste.value); }
+      function fail(){
+        if(note) note.textContent = "That file couldn't be read. Save it as CSV, or paste the roster.";
+      }
+      if(/\.xlsx$/i.test(f.name)){
+        // A workbook is a zip. Its first sheet becomes tab-separated text
+        // and goes through the same reader as a pasted roster.
+        var xr = new FileReader();
+        xr.onload = function(){
+          xlsxToRows(xr.result).then(function(rows){ show(GameCore.tableToText(rows)); }, fail);
+        };
+        xr.onerror = fail;
+        xr.readAsArrayBuffer(f);
+        return;
+      }
+      if(/\.xls$/i.test(f.name)){
+        if(note) note.textContent = "That is an old Excel file. Save it as .xlsx or CSV, then upload it.";
+        return;
+      }
       var fr = new FileReader();
-      fr.onload = function(){ paste.value = String(fr.result || ""); readImport(paste.value); };
+      fr.onload = function(){ show(String(fr.result || "")); };
+      fr.onerror = fail;
       fr.readAsText(f);
     }
     file.addEventListener("change", function(){ takeFile(file.files && file.files[0]); });
