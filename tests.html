@@ -6429,6 +6429,86 @@
       eq("a teacher with none sees what to do", (function(){ var o = withSaved(); o.classes.c3.sequences = {}; o.classes.c5.sequences = {}; feed(o); T.renderSequences(); return /No saved sequences yet\..*Save this sequence/.test(body.textContent); })(), true);
       body.hidden = true;
     });
+    guard("the All word lists view", function(){
+      body.hidden = false;
+      feed(withSaved());
+      T.renderWordLists();
+      var fams = W4.families();
+      eq("one section per family, in the registry's order",
+         Array.prototype.map.call(body.querySelectorAll(".wlFam"), function(x){ return x.getAttribute("data-wlfam"); }).join(","),
+         fams.map(function(f){ return f.key; }).join(","));
+      eq("…and a jump link to each, pointing at the section's id",
+         Array.prototype.every.call(body.querySelectorAll(".wlJump"), function(a, i){ return a.getAttribute("href") === "#wl-" + fams[i].key && !!body.querySelector(a.getAttribute("href")); }) + "/" + body.querySelectorAll(".wlJump").length,
+         "true/" + fams.length);
+      // Every list of every family is there, with every one of its words.
+      var missing = [], blocks = 0;
+      fams.forEach(function(f){
+        W4.listNumsOf(f.key).forEach(function(n){
+          var blk = body.querySelector('[data-wl="' + f.key + "-" + n + '"]'), id = W4.idsOfList(f.key, n)[0] || W4.idFor(f.key, n, f.modes[0]);
+          blocks++;
+          if(!blk){ missing.push(f.key + "-" + n); return; }
+          var shown = Array.prototype.map.call(blk.querySelectorAll(".wlWord"), function(w){ return w.textContent.split("\u00b7").join(""); });
+          if(shown.join("|") !== W4.wordsOf(id).join("|")) missing.push(f.key + "-" + n + " words");
+        });
+      });
+      eq("a block for every list, holding its words in order (" + blocks + " lists)", missing.join(","), "");
+      eq("Red Words list 3 is its twenty words", body.querySelector('[data-wl="red-3"]').querySelectorAll(".wlWord").length, W4.wordsOf(W4.idsOfList("red", 3)[0]).length);
+      eq("a many-list family heads each list with its number and count",
+         body.querySelector('[data-wl="red-3"] .wlListHead').textContent, "List 3 \u00b7 " + W4.wordsOf(W4.idsOfList("red", 3)[0]).length + " words");
+      eq("…and says how many lists and words in all", body.querySelector('[data-wlfam="red"] .wlCount').textContent,
+         W4.listNumsOf("red").length + " lists \u00b7 " + W4.listNumsOf("red").reduce(function(t, n){ return t + W4.wordsOf(W4.idsOfList("red", n)[0]).length; }, 0) + " words");
+      eq("a one-list family has no list heading, only its word count",
+         !!body.querySelector('[data-wlfam="nonsense"] .wlListHead') + "/" + /^\d+ words$/.test(body.querySelector('[data-wlfam="nonsense"] .wlCount').textContent), "false/true");
+      eq("Multisyllable words keep their syllable dots", /^\w+\u00b7\w+/.test(body.querySelector('[data-wl="multi-1"] .wlWord').textContent), true);
+      eq("no braces or plus signs reach the page", /[{}+]/.test(body.textContent), false);
+      eq("a red word's heart-letter braces are gone: said, not s{ai}d",
+         /\bsaid\b/.test(body.querySelector('[data-wlfam="red"]').textContent) && !/[{}]/.test(body.querySelector('[data-wlfam="red"]').textContent), true);
+      // Ways to play: what is offered, never what is retired.
+      var leaks = [];
+      fams.forEach(function(f){
+        var pills = Array.prototype.map.call(body.querySelectorAll('[data-wlfam="' + f.key + '"] .wlModes .pill'), function(p){ return p.textContent; });
+        eq(f.key + " shows its offered ways to play", pills.join("|"), W4.offeredModesOf(f.key).map(function(m){ return m.icon + " " + m.title; }).join("|"));
+        (f.retired || []).forEach(function(k){ if(pills.join("|").indexOf(W4.modeOf(k).title) !== -1) leaks.push(f.key + ":" + k); });
+      });
+      eq("a retired way to play is not shown", leaks.join(","), "");
+      eq("…Starting Blends retires Blend it and One minute, and that is checked on a family that does it",
+         (W4.familyOf("blends-start").retired || []).join(","), "blendit,fluency");
+      // Find a word works in place.
+      var box = body.querySelector("#wlFind"), none = body.querySelector("#wlNone");
+      box.focus();
+      function find(v){ box.value = v; box.dispatchEvent(new Event("input", { bubbles: true })); }
+      eq("the box has a label", body.querySelector('label[for="wlFind"]').textContent, "Find a word");
+      eq("the no-match line starts hidden", none.hidden, true);
+      find("said");
+      eq("a word hides the lists without it", body.querySelector('[data-wl="red-3"]').hidden + "/" + body.querySelector('[data-wl="red-1"]').hidden + "/" + body.querySelector('[data-wl="multi-1"]').hidden,
+         (W4.wordsOf(W4.idsOfList("red", 3)[0]).indexOf("said") === -1) + "/" + (W4.wordsOf(W4.idsOfList("red", 1)[0]).indexOf("said") === -1) + "/true");
+      eq("…a family with no match hides entirely", body.querySelector('[data-wlfam="multi"]').hidden, true);
+      eq("…the match is marked", body.querySelector(".wlWord mark").textContent, "said");
+      eq("…typing keeps the box and its focus (nothing was redrawn)", document.activeElement === box && box === body.querySelector("#wlFind"), true);
+      find("  SAID ");
+      eq("case and spaces around it do not matter", !!body.querySelector(".wlWord mark"), true);
+      find("pkin");
+      var dotted = body.querySelector('[data-wlfam="multi"] .wlWord mark');
+      eq("a match can run across a syllable dot, and the dot stays: nap\u00b7kin",
+         !!dotted && dotted.parentNode.textContent + "/" + dotted.textContent, "nap\u00b7kin/p\u00b7kin");
+      find("qzxqzx");
+      eq("no match says so", none.hidden + "/" + none.textContent + "/" + Array.prototype.filter.call(body.querySelectorAll(".wlFam"), function(x){ return !x.hidden; }).length,
+         "false/No list has that word./0");
+      find("");
+      eq("clearing the box shows everything again, unmarked",
+         Array.prototype.filter.call(body.querySelectorAll(".wlFam,.wlList"), function(x){ return x.hidden; }).length + "/" + body.querySelectorAll(".wlWord mark").length + "/" + none.hidden, "0/0/true");
+      // The page around it.
+      var filt = document.createElement("div");
+      filt.id = "tFilter"; document.body.appendChild(filt);
+      T.switchView("lists");
+      eq("the class filter is hidden on this view", filt.hidden, true);
+      eq("…and the title says what it is", document.getElementById("tTitle").textContent, "All word lists");
+      T.switchView("trouble");
+      eq("…and comes back on a view it means something on", filt.hidden, false);
+      document.body.removeChild(filt);
+      T.reset();
+      body.hidden = true;
+    });
     guard("saved sequences in the dialog, and deleting a class", function(){
       body.hidden = false;
       feed(withSaved());

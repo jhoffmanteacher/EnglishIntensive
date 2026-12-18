@@ -2495,7 +2495,7 @@ teacher can tell at a glance which side of the site they are on.
   Below 900px it becomes one strip that scrolls sideways under the bar,
   the group headings dropped. The groups:
   - *Students* — **Students**, **Trouble spots**
-  - *Assign* — **Saved sequences**
+  - *Assign* — **Saved sequences**, **All word lists**
   - *Set up* — **Classes**, **Manage**
 - **A slim top bar**: the view's title and a one-line subtitle on the
   left; on the right the **class filter**, **Refresh** and **Student
@@ -2534,6 +2534,20 @@ The views:
   "what do I reteach tomorrow" view.
 - **Saved sequences** — the sequences kept for each class: rename, delete.
   *Saved sequences*, below.
+- **All word lists** — read-only: every word of every list, a panel per
+  family (its count, its description, the ways it is offered) and a block per
+  list, `data-wl="<family>-<n>"`. It exists because the picker shows only four
+  words of a list as a reminder, so nothing showed what a list holds. It draws
+  from `WordLists` and keeps nothing of its own, so a new list appears by being
+  added to `word-lists.js`. A word shows with its syllable dots (they help a
+  teacher read *fan·tas·tic*) and without the `{}` round a red word's heart
+  letters or the `+` before an ending. *Find a word* matches the plain word
+  and works in place (it hides and `<mark>`s what is on the page, never
+  redraws, so the box keeps focus). The jump links are plain `#wl-<family>`
+  anchors: the dashboard has no hash router. The class filter is hidden here
+  (not in `FILTERED`): a word list belongs to no class. Retired modes are not
+  shown, as in the picker. The nav label is *All word lists* because a
+  student's page already has a *Word lists* tab.
 - **Classes** — roster import (into a class — see above), a card per class
   with its size and teachers (add a co-teacher from the approved list,
   remove one while more than one is left, rename, delete when empty),
