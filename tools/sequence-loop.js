@@ -1478,13 +1478,24 @@
         return (e.op === "up" ? "▲" : "▼") + " step " + (j + 1);
       }
       case "remove": {
+        /* README "An editor": any row can be taken out — the one they are on (the next list becomes Now, the hold
+           comes off, the last one leaves them past the end), a finished one (it leaves the fold; the places after it
+           step down one), or a later one. Only the sequence changes: their practice stays in `stats`. */
         var ri = e.i;
-        if(!(ri > idx && ri < n)) return null;
+        if(!(ri >= 0 && ri < n)) return null;
         if(!need(btn('[data-seq="remove"][data-i="' + ri + '"]'), "Take out on step " + (ri + 1))) return null;
         click(btn('[data-seq="remove"][data-i="' + ri + '"]'));
         d.steps[ri].ids.forEach(function(id){ s.removed[id] = SECTION_NAME[k]; });
         d.steps.splice(ri, 1);
-        return "Take out step " + (ri + 1);
+        var what = "later";
+        if(ri === idx){ d.at = idx; d.hold = false; what = "Now"; }
+        else if(ri < idx){
+          if(d.at > ri) d.at -= 1;
+          if(d.wasN > ri) d.wasN -= 1;
+          what = "finished";
+          e.tookFinished = true;       // S4's "at or past where they were" counts lists, so it allows for these
+        }
+        return "Take out step " + (ri + 1) + " (" + what + ")";
       }
       case "ways": {
         var wi = e.i;
@@ -1848,6 +1859,19 @@
       var i = r.int(Math.min(idx + 1, n - 1), n - 1);
       edits.push({ k: k, op: r.pick(["up", "down", "remove"]), i: i });
     }
+    else if(f === "takeout"){
+      // Any row: Now, a finished one or a later one.
+      var rows = [];
+      if(idx < n) rows.push("now");
+      if(idx > 0) rows.push("fin");
+      if(idx < n - 1) rows.push("later");
+      var which = r.pick(rows);
+      if(which === "now") edits.push({ k: k, op: "remove", i: idx });
+      else if(which === "fin") edits.push({ k: k, op: "remove", i: r.int(0, Math.min(idx, n) - 1) });
+      else edits.push({ k: k, op: "remove", i: r.int(idx + 1, n - 1) });
+    }
+    // Every list in turn, last to first: the section is left empty, and Save takes its sequence away.
+    else if(f === "wipe"){ for(var z = n - 1; z >= 0; z--) edits.push({ k: k, op: "remove", i: z }); }
     else if(f === "ways" && idx < n - 1) edits.push({ k: k, op: "ways", i: r.int(Math.min(idx + 1, n - 1), n - 1) });
     else if(f === "add"){
       // Sometimes the other section, even when it is empty: Add a list there starts it.
@@ -1898,7 +1922,7 @@
       function(){ return live() ? { kind: "start", s: s0, two: false } : null; },
       function(){ return withPlan(0)() ? { kind: "finish-all", s: s0, k: 0 } : null; },
       function(){ return withPlan(0)() ? { kind: "practise", s: s0, what: "replay-last", k: 0 } : null; },
-      function(){ return withPlan(0)() ? teacherEditAction(c, s0, ["add", "bar", "use", "goback", "moveon"]) : null; }
+      function(){ return withPlan(0)() ? teacherEditAction(c, s0, [r.pick(["add", "bar", "use", "goback", "moveon"]), r.pick(["takeout", "wipe", "takeout"])]) : null; }
     ];
     if(c.fam === "two-sequences" && r.chance(0.5)) return [
       function(){ return live() ? { kind: "start", s: s0, two: true } : null; },
@@ -1920,7 +1944,7 @@
       if(pend.length && r.chance(0.5)){
         var ps = r.pick(pend);
         if(!ps.plansList().length) return { kind: "start", s: ps, two: r.chance(0.4) };
-        return teacherEditAction(c, ps, ["moveon", "goback", "bar", "later", "add", "use"]) || { kind: "start", s: ps };
+        return teacherEditAction(c, ps, ["moveon", "goback", "bar", "later", "add", "use", "takeout"]) || { kind: "start", s: ps };
       }
     }
     if(!live.length) return { kind: "signin", s: r.pick(ss) };
@@ -1928,7 +1952,7 @@
     if(!s.plansList().length && fam !== "bulk") return { kind: "start", s: s, two: fam === "two-sequences" || fam === "stop" };
     switch(fam){
       case "one-sequence":
-        return r.chance(0.8) ? practiceAction(c, s) : teacherEditAction(c, s, ["bar", "add", "later", "ways"]);
+        return r.chance(0.8) ? practiceAction(c, s) : teacherEditAction(c, s, ["bar", "add", "later", "ways", "takeout", "wipe"]);
       case "two-sequences":
         if(liveSections(s).length < 2 && r.chance(0.5)) return { kind: "start", s: s, two: true };
         return r.chance(0.75) ? practiceAction(c, s) : teacherEditAction(c, s, ["bar", "moveon", "add", "use"]);
@@ -1937,7 +1961,7 @@
       case "re-plan":
         if(r.chance(0.45)) return practiceAction(c, s);
         if(r.chance(0.3)) return { kind: "give", list: [s] };
-        return teacherEditAction(c, s, ["use", "use", "copy", "later", "add", "ways"]);
+        return teacherEditAction(c, s, ["use", "use", "copy", "later", "add", "ways", "takeout", "takeout", "wipe"]);
       case "bulk":
         if(r.chance(0.45)){
           var list = r.shuffle(ss).slice(0, r.int(1, ss.length));
@@ -2074,9 +2098,13 @@
           // A percent that went up, by − / + or with a saved order's own percent, is "raising the percent".
           var pd = preDash[a.s.k].det.seqs && preDash[a.s.k].det.seqs[ip], nd = a.s.obsDash.det.seqs && a.s.obsDash.det.seqs[inow];
           if(pd && nd && nd.pct > pd.pct) return;
-          if(nowQ2.index >= pre.index) c.ok("S4", "edit (" + es.map(function(e){ return e.op; }).join(", ") + ") left " + a.s.letter + " at or past where they were");
+          /* Taking out a finished list shortens the count of lists they have finished (List 3 of 8 becomes List 2 of 7)
+             without moving anyone: the same list is still Now. The home page's K1 check (checkK1) is by list, and is
+             not relaxed. */
+          var tookFin = es.filter(function(e){ return e.tookFinished; }).length;
+          if(nowQ2.index >= pre.index - tookFin) c.ok("S4", "edit (" + es.map(function(e){ return e.op; }).join(", ") + ") left " + a.s.letter + " at or past where they were");
           else c.fail("S4", "the teacher's edit (" + es.map(function(e){ return e.op + (e.dir ? (e.dir > 0 ? "+" : "−") : ""); }).join(", ") + ") of " + SECTION_NAME[k] + " of " + a.s.letter,
-            "at or past " + seqText(pre), seqText(nowQ2));
+            "at or past " + seqText(pre) + (tookFin ? ", less the " + tookFin + " finished list" + (tookFin > 1 ? "s" : "") + " taken out" : ""), seqText(nowQ2));
         });
       }
       // S4: held stays held through practice
