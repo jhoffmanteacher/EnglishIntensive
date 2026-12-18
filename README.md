@@ -2155,6 +2155,19 @@ peaks below −40 dB, and `tools/boot-check.sh` reports a clip too small to
 hold a sound. The script is build-time only; the clips are committed, and
 nothing on the site needs it.
 
+**Levels and length (2026-12-18).** The first set "sounded awful": vowels
+were at about −13 dB mean and hit 0 dB, while F, TH and V sat near −35 dB, so
+students heard loud vowels and almost nothing between them; and M, N, L, NG
+were 0.13–0.16 s, too short to hear as sounds. Now every clip is gained to the
+same mean (−20 dB) and limited to −2 dBFS (all peaks end under −1 dB after
+mp3 encoding), has a 10 ms fade-in and 30 ms fade-out, and is 22.05 kHz mono
+at `-q:a 2`. Continuants are held about 0.4 s (stops stay ~0.2 s, vowels
+0.5–0.65 s) with repeated phonemes (`[[mmmm]]`, `[[vvvvv]]`) or the length
+mark (`[[f:]]`, `[[s:]]`) — no vowel added; only N and L need a gentle ffmpeg
+`atempo` (≥ 0.6 per step). Whenever clips change length, update the per-clip
+figure in `phonemeAudio().estimate()` (now 400 ms), which sets how long the
+microphone stays shut.
+
 `GameCore.phonemeAudio()` fetches `audio/ph/manifest.json` once per page and
 resolves to a player — `play(tokens, gapMs)`, `has()`, `estimate()`,
 `cancel()` — or to **null**. Null is the feature switch: without the folder,
