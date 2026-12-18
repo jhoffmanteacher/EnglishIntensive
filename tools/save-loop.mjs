@@ -90,8 +90,16 @@
         down, and a page that loads with a mark stored is at or past it in that plan and still offers every list of
         every step before it (EIStore.myLists()).
      C6 totals (single-tab cases). When every answer of a student is owed, stored totals.n and totals.r equal them.
+     C7 sign-out leaves nothing, or keeps what is unsaved. Before Sign out the tool puts this student's other device keys in
+        localStorage (the "new list" notes and a missed-word pile, as practice.js and game-core.js write them) and a
+        bystander's. When the network stayed ok from the click to the end of the 10 s, nothing keyed by the signed-out
+        student's uid is left in localStorage afterwards (eiStats, ei.plan.seen, ei.plan.seen2, *Comeback:<uid>:*) and the
+        bystander's keys are all still there. When it did not, the student's eiStats mirror (the only copy of answers
+        the write never carried) is still there.
      D1 directed first-fails: the two writes were on the wire together, the first was refused and the second landed
         (C1 and C6 then judge what was stored).
+     D2 directed class-refused: the first write carried the class stamp and was refused (the roster row changed after
+        the page loaded); a later write landed without the stamp and the student's words were stored. (C1 judges them.)
 
    KNOWN (printed as "~ known", not failed).
      K1 two-tabs: totals are last-writer-wins. Each tab sends its own running totals whole, so the stored totals are
@@ -117,7 +125,7 @@ import { fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FAMILIES = ["plain", "offline", "close-fast", "signout-ok", "signout-stalled", "failed-load", "two-tabs", "sequence"];
-const DIRECTED_NAMES = ["first-fails"];   // run once each after the round robin — see DIRECTED below
+const DIRECTED_NAMES = ["first-fails", "class-refused"];   // run once each after the round robin — see DIRECTED below
 const FAKE_FAULTS = {
   merge: "set(…, {merge:true}) replaces top-level maps instead of merging them (a save of one word wipes the rest)",
   clock: "the pages get the real clock (real setTimeout and Date), so the debounce never fires inside a case",
@@ -440,6 +448,16 @@ class Page {
       if (alive) op.rej({ code: "permission-denied" });
       return;
     }
+    /* firestore.rules lets a student copy the roster row's class stamp onto their own doc, exactly as the row has it,
+       and nothing else: a stamp that differs from the row (it changed after the page loaded) refuses the whole write. */
+    if (op.body.classId !== undefined) {
+      const row = this.c.server.read(`roster/${String(u.email).toLowerCase()}`);
+      if (!row || row.classId !== op.body.classId || JSON.stringify(row.teachers) !== JSON.stringify(op.body.teachers)) {
+        op.state = "refused"; w.log(`${this.name} write ${op.path} DENIED (class stamp differs from the roster row)`);
+        if (alive) op.rej({ code: "permission-denied" });
+        return;
+      }
+    }
     this.c.server.apply(op.path, op.body, op.merge);
     op.state = "landed"; op.landedAt = w.now; (this.landOrder ||= []).push(op);
     w.log(`${this.name} write ${op.path} landed${alive ? "" : " (tab already closed)"}`);
@@ -573,8 +591,25 @@ class Case {
     const t0 = this.w.now; p.events.push({ t: t0, kind: "signout" });
     this.w.log(`${p.name} clicks Sign out (network ${p.dev.net})`);
     const btn = p.byId.get("ei-chip-out");
+    // The other things this device keeps per student (practice.js, game-core.js): C7 looks for them afterwards.
+    const uid = p.student, local = p.dev.local, mine = [`ei.plan.seen:${uid}`, `ei.plan.seen2:${uid}`, `blendComeback:${uid}:red-1`, `cardComeback:${uid}:red-2`];
+    const theirs = ["eiStats:uid-bystander", "ei.plan.seen:uid-bystander", "matchComeback:uid-bystander:red-1", "blendShuffle"];
+    for (const k of [...mine, ...theirs]) local.setItem(k, "{}");
     for (const f of (btn && btn.handlers.click) || []) f.call(p.ctx, { type: "click" });
     this.w.at(t0 + SIGNOUT_LIMIT_MS, () => {
+      const dev = p.dev, quiet = dev.netAt(t0) === "ok" && dev.netLog.every((e) => e.t <= t0 || e.s === "ok");
+      const step7 = `Sign out clicked on ${p.name} at ${secs(t0 - EPOCH)}, network ${quiet ? "ok throughout" : "not ok"}`;
+      const left = [...Array(local.length).keys()].map((i) => local.key(i)).filter((k) => k.includes(uid));
+      const lost = theirs.filter((k) => local.getItem(k) === null);
+      const unsent = this.answers.some((a) => a.uid === uid && a.page === p);
+      if (quiet) {
+        if (left.length) this.fail("C7", step7, `no key of ${uid} left`, `left: ${left.join(", ")}`);
+        else if (lost.length) this.fail("C7", step7, "other students' and shared keys untouched", `removed: ${lost.join(", ")}`);
+        else this.ok("C7", `${step7}: nothing of ${uid} left, others untouched`);
+      } else if (unsent) {
+        if (local.getItem(`eiStats:${uid}`) === null) this.fail("C7", step7, "the eiStats mirror kept while unsaved", "removed");
+        else this.ok("C7", `${step7}: the mirror kept`);
+      }
       const step = `Sign out clicked on ${p.name} at ${secs(t0 - EPOCH)}, network ${p.dev.netAt(t0)}`;
       if (p.reloadAt === null) this.fail("C3", step, "location.reload() within 10 s, auth user null", `no reload after 10 s; device user ${p.dev.user ? p.dev.user.email : "null"}`);
       else if (p.userAtReload) this.fail("C3", step, "auth user null at the reload", `reload at +${secs(p.reloadAt - t0)} with ${p.userAtReload.email} still signed in`);
@@ -830,6 +865,26 @@ const DIRECTED = {
     if (first && first.state === "refused" && second && second.state === "landed") c.ok("D1", "the first was refused, the second landed");
     else c.fail("D1", "the two writes settle", "first refused, second landed", `first ${first && first.state}, second ${second && second.state}`);
   },
+  /* CLASS REFUSED. The roster row names a class the student's own doc doesn't have, so the first save carries the
+     class stamp (store.js dirtyClass). The row changes on the server before that save is sent, so the rules refuse
+     the stamp, and with it the whole write. store.js used to put the stamp back and send it with every later save of
+     the page, so every one was refused and nothing the student did was stored. It must drop the stamp, send the rest,
+     and keep saving. C1 and C6 judge what was stored, as in any case. */
+  async "class-refused"(c) {
+    const S = c.student("lists");
+    c.server.docs.set(`roster/${S.email}`, { id: S.email.split("@")[0], classId: "c-first", teachers: ["teacher@seq.org"] });
+    const p = await c.signIn(c.device().newTab(), S);
+    c.server.docs.get(`roster/${S.email}`).classId = "c-second";   // after the page loaded, before its first save
+    await c.w.advance(3000);                                       // the stamped write is refused; the rest is sent again
+    await c.practise(p, 6, { gap: [300, 900] });
+    await c.w.advance(OWED_OPEN_MS);
+    const ws = p.writes, refused = ws.find((x) => x.body.classId !== undefined);
+    const later = ws.filter((x) => refused && x.at > refused.at && x.body.classId !== undefined);
+    if (!refused || refused.state !== "refused") c.fail("D2", "the first save carries the class stamp", "a stamped write, refused", refused ? refused.state : "no stamped write");
+    else if (later.length) c.fail("D2", "saves after the refusal", "none carries the stamp again", `${later.length} stamped writes after it`);
+    else if (!ws.some((x) => x.state === "landed" && x.at > refused.at)) c.fail("D2", "saves after the refusal", "one lands", "none landed");
+    else c.ok("D2", "the stamped write was refused, later saves went without it and landed");
+  },
 };
 
 /* ── the self-test of the fake (T1-T9) ──────────────────────────────── */
@@ -874,6 +929,14 @@ async function selfTest(fault) {
   await w.advance(1000);
   const landed = (p5.landOrder || []).map((op) => op.body.o);
   t("T9", "one page's writes land in the order they were issued", landed.join() === sent.join() && s.read("students/u1").o === 11);
+  // The class stamp rule: a stamp that is not the roster row's is refused whole; the row's own lands.
+  s.apply("roster/1@seq.org", { classId: "c1", teachers: ["t@seq.org"] }, false);
+  let cd = null, cok = "pending";
+  db5.collection("students").doc("u1").set({ classId: "c2", teachers: ["t@seq.org"], m: 1 }, { merge: true }).catch((e) => (cd = e.code));
+  db5.collection("students").doc("u1").set({ classId: "c1", teachers: ["t@seq.org"], n: 1 }, { merge: true }).then(() => (cok = "ok"), () => (cok = "rejected"));
+  await w.advance(1000);
+  t("T10", "a class stamp that is not the roster row's is refused whole; the row's lands",
+    cd === "permission-denied" && cok === "ok" && s.read("students/u1").m === undefined && s.read("students/u1").n === 1);
   return out;
 }
 
