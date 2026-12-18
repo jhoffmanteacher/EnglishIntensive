@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# NOTE (2026-12-18): the shipped clips now come from tools/kokoro-phonemes (Kokoro, voice af_heart).
+# This espeak script is a fallback only: running it OVERWRITES audio/ph with the robotic espeak set.
 # Generates one short audio clip per phoneme token that game-core.js's
 # phonemes() can emit, using espeak-ng's phoneme input ([[...]] Kirshenbaum
 # notation) so the sound is spoken in ISOLATION — something no ordinary

@@ -1332,8 +1332,9 @@ window.GameCore = (function(){
      been taught wrong: a word sounded out as "buh-a-tuh" does not blend
      into "bat", and the student who has been doing that for years has
      been doing it faithfully. So the sounds come from files instead —
-     audio/ph/<TOKEN>.mp3, one per token phonemes() can emit, made by
-     tools/make-phonemes.sh out of espeak-ng's phoneme input.
+     audio/ph/<TOKEN>.mp3, one per token phonemes() can emit, cut out of
+     carrier words spoken by Kokoro (voice af_heart) by
+     tools/kokoro-phonemes/ (see README.md, "Phoneme clips").
 
      The manifest is the feature switch. Fetched once per page; if it
      isn't there (a stale checkout, a deploy that missed the folder)
@@ -1434,12 +1435,13 @@ window.GameCore = (function(){
 
       // Roughly how long play() will take, for a caller that has to hold
       // a microphone shut before the promise can tell it anything.
-      // 400 ms per clip: the clips were lengthened on 2026-12-18 (continuants
-      // now ~0.45 s, stops ~0.2 s, vowels ~0.5-0.65 s; mean of all 37 is
-      // 0.44 s) and a word is mostly consonants. It was 260.
+      // 450 ms per clip: the Kokoro (af_heart) clips of 2026-12-18 run
+      // continuants ~0.45 s, stops ~0.2 s, vowels ~0.5-0.57 s, longest
+      // 0.57 s; mean of all 37 is 0.455 s. The per-clip safety timeout
+      // above (1400 ms) must stay above the longest clip. It was 400, then 260.
       function estimate(tokens, gapMs){
         var n = expandPhonemes([].concat(tokens)).length;
-        return n * (400 + (typeof gapMs === "number" ? gapMs : 300)) + 200;
+        return n * (450 + (typeof gapMs === "number" ? gapMs : 300)) + 200;
       }
 
       return { play: play, has: has, cancel: cancel, estimate: estimate, tokens: list.slice() };
