@@ -336,6 +336,8 @@
       // Everything maintenance needs, as plain data — see migrationBody
       // and healBody.
       var raw = { students: [], assignments: {}, notes: {}, roster: {},
+                  // false until the roster rules are published: no row can be read, so none can be told missing
+                  rosterReadable: !!snaps[4],
                   configPeriods: (snaps[6] && snaps[6].exists && Array.isArray((snaps[6].data() || {}).periods))
                     ? snaps[6].data().periods : [] };
       function stampData(d){
@@ -422,7 +424,14 @@
      rewritten; if that is interrupted, this finishes it: any member doc
      this account can see whose classId or teachers differ from its
      class's gets corrected. A student's class is read from their roster
-     row first (the record), then their own doc, then their assignment. */
+     row first (the record), then their own doc, then their assignment.
+
+     Both also make the CLASS-ONLY ENTRY (isClassOnly) of a signed-in
+     student who is in a class and has no roster row, so that no student
+     in a class is without a row the import's probe is refused for. Only
+     when there is no row; a set-merge of the class stamp alone, so it
+     cannot undo anything a co-teacher wrote. Self-heal's are checked again
+     just before they are written (confirmCreates). */
   var DELETE = "\u0000delete";          // → FieldValue.delete() in commitWrites
   var NO_CLASS_NAME = "No class yet";
 
@@ -449,6 +458,8 @@
       return (r && r.period != null) ? String(r.period) : "";
     }
     var done = { roster: {}, students: {} }, classOfUid = {};
+    // A roster key is an address: never empty, never a path, and only when rows can be read at all.
+    function canKeepEntry(email){ return !!email && email.indexOf("/") === -1 && raw.rosterReadable !== false; }
     (raw.students || []).forEach(function(st){
       var email = low(st.email);
       if(email && teachersKnown[email]) return;       // a teacher's own record
@@ -458,6 +469,11 @@
       classOfUid[st.id] = c;
       out.push({ col: "students", id: st.id, data: stamp(c, null) });
       if(r){ out.push({ col: "roster", id: email, data: stamp(c, r) }); done.roster[email] = true; }
+      else if(canKeepEntry(email) && !done.roster[email]){
+        // They are in a class now, so they keep a class-only entry (isClassOnly).
+        out.push({ col: "roster", id: email, data: stamp(c, null) });
+        done.roster[email] = true;
+      }
       done.students[st.id] = true;
     });
     Object.keys(raw.roster || {}).forEach(function(email){
@@ -497,7 +513,18 @@
       if(doc.classId === cid && sameList(doc.teachers, c.teachers)) return;
       out.push({ col: col, id: id, data: { classId: cid, teachers: c.teachers.slice() } });
     }
-    var seen = {};
+    /* A signed-in student in a class with no roster row at all gets a
+       class-only entry (isClassOnly). `create` marks it for confirmCreates,
+       which reads the row and the class again before it is written. */
+    function keepEntry(email, cid){
+      var c = classMap[cid];
+      if(!email || email.indexOf("/") !== -1 || raw.rosterReadable === false || !c) return;
+      if(!isAdmin && c.teachers.indexOf(who) === -1) return;
+      if(made[email]) return;
+      made[email] = true;
+      out.push({ col: "roster", id: email, data: { classId: cid, teachers: c.teachers.slice() }, create: true });
+    }
+    var seen = {}, made = {};
     (raw.students || []).forEach(function(st){
       var email = low(st.email);
       var r = (raw.roster || {})[email];
@@ -505,7 +532,7 @@
       var cid = (r && r.classId) || st.classId || (a && a.classId) || "";
       if(email) seen[email] = true;
       if(!cid) return;
-      if(r) fix("roster", email, r, cid);
+      if(r) fix("roster", email, r, cid); else keepEntry(email, cid);
       fix("students", st.id, st, cid);
       fix("assignments", st.id, a, cid);
       fix("notes", st.id, (raw.notes || {})[st.id], cid);
@@ -518,8 +545,10 @@
   }
 
   /* Firestore caps a batch at 500 writes; 400 leaves headroom. Every
-     write here is a set-merge, or a delete ({ col, id, del: true }), so a
-     chunk that lands twice is harmless. */
+     write here is a set-merge, a delete ({ col, id, del: true }), or one
+     whole-document replace ({ col, id, data, replace: true }: Remove from
+     roster, which must drop fields a merge can't name), so a chunk that
+     lands twice is harmless. */
   function commitWrites(writes){
     /* A DELETE marker anywhere inside plain maps becomes FieldValue.delete():
        a set-merge with { archived: { <key>: DELETE } } removes just that key
@@ -544,6 +573,7 @@
         chunk.forEach(function(w){
           var ref = db.collection(w.col).doc(w.id);
           if(w.del) batch.delete(ref);
+          else if(w.replace) batch.set(ref, prep(w.data));
           else batch.set(ref, prep(w.data), { merge:true });
         });
         return batch.commit();
@@ -612,10 +642,45 @@
     if(!writes.length) writes = healBody(raw, classes, me, admin);
     if(!writes.length) return shareWithLinked(pass);
     // A failed pass is not a failed dashboard: the next load tries again.
-    return commitWrites(writes).then(function(){
-      return loadAll(pass + 1);
-    }, function(e){
+    function failed(e){
       if(window.console) console.warn("Class upkeep didn't finish; it will retry next load.", e);
+    }
+    return confirmCreates(writes).then(function(final){
+      if(!final.length) return shareWithLinked(pass);
+      return commitWrites(final).then(function(){
+        return loadAll(pass + 1);
+      }, failed);
+    }, failed);
+  }
+
+  /* The class-only entries self-heal made (healBody marks them `create`),
+     checked once more before they go out, because this page may be minutes
+     old and a batch is all or nothing:
+       · the row is read again. One that exists now is left alone, and so is
+         one that is refused: that is a row in a class this teacher is not
+         on (a student whose own doc says one class and whose row says
+         another), which a write here would be refused for and so would sink
+         every other fix in the batch;
+       · the class is read again, so the stamp is its teachers now, and an
+         entry for a class this teacher has since left is dropped.
+     Anything else in the batch goes through unchanged. */
+  function confirmCreates(writes){
+    var creates = writes.filter(function(w){ return w.create; });
+    if(!creates.length) return Promise.resolve(writes);
+    return Promise.all(creates.map(function(w){
+      return db.collection("roster").doc(w.id).get().then(function(snap){ return !snap.exists; }, function(){ return false; });
+    })).then(function(free){
+      var todo = creates.filter(function(w, i){ return free[i]; }), ids = [];
+      todo.forEach(function(w){ if(ids.indexOf(w.data.classId) === -1) ids.push(w.data.classId); });
+      return Promise.all(ids.map(readClass)).then(function(){
+        var good = todo.filter(function(w){
+          var c = classes[w.data.classId];
+          if(!c || (!admin && c.teachers.indexOf(me) === -1)) return false;
+          w.data = { classId: w.data.classId, teachers: c.teachers.slice() };
+          return true;
+        });
+        return writes.filter(function(w){ return !w.create || good.indexOf(w) !== -1; });
+      });
     });
   }
 
@@ -653,6 +718,30 @@
     return row;
   }
 
+  /* A CLASS-ONLY ENTRY is a roster row with nothing in it but the class
+     stamp. Every student who is in a class keeps one, so the import's
+     one-student-one-class probe (classifyProbe) finds a row it is refused
+     for and skips that student, as it does for a student with a whole row.
+     Without one, a student with no row looked "new" to any other teacher
+     who imported their ID, and on the student's next sign-in the other
+     teacher's class was copied onto them: they left their teacher's class
+     without a word. Remove from roster reduces a signed-in student's row to
+     one; self-heal and the admin's migration make any that are missing.
+
+     Telling one from an imported row: an imported row always has an `id`
+     and `importedAt` (importBody) and a `name` unless the export had none,
+     and often `lists` or a sequence; a class-only entry has none of them,
+     only the stamp. So everything that asks "is this student on the
+     roster?", counts rows, draws the Roster row panel or folds a row into a
+     pending student asks isClassOnly() first. (A row a move once made for a
+     student with none, `{classId, teachers, name}`, has a name, so it still
+     reads as imported and is still removable; Remove turns it into a
+     class-only entry. Moves now make nameless ones.) */
+  function isClassOnly(r){
+    return !!r && !r.id && !r.name && !r.importedAt && !Array.isArray(r.lists) && !r.plan && !r.plan2;
+  }
+  function isImported(r){ return !!r && !isClassOnly(r); }
+
   var PENDING_PREFIX = "roster:";
   function isPending(uid){ return String(uid).indexOf(PENDING_PREFIX) === 0; }
   function emailOfPending(uid){ return String(uid).slice(PENDING_PREFIX.length); }
@@ -664,6 +753,8 @@
       if(!Object.prototype.hasOwnProperty.call(roster, email)) continue;
       if(signedIn[email]) continue;
       var r = roster[email];
+      // A class-only entry is a student who has signed in, not one waiting to: nobody to show.
+      if(isClassOnly(r)) continue;
       students.push({
         uid: PENDING_PREFIX + email,
         name: r.name || email,
@@ -692,25 +783,38 @@
     return Array.isArray(a.lists) || !!(ps[0] || ps[1]);
   }
 
-  /* What Remove from roster writes, as data. The row goes; for a
-     signed-in student whose lists and sequences are still read from that
-     row (their assignment does not decide yet), the same write a Save
-     makes moves them to the assignment first: both sequences exactly as
-     stored (same setAt, so their marks keep counting), `lists`, the time
-     and the class stamp; or the row's `lists` when it has no sequence. One
-     batch, so they are never left with neither. A student who hasn't
-     signed in has nothing else: the row is all of them. Nothing when the
-     row is already gone. */
+  /* What Remove from roster writes, as data. For a signed-in student whose
+     lists and sequences are still read from the row (their assignment does
+     not decide yet), the same write a Save makes moves them to the
+     assignment first: both sequences exactly as stored (same setAt, so
+     their marks keep counting), `lists`, the time and the class stamp; or
+     the row's `lists` when it has no sequence. Then the row itself:
+
+       signed in      reduced to a CLASS-ONLY ENTRY (see isClassOnly): the
+                      document is replaced by the class stamp alone, so the
+                      name, ID, lists and sequences go, and the student
+                      stays in their class. Deleting it would leave them in
+                      a class with no row, which another teacher's import
+                      reads as "new" and takes
+       not signed in  deleted: the row is all of them, and removal takes
+                      them off the dashboard
+
+     One batch, so a student is never left with neither the lists nor the
+     row. A row with no class on it (legacy) has no class to keep, so it is
+     deleted. Nothing when the row is already gone, or is only a class-only
+     entry (there is nothing imported left to remove). */
   function rosterOutBody(s, now){
     var email = low(s && s.email), out = [];
-    if(!email || !roster[email]) return out;
+    var row = email ? roster[email] : null;
+    if(!row || isClassOnly(row)) return out;
     if(!s.pending && !assignmentDecides(assignments[s.uid])){
-      var row = roster[email];
       var body = seqBody(s.uid, [storedEntry(s.uid, 0), storedEntry(s.uid, 1)], now);
       if(!body && Array.isArray(row.lists)) body = withStamp({ lists: row.lists.slice(), updatedAt: now }, s.uid);
       if(body) out.push({ col: "assignments", id: s.uid, data: body });
     }
-    out.push({ col: "roster", id: email, del: true });
+    var keep = s.pending ? {} : stampFor(classIdOf(s));
+    if(keep.classId) out.push({ col: "roster", id: email, data: keep, replace: true });
+    else out.push({ col: "roster", id: email, del: true });
     return out;
   }
   // Remove from roster: read both documents again, then the one batch above.
@@ -720,8 +824,9 @@
       if(!writes.length) return;
       return commitWrites(writes).then(function(){
         writes.forEach(function(w){
-          if(w.del) delete roster[w.id];
-          else localApply(s.uid, w.data);
+          if(w.col === "roster"){
+            if(w.del) delete roster[w.id]; else roster[w.id] = rosterRowOf(w.id, w.data);
+          } else localApply(s.uid, w.data);
         });
       });
     });
@@ -3446,7 +3551,8 @@
         '<span class="saveNote" id="tClassMoveNote"></span></div>' +
       "</div>") +
 
-      (rosterRow ? '<div class="panel"><h2>Roster row</h2>' +
+      // Only an imported row: a class-only entry is not on the roster (isClassOnly), so no panel, no ID of "—", no second Remove.
+      (isImported(rosterRow) ? '<div class="panel"><h2>Roster row</h2>' +
         '<p class="note">Imported ' + esc(rosterRow.importedAt ? ago(rosterRow.importedAt) : "at some point") +
         " · ID <b>" + esc(rosterRow.id || "—") + "</b> · signs in as <b>" + esc(s.email) + "</b>" +
         (s.pending ? " · <b>hasn’t signed in yet</b>" : "") + ". " +
@@ -3582,7 +3688,7 @@
       var em = s.email.toLowerCase();
       if(!window.confirm("Remove " + (s.name || em) + " from the roster?\n\n" +
         (s.pending ? "They haven’t signed in, so this takes them off the dashboard entirely."
-                   : "Their practice record and their lists stay; only the imported row goes."))) return;
+                   : "Their practice record, their lists and their class stay; only the imported row goes."))) return;
       if(!leaveDraftOk("Remove them from the roster")) return;
       var note = $("tRosterNote");
       note.className = "saveNote"; note.textContent = "Removing…";
@@ -3831,9 +3937,9 @@
       var email = low(s.email);
       if(email){
         var row = { classId: st.classId, teachers: st.teachers };
-        // A signed-in student with no roster row gets one, named, so the
-        // move is recorded where class membership is read from.
-        if(!roster[email] && s.name) row.name = s.name;
+        // A signed-in student with no roster row gets one, so the move is
+        // recorded where class membership is read from. The stamp alone:
+        // a class-only entry (isClassOnly), not a row that looks imported.
         out.push({ col: "roster", id: email, data: row });
       }
       if(s.pending) return;
@@ -3861,7 +3967,7 @@
       list.forEach(function(s){
         var email = low(s.email);
         if(email){
-          if(!roster[email]) roster[email] = rosterRowOf(email, { name: s.name });
+          if(!roster[email]) roster[email] = rosterRowOf(email, {});
           roster[email].classId = st.classId;
           roster[email].teachers = st.teachers.slice();
         }
@@ -4156,7 +4262,7 @@
         '<td class="listsCell" title="' + esc(listsTitle(effectiveLists(s.uid).ids)) + '">' + listsCellHtml(effectiveLists(s.uid).ids) + "</td></tr>";
     }).join("");
 
-    var onRoster = Object.keys(roster).length;
+    var onRoster = Object.keys(roster).filter(function(e){ return isImported(roster[e]); }).length;
     $("tBody").innerHTML =
       '<div class="panel" id="tClasses"><div class="panelHead"><h2>' + (admin ? "Classes" : "Your classes") + "</h2>" +
         '<div class="panelHeadR"><span class="muted tiny">' + (onRoster ? onRoster + " on the roster now" : "nothing imported yet") + "</span>" +
@@ -4277,7 +4383,7 @@
     var p = GameCore.parseRoster(text);
     var skipped = [];
     var rows = p.rows.filter(function(r){
-      if(roster[r.email]){ skipped.push(r.id); return false; }
+      if(isImported(roster[r.email])){ skipped.push(r.id); return false; }
       return true;
     });
     var bad = p.errors.map(function(e){ return e.message; });
@@ -5807,6 +5913,7 @@
       // reading again before a write
       freshen: freshen, planSig: planSig, clashes: clashes, assignmentDecides: assignmentDecides,
       rosterOutBody: rosterOutBody, removeFromRoster: removeFromRoster,
+      isClassOnly: isClassOnly, isImported: isImported, confirmCreates: confirmCreates,
       deleteStudentBody: deleteStudentBody, deleteStudent: deleteStudent,
       teachersAfter: teachersAfter, setClassTeachers: setClassTeachers,
       // What this page holds for one stored document (a copy), as a fake database's "stored" answer.

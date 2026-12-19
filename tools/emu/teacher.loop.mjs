@@ -16,6 +16,18 @@ async function pressSave(c) {
   await c.wait(`!!document.querySelector("#seqSave") && !document.querySelector("#seqSave").__old`, "the page to draw itself again after Save");
 }
 const NOTE = 'Reads well, freezes when timed. "Sounds it out" – José.';
+/* Open Classes → Import roster as this teacher, choose the class and paste the file; resolves once the lookup of every
+   address has finished and the preview says what will happen to each. */
+async function openImportWith(c, classId, text) {
+  await view(c, "groups");
+  await c.click("#tImport");
+  await c.set("#riClass", classId);
+  await c.set("#riPaste", text);
+  await c.wait(`!!document.querySelector("#riPreview table") && !/checking…/.test(document.querySelector("#riPreview").textContent)`,
+    "the import's lookup of every address");
+}
+const statusOf = (c, email) => c.eval(`(function(){ var rows = Array.from(document.querySelectorAll("#riPreview tbody tr")).filter(function(tr){
+  return tr.children[1].textContent === ${JSON.stringify(email)}; }); return rows.length ? rows[0].lastChild.textContent : null; })()`);
 
 export const loops = [
   {
@@ -67,7 +79,10 @@ export const loops = [
       await openStudent(dash, ana.uid);
       await tab(dash, "notes");
       await dash.click("#tRosterOut");
-      await until(async () => (await b.stored(`roster/${ANA.email}`)) === null, "the roster row to go");
+      /* The row goes, and a class-only entry (the class stamp, nothing else) stays, so no other teacher's import can
+         take the student (loop "a student removed from the roster stays in their class …"). */
+      await until(async () => { same(await b.stored(`roster/${ANA.email}`), { classId: p5, teachers: [TEACHER.email] }, "the roster entry left after Remove from roster"); return true; },
+        "the roster row to be reduced to the class alone");
       same(await homeLists(kid), ["red-3-cards"], "the student keeps their games after leaving the roster");
       assert((await b.stored(`students/${ana.uid}`)).totals.n === 2, "the practice record was lost");
       noRefusals(dash);
@@ -321,6 +336,54 @@ export const loops = [
     },
   },
   {
+    /* README "The test student": the teacher's own students/{uid} IS the test student's record, so what a teacher plays
+       on the ordinary home page (to try a game before assigning it) must not reach it. Only "Play as test student"
+       saves; leaving it goes back to saving nothing, and the last round before leaving still lands. */
+    name: "teacher to student: teacher view saves nothing; only test-student mode does",
+    async run(t) {
+      const b = t.backend;
+      await seedTeachers(b, TEACHER);
+      const mine = { classId: "p3", teachers: [TEACHER.email] };
+      await b.seed("classes/p3", { name: "P3", teachers: [TEACHER.email] });
+      const me = await b.account(TEACHER);
+      await b.seed(`assignments/${me.uid}`, { test: true, lists: ["red-1-cards"], updatedAt: 1, ...mine });
+      await b.seed(`students/${me.uid}`, { email: TEACHER.email, name: TEACHER.name, totals: { n: 0, r: 0 }, lastSeen: 5 });
+      const before = await b.stored(`students/${me.uid}`);
+      const c = await t.computer("teacher");
+      await c.signIn(TEACHER);
+      await c.unlocked();
+
+      // Teacher view: every game is on offer, the line says plays aren't saved, and nothing is.
+      await c.wait(`!!document.querySelector(".teacherView")`, "the teacher-view line on the home page");
+      assert(/Teacher view/.test(await c.text(".teacherView")) && /Play as test student/.test(await c.text(".teacherView")),
+        "the home page does not say that plays in teacher view are not saved, and how to save them");
+      await playCards(c, "red-1-cards", [true, false]);
+      await sleep(7000);
+      same(await b.stored(`students/${me.uid}`), before, "the test student's record after playing in teacher view");
+      assert(await c.eval(`localStorage.getItem("eiStats:${me.uid}") === null`), "teacher view left a copy of the answers on the device");
+
+      // Test-student mode: the same play is saved.
+      await c.goto("/index.html?as=test");
+      await c.unlocked();
+      await c.wait(`!!document.getElementById("ei-testbar")`, "the test student's strip");
+      const tally = await playCards(c, "red-1-cards", [true, false]);
+      const saved = await until(async () => { const d = await b.stored(`students/${me.uid}`); return d && d.totals && d.totals.n === 2 ? d : null; },
+        "the test student's two answers to be saved in test-student mode");
+      same(Object.keys(saved.words || {}).map((k) => k.split("|")[1]).sort(), Object.keys(tally).sort(), "the words saved in test-student mode");
+
+      // Back to teacher view: the strip flushes the last round, and what is played after that is not saved.
+      await c.eval("window.__old = true");
+      await c.click("#ei-testbar button");
+      await c.wait(`!window.__old && document.readyState === "complete" && !document.getElementById("ei-testbar")`, "teacher view again");
+      await c.unlocked();
+      const afterTest = await b.stored(`students/${me.uid}`);
+      await playCards(c, "red-1-cards", [false, false, false]);
+      await sleep(7000);
+      same(await b.stored(`students/${me.uid}`), afterTest, "the test student's record after playing in teacher view again");
+      noRefusals(c);
+    },
+  },
+  {
     name: "teacher to student: the test student is added and removed",
     async run(t) {
       const b = t.backend;
@@ -461,11 +524,145 @@ export const loops = [
       await openStudent(dash, ana.uid);
       await tab(dash, "notes");
       await dash.click("#tRosterOut");
-      await until(async () => (await b.stored(`roster/${ANA.email}`)) === null, "the roster row to go");
+      await until(async () => { same(await b.stored(`roster/${ANA.email}`), { classId: p3, teachers: [TEACHER.email] }, "the roster entry left after Remove from roster"); return true; },
+        "the roster row to be reduced to the class alone");
       const a = await b.stored(`assignments/${ana.uid}`);
       same(a?.plan ?? null, row.plan, "the sequence moved to the student's assignment, exactly as it was");
       same(stamp(a), { classId: p3, teachers: [TEACHER.email] }, "the assignment's class stamp");
       same(await homeLists(kid), first, "the student's home page after leaving the roster");
+      noRefusals(dash);
+    },
+  },
+  {
+    /* README "Roster import" → "Every student in a class keeps a roster entry". A signed-in student pressed Remove
+       from roster on: their row goes but their class stays, so the entry the row is reduced to is what the import's
+       one-student-one-class lookup is refused for. Without it another teacher importing the ID saw "new", wrote a
+       row in their own class, and on the student's next sign-in the class was copied onto them: they left their
+       teacher's class without a word. */
+    name: "teacher to teacher: a student removed from the roster stays in their class when another teacher imports their ID",
+    async run(t) {
+      const b = t.backend;
+      await seedTeachers(b, TEACHER, OTHER);
+      const dash = await t.computer("teacher");
+      await openDashboard(dash, TEACHER);
+      const p3 = await createClass(dash, b, "P3");
+      await quickAdd(dash, b, "101001", p3);
+      const kid = await t.computer("student");
+      await kid.signIn(ANA);
+      await kid.unlocked();
+      const ana = await b.account(ANA), other = await b.account(OTHER);
+      const mine = { classId: p3, teachers: [TEACHER.email] };
+      await until(async () => { same(stamp(await b.stored(`students/${ana.uid}`)), mine, "class stamp"); return true; }, "the student's record to carry the class");
+
+      await reloadDashboard(dash);
+      await openStudent(dash, ana.uid);
+      await tab(dash, "notes");
+      await dash.click("#tRosterOut");
+      await until(async () => { same(await b.stored(`roster/${ANA.email}`), mine, "the roster entry left after Remove from roster"); return true; },
+        "the roster row to be reduced to the class alone");
+      await reloadDashboard(dash);
+      await openStudent(dash, ana.uid);
+      await tab(dash, "notes");
+      assert(await dash.eval(`!!document.querySelector("#tArchive")`), "(the scene) the student's page did not open");
+      assert(!(await dash.eval(`!!document.querySelector("#tRosterOut") || /Roster row/.test(document.querySelector("#tBody").textContent)`)),
+        "a student who is in the class but off the roster is shown a Roster row and offered Remove from roster again");
+
+      // Another teacher, with a class of their own, imports a file with her ID in it (and a new student's).
+      const second = await t.computer("other teacher");
+      await openDashboard(second, OTHER);
+      const p7 = await createClass(second, b, "P7");
+      await openImportWith(second, p7, "Student ID,Name\n101001,Ana Lopez\n102002,Ben Tran");
+      same(await statusOf(second, ANA.email), "in another class — skipped", "what the import says about a student who was removed from the roster");
+      same(await statusOf(second, BEN.email), "new", "what the import says about a student nobody has");
+      same(await second.text("#riGo"), "Import 1 student", "the import button");
+      await second.click("#riGo");
+      await until(() => b.stored(`roster/${BEN.email}`), "the new student's row to be written");
+      await second.wait(`/already in another class/.test((document.querySelector("#tQuickNote") || {}).textContent || "")`,
+        "the import to say a student was left out because they are in another class");
+      same(await b.stored(`roster/${ANA.email}`), mine, "the removed student's entry after another teacher's import");
+      assert(!(await b.canRead(other, `roster/${ANA.email}`)), "the other teacher can read the student's roster entry");
+      assert(!(await b.canRead(other, `students/${ana.uid}`)), "the other teacher can read the student's record");
+
+      // She signs in again: still in her teacher's class, and the other teacher still can't see her.
+      await kid.goto("/index.html");
+      await kid.unlocked();
+      await sleep(1500);
+      same(stamp(await b.stored(`students/${ana.uid}`)), mine, "the student's class after signing in again");
+      assert(!(await b.canRead(other, `students/${ana.uid}`)), "the other teacher can read the student's record after she signed in again");
+      await reloadDashboard(dash);
+      await dash.wait(`!!document.querySelector('#tBody tr.clickable[data-uid="${ana.uid}"]')`, "the student to still be in the first teacher's class");
+      noRefusals(dash);
+      noRefusals(second);
+    },
+  },
+  {
+    /* The same hole from the other side: a student who is in a class and has no roster row at all (a class the
+       admin's setup made, or a row removed before this existed). The dashboard's own upkeep gives them an entry on
+       the next load, once, and only where there is none. */
+    name: "teacher to teacher: a student in a class with no roster row gets a class-only entry, and another teacher's import skips them",
+    async run(t) {
+      const b = t.backend;
+      await seedTeachers(b, TEACHER, OTHER, CO);
+      await b.seed("classes/p3", { name: "P3", teachers: [TEACHER.email] });
+      await b.seed("classes/py", { name: "PY", teachers: [CO.email] });
+      const ana = await b.account(ANA), ben = await b.account(BEN), cy = await b.account(CY);
+      const mine = { classId: "p3", teachers: [TEACHER.email] };
+      // Ana: in P3 by her own record and assignment, no row. Ben: a whole row, which must stay as it is.
+      // Cy: his record says P3 but his row is in CO's class, which this teacher can't read: a write there is refused.
+      await b.seed(`students/${ana.uid}`, { email: ANA.email, name: ANA.name, ...mine });
+      await b.seed(`assignments/${ana.uid}`, { lists: ["red-1-cards"], updatedAt: 1, ...mine });
+      await b.seed(`students/${ben.uid}`, { email: BEN.email, name: BEN.name, ...mine });
+      await b.seed(`roster/${BEN.email}`, { name: BEN.name, id: "102002", importedAt: 1, ...mine });
+      await b.seed(`students/${cy.uid}`, { email: CY.email, name: CY.name, ...mine });
+      await b.seed(`roster/${CY.email}`, { name: CY.name, id: "103003", importedAt: 1, classId: "py", teachers: [CO.email] });
+      const benBefore = await b.stored(`roster/${BEN.email}`), cyBefore = await b.stored(`roster/${CY.email}`);
+
+      const dash = await t.computer("teacher");
+      await openDashboard(dash, TEACHER);
+      await until(async () => { same(await b.stored(`roster/${ANA.email}`), mine, "the roster entry made for a student with none"); return true; },
+        "a class-only entry for a student in a class with no row (and the batch it is in, past a row this teacher cannot read)");
+      assert(!dash.log.some((l) => /Class upkeep didn't finish/.test(l)), "the dashboard's upkeep was refused: " + dash.log.find((l) => /Class upkeep/.test(l)));
+      same(await b.stored(`roster/${BEN.email}`), benBefore, "a student who already has a row, after the load");
+      same(await b.stored(`roster/${CY.email}`), cyBefore, "a row in another teacher's class, after the load");
+      // A second load changes nothing (and so cannot undo a co-teacher's later change to the row).
+      await reloadDashboard(dash);
+      await sleep(1500);
+      same(await b.stored(`roster/${ANA.email}`), mine, "the entry after a second load");
+
+      const second = await t.computer("other teacher");
+      await openDashboard(second, OTHER);
+      const p7 = await createClass(second, b, "P7");
+      await openImportWith(second, p7, "Student ID,Name\n101001,Ana Lopez");
+      same(await statusOf(second, ANA.email), "in another class — skipped", "what the import says about a student in a class with no imported row");
+      assert(await second.eval(`document.querySelector("#riGo").disabled`), "the import offers to take a student who is in another teacher's class");
+      noRefusals(dash);
+      noRefusals(second);
+    },
+  },
+  {
+    /* The admin's setup places a student who has no class (a "No class yet" class is made when it has to be); that
+       student keeps a class-only entry too. */
+    name: "admin to student: the migration gives a student it places a class-only entry",
+    async run(t) {
+      const b = t.backend;
+      await seedTeachers(b, TEACHER);
+      const ana = await b.account(ANA);
+      await b.seed(`students/${ana.uid}`, { email: ANA.email, name: ANA.name });
+      const admin = person(ADMIN, "Admin");
+      const dash = await t.computer("admin");
+      await openDashboard(dash, admin);
+      const entry = await until(async () => {
+        const r = await b.stored(`roster/${ANA.email}`);
+        return r && r.classId ? r : null;
+      }, "the migration's class-only entry for a student it placed");
+      const placed = await b.stored(`students/${ana.uid}`);
+      same(entry, { classId: placed.classId, teachers: placed.teachers }, "the migration's class-only entry beside the student's own class");
+      same(placed.teachers, [ADMIN], "the class the migration made");
+      const other = await t.computer("teacher");
+      await openDashboard(other, TEACHER);
+      const p7 = await createClass(other, b, "P7");
+      await openImportWith(other, p7, "Student ID,Name\n101001,Ana Lopez");
+      same(await statusOf(other, ANA.email), "in another class — skipped", "what the import says about a student the migration placed");
       noRefusals(dash);
     },
   },

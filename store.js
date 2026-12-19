@@ -103,6 +103,19 @@
    sessionStorage, so it belongs to one tab: the teacher's other tabs stay
    the teacher's, and closing the tab ends it. Ignored for anyone who
    isn't a teacher.
+
+   ── Teacher view saves nothing ────────────────────────────────────────
+   A teacher who is NOT playing as their test student (the ordinary home
+   page, every game opened from it, a game opened off a preview) is in
+   teacher view, and nothing they play is saved: not an answer, what the
+   mic heard, a reading rate, a finished round, the sign-in stamp, the
+   device's mirror, the games' missed-word piles (game-core's
+   comebackStore asks savesNothing()). The teacher's own students/{uid} IS
+   the test student's record, so trying a game "before assigning it" used
+   to change the test student's numbers and could move its sequence.
+   Plays are saved only with ?as=test, on purpose. A teacher in teacher
+   view also gets no sequence position (seesEverything()), so no mark
+   moves. savesNothing() is the one test, shared by preview.
    ════════════════════════════════════════════════════════════════════ */
 
 window.EIStore = (function(){
@@ -157,6 +170,7 @@ window.EIStore = (function(){
     }catch(e){ return {}; }
   }
   function writeLocal(){
+    if(savesNothing()) return;
     try{ localStorage.setItem(LOCAL_KEY + uid, JSON.stringify({ words: stats })); }catch(e){}
   }
 
@@ -285,6 +299,21 @@ window.EIStore = (function(){
     asTest = false;
   }
 
+  /* A teacher who isn't playing as their test student: teacher view. Not
+     the dev bypass (isTeacher() is false there), which stays local as
+     before. */
+  function teacherView(){
+    return !asTest && !!(window.EIAuth && EIAuth.isTeacher && EIAuth.isTeacher());
+  }
+  /* Nothing is to be written: a preview (the student's record is not the
+     teacher's to touch) or teacher view (the teacher's record is the test
+     student's, and only test-student mode writes it). Every place that
+     sets something to be saved asks this first. flush() and scheduleSave()
+     do not: they only send what was marked, and nothing is marked while
+     this is true. (They must keep working after leaveTest(), which turns
+     the mode off a moment before the last round is flushed.) */
+  function savesNothing(){ return !!preview || teacherView(); }
+
   /* A teacher looking at one student's home page. Read-only from start
      to finish: `preview` being set is what turns every write below into
      a no-op, and the local mirror is never touched. A read that fails
@@ -372,14 +401,17 @@ window.EIStore = (function(){
         rosterRow  = snaps[2] && snaps[2].exists ? snaps[2].data() : null;
         seqs = marksOf(d);
         docClass = d ? { classId: d.classId, teachers: d.teachers } : null;
-        dirtyClass = classToCopy(rosterRow, docClass);
+        dirtyClass = savesNothing() ? null : classToCopy(rosterRow, docClass);
         writeLocal();
         settle();
         // Stamp identity on every sign-in: it is what turns an opaque uid
         // into a name on the teacher's roster, and it keeps up with a
-        // student whose display name changes mid-year.
-        dirtyMeta = true;
-        scheduleSave();
+        // student whose display name changes mid-year. Not in teacher
+        // view: that would write the test student's record (savesNothing).
+        if(!savesNothing()){
+          dirtyMeta = true;
+          scheduleSave();
+        }
         readyResolve({ ok:true });
         return readyPromise;
       });
@@ -595,7 +627,7 @@ window.EIStore = (function(){
      flip); everything else omits it and the timing stays 0. `kind` is
      what sort of wrong it was, which only Say It can say. */
   function record(listId, word, correct, ms, kind){
-    if(!uid || preview) return;
+    if(!uid || savesNothing()) return;
     var key = Adaptive.keyFor(listId, WordLists.plain(word));
     stats[key] = Adaptive.updateStat(stats[key], !!correct, Date.now(), ms, kind);
     totals.n += 1; if(correct) totals.r += 1;
@@ -610,7 +642,7 @@ window.EIStore = (function(){
      Separate from record() because it is teacher-facing evidence, not a
      score: nothing in the scheduler reads it. */
   function recordHeard(listId, word, text){
-    if(!uid || preview) return;
+    if(!uid || savesNothing()) return;
     var key = Adaptive.keyFor(listId, WordLists.plain(word));
     var next = Adaptive.pushHeard(heard[key], text, Adaptive.heardCap);
     if(!next.length) return;
@@ -623,7 +655,7 @@ window.EIStore = (function(){
      tail is what makes the dashboard's sparkline, and a single latest
      number would say nothing about whether anything is changing. */
   function recordFluency(listId, run){
-    if(!uid || preview) return;
+    if(!uid || savesNothing()) return;
     var key = String(listId);
     var r = { at: Date.now(), cwpm: run && run.cwpm, errors: run && run.errors, n: run && run.n };
     var next = Adaptive.pushRun(fluency[key], r, Adaptive.fluencyCap);
@@ -637,7 +669,7 @@ window.EIStore = (function(){
   // One finished round, for the teacher's "last active" column and the
   // student's own history. Capped — this is a tail, not a log.
   function finishRound(listId, right, total){
-    if(!uid || preview) return;
+    if(!uid || savesNothing()) return;
     recent.push({ list:String(listId), at:Date.now(), right:right|0, total:total|0 });
     if(recent.length > RECENT_CAP) recent = recent.slice(-RECENT_CAP);
     dirtyMeta = true;
@@ -704,6 +736,8 @@ window.EIStore = (function(){
     recent: function(){ return recent.slice(); },
     myLists: myLists,
     seesEverything: seesEverything,
+    // True in a preview and in teacher view: nothing played is written (see the top of this file).
+    savesNothing: savesNothing,
     /* null for a student with no sequence (and for the teacher's own
        page); otherwise what the home page draws:
 

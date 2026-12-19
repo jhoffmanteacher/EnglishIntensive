@@ -404,7 +404,8 @@ window.EIPractice = (function(){
         var tv = document.createElement("p");
         tv.className = "teacherView";
         tv.textContent = pv ? previewText(pv)
-          : "Teacher view: you see every game. Each student sees only what you assign them on the dashboard.";
+          : "Teacher view: you see every game. Each student sees only what you assign them on the dashboard. " +
+            "Your plays here aren\u2019t saved. To save them, use Play as test student on the dashboard.";
         mount.appendChild(tv);
       }
 
