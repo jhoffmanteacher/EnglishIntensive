@@ -2289,6 +2289,9 @@ window.GameCore = (function(){
         catch(e){ return sanitizeComeback(null); }
       },
       write: function(store){
+        /* Teacher view (and a preview) saves nothing, this pile included:
+           the teacher's pile is the test student's. See store.js. */
+        if(window.EIStore && typeof window.EIStore.savesNothing === "function" && window.EIStore.savesNothing()) return;
         try{ localStorage.setItem(key, JSON.stringify(store)); }catch(e){}
       }
     };

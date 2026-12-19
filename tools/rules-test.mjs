@@ -67,6 +67,7 @@ const tC = as("c-uid", C);
 const stranger = as("x-uid", "nobody@seq.org");
 const s1 = as("s1", "101@seq.org");   // in X
 const s3 = as("s3", "303@seq.org");   // roster says X, own doc not yet
+const s9 = as("s9", "909@seq.org");   // a class-only entry says Y, own doc not yet
 
 let pass = 0, total = 0;
 async function check(desc, p){
@@ -96,6 +97,10 @@ await env.withSecurityRulesDisabled(async (ctx) => {
   await db.doc("roster/303@seq.org").set({ name: "Three", ...inX });
   await db.doc("roster/404@seq.org").set({ name: "Four", classId: "W", teachers: WT });
   await db.doc("roster/505@seq.org").set({ name: "Legacy", period: "3" });     // no owner
+  // A student in C's class Y who has only a class-only entry: the class stamp and nothing else (teacher.js isClassOnly).
+  await db.doc("students/s9").set({ email: "909@seq.org", words: {} });
+  await db.doc("roster/909@seq.org").set({ classId: "Y", teachers: YT });
+  await db.doc("roster/919@seq.org").set({ name: "Whole", id: "919", importedAt: 1, lists: ["red-1-say"], ...inX });   // a whole row in X, to be reduced
   // A student in C's class Y whose assignment and note have no owner on them
   // (legacy, or the admin's from before they had a class).
   await db.doc("students/s7").set({ email: "707@seq.org", classId: "Y", teachers: YT });
@@ -233,6 +238,43 @@ await ok("A deletes a row in X", () => tA.doc("roster/777@seq.org").delete());
 await ok("a student reads their own roster row", () => s1.doc("roster/101@seq.org").get());
 await no("…nobody else's", () => s1.doc("roster/202@seq.org").get());
 await no("…and can't write it", () => s1.doc("roster/101@seq.org").set({ classId: "Y", teachers: YT }, { merge: true }));
+
+/* A CLASS-ONLY ENTRY is a roster doc holding only the class stamp. Every student
+   who is in a class keeps one (teacher.js: Remove from roster reduces a row to
+   it, self-heal and the admin's setup make a missing one). The import finds out
+   a student is in another teacher's class by being refused a get of their row,
+   so a student with no row at all looked "new" to any teacher. These pin what
+   the entry has to do: be refused to everyone but the class's teachers, and
+   not be claimable. The rules cannot see a student who has no entry (a create
+   asks only for a stamp), which is why the dashboard never leaves one without. */
+await no("a teacher not on the class can't get a class-only entry (so the import skips the student)", () => tA.doc("roster/909@seq.org").get());
+await ok("…a teacher on the class can", () => tC.doc("roster/909@seq.org").get());
+await no("…and the first teacher can't claim the student by writing a row over it", () => tA.doc("roster/909@seq.org").set({ name: "Nine", id: "909", importedAt: 1, ...inX }));
+await no("…nor by merging their class onto it", () => tA.doc("roster/909@seq.org").set({ classId: "X", teachers: XT }, { merge: true }));
+await no("…nor by writing the stamp alone", () => tA.doc("roster/909@seq.org").set(inX));
+await no("…nor by deleting it", () => tA.doc("roster/909@seq.org").delete());
+await no("…nor can that teacher's co-teacher, who is no more on the student's class", () => tB.doc("roster/909@seq.org").set(inX));
+await no("a student can't change their own class-only entry", () => s9.doc("roster/909@seq.org").set({ classId: "X", teachers: XT }, { merge: true }));
+await ok("a student reads their own class-only entry", () => s9.doc("roster/909@seq.org").get());
+await no("…and can't take another class from it", () => s9.doc("students/s9").set({ classId: "X", teachers: XT }, { merge: true }));
+await ok("…but copies the class it names, as from any row", () => s9.doc("students/s9").set({ classId: "Y", teachers: YT }, { merge: true }));
+// Remove from roster: a teacher on the class replaces the whole row with the stamp alone.
+await ok("a teacher on the class reduces a whole row to a class-only entry (a replace, not a merge)", () => tC.doc("roster/202@seq.org").set({ classId: "Y", teachers: YT }));
+await check("…and the document holds the stamp and nothing else", admin.doc("roster/202@seq.org").get().then((snap) => {
+  const d = snap.data(), k = Object.keys(d).sort().join();
+  if(k !== "classId,teachers") throw new Error("it holds " + k);
+  if(d.classId !== "Y" || d.teachers.join() !== YT.join()) throw new Error("the stamp is " + JSON.stringify(d));
+}));
+await no("a teacher can't reduce another teacher's row that way", () => tA.doc("roster/101@seq.org").set({ classId: "Y", teachers: YT }));
+await ok("a co-teacher can reduce one in their shared class", () => tB.doc("roster/919@seq.org").set(inX));
+// Self-heal and the admin's setup create them.
+await ok("a teacher creates a class-only entry for a student in their own class", () => tA.doc("roster/910@seq.org").set(inX));
+await no("…but not one stamped for a class they aren't on", () => tA.doc("roster/911@seq.org").set({ classId: "Y", teachers: YT }));
+await no("…nor one with a made-up teachers list", () => tA.doc("roster/912@seq.org").set({ classId: "X", teachers: [A] }));
+await ok("the admin creates one for any class", () => admin.doc("roster/913@seq.org").set({ classId: "Y", teachers: YT }));
+await no("…and once it exists no other teacher can take it, even though they could create a row for a student with none",
+  () => tA.doc("roster/913@seq.org").set({ name: "Late", id: "913", ...inX }));
+await ok("(for contrast) a teacher can still create a row for an address that has no entry at all", () => tA.doc("roster/914@seq.org").set({ name: "No entry", id: "914", ...inX }));
 
 // ── assignments/ and notes/ ───────────────────────────────────────────
 for(const col of ["assignments", "notes"]){

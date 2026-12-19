@@ -2520,6 +2520,63 @@
   })();
 
   /* ══════════════════════════════════════════════════════════════════
+     Teacher view saves nothing
+
+     The teacher's own students/{uid} is the test student's record, so what
+     a teacher plays on the ordinary home page (to try a game before
+     assigning it) used to change the test student's numbers and could move
+     its sequence. Now only test-student mode (?as=test) saves; a preview
+     still saves nothing; a student saves as ever. Driven through the same
+     record() / recordHeard() / recordFluency() / finishRound() the games
+     call, on the dev stand-in (so no write is ever attempted); what is
+     checked is what each call marked to be saved, and the device's copies.
+     ══════════════════════════════════════════════════════════════════ */
+  (function(){
+    var S = window.EIStore, I = S._internals, realIsTeacher = window.EIAuth.isTeacher, L = "red-1-say";
+    var MIRROR = "eiStats:tv-uid", PILE = "blendComeback:tv-uid:" + L;
+    function asTeacher(on){ window.EIAuth.isTeacher = function(){ return !!on; }; }
+    // Play one of everything; report what was marked to be saved and what the page remembers.
+    function play(st){
+      I._feed(Object.assign({ uid: "tv-uid" }, st || {}));
+      S.record(L, "bat", false, 500, "vowel");
+      S.recordHeard(L, "bat", "bad");
+      S.recordFluency(L, { cwpm: 50, errors: 1, n: 40 });
+      S.finishRound(L, 0, 1);
+      var p = I.payload();
+      return { saves: S.savesNothing() ? "nothing" : "saves", words: Object.keys(p.words || {}).length, heard: Object.keys(p.heard || {}).length,
+               fluency: Object.keys(p.fluency || {}).length, rounds: S.recent().length, answers: S.totals().n,
+               mirror: localStorage.getItem(MIRROR) !== null };
+    }
+    function show(o){ return [o.saves, o.words, o.heard, o.fluency, o.rounds, o.answers, o.mirror].join("/"); }
+    try{
+      localStorage.removeItem(MIRROR); localStorage.removeItem(PILE);
+      asTeacher(true);
+      eq("a teacher in teacher view: nothing marked to save, no round, no answer, no mirror", show(play()), "nothing/0/0/0/0/0/false");
+      eq("…and the missed-word pile is not kept either",
+         (function(){ GameCore.comebackStore(PILE).write({ v: 1, words: { bat: { n: 1, t: 1 } } }); return localStorage.getItem(PILE); })(), null);
+      eq("a teacher playing as their test student: everything is saved",
+         show(play({ asTest: true })), "saves/1/1/1/1/1/true");
+      eq("…and the pile",
+         (function(){ GameCore.comebackStore(PILE).write({ v: 1, words: { bat: { n: 1, t: 1 } } }); return localStorage.getItem(PILE) !== null; })(), true);
+      localStorage.removeItem(MIRROR); localStorage.removeItem(PILE);
+      eq("a preview still saves nothing", show(play({ preview: { id: "u2", name: "Ana", failed: false } })), "nothing/0/0/0/0/0/false");
+      eq("a preview with the test mode on (a teacher playing as the test student) still saves nothing",
+         show(play({ asTest: true, preview: { id: "u2", name: "Ana", failed: false } })), "nothing/0/0/0/0/0/false");
+      asTeacher(false);
+      eq("a student saves as ever", show(play()), "saves/1/1/1/1/1/true");
+      localStorage.removeItem(MIRROR);
+      eq("…and not being a teacher, test mode on or off changes nothing", show(play({ asTest: true })), "saves/1/1/1/1/1/true");
+      localStorage.removeItem(MIRROR);
+    }catch(e){
+      results.push({ pass:false, desc: "teacher view saves nothing — threw", detail: String(e && e.message || e) });
+    }finally{
+      window.EIAuth.isTeacher = realIsTeacher;
+      I._feed({});
+      localStorage.removeItem(MIRROR); localStorage.removeItem(PILE);
+    }
+  })();
+
+  /* ══════════════════════════════════════════════════════════════════
      Patterns: what kind of wrong, and how often
 
      Say It is the only mode that can name an error, so it is the only one
@@ -4273,6 +4330,17 @@
     eq("…and so is their assignment", wrote("assignments", "u3"), null);
     eq("an orphan assignment goes by its own period", wrote("assignments", "orphan").data.classId, made("8").id);
     eq("a teacher's own practice record is nobody's student", wrote("students", "t1"), null);
+    // A student with no row who is placed in a class keeps one: a class-only entry, so the import's probe finds a row.
+    eq("a student with no roster row, placed in a class, gets a class-only entry", wrote("roster", "2@seq.org").data.classId, made("No class yet").id);
+    eq("…the stamp alone", Object.keys(wrote("roster", "2@seq.org").data).sort().join() + " " + T.isClassOnly(wrote("roster", "2@seq.org").data), "classId,teachers true");
+    eq("…whose teachers are the class's, like every write", JSON.stringify(wrote("roster", "2@seq.org").data.teachers), JSON.stringify([ADMIN]));
+    eq("a student already in a class is left to self-heal, which makes theirs", wrote("roster", "3@seq.org"), null);
+    eq("…and a teacher's own record gets none", wrote("roster", "b@seq.org"), null);
+    eq("…and a student who has a row keeps that row, stamped (not replaced by an entry)", wrote("roster", "1@seq.org").data.period + " " + Object.keys(wrote("roster", "1@seq.org").data).sort().join(), T.DELETE + " classId,period,teachers");
+    eq("…none for a student with no address", T.migrationBody({ students: [{ id:"u9", email:"", classId:"", teachers:null }], assignments:{}, notes:{}, roster:{}, configPeriods:[] }, [], ADMIN, tk, newId, 7)
+      .filter(function(x){ return x.col === "roster"; }).length, 0);
+    eq("…none while the roster can't be read (its rules aren't published)", T.migrationBody({ students: [{ id:"u9", email:"9@seq.org", classId:"", teachers:null }], assignments:{}, notes:{}, roster:{}, rosterReadable: false, configPeriods:[] }, [], ADMIN, tk, newId, 7)
+      .filter(function(x){ return x.col === "roster"; }).length, 0);
     eq("the first time, config/class periods become classes even when empty", !!made("11"), true);
     var again = T.migrationBody(raw, [{ id:"old", name:"3", teachers:[ADMIN] }], ADMIN, tk, newId, 7);
     eq("an existing class with the period's name is reused, not duplicated",
@@ -4306,6 +4374,39 @@
     eq("a teacher can't stamp a class they don't teach, so doesn't try",
        T.healBody({ students: [{ id:"u9", email:"", classId:"y", teachers:[] }], assignments:{}, notes:{}, roster:{} }, cmap, ME, false).length, 0);
     eq("…the admin can", T.healBody({ students: [{ id:"u9", email:"", classId:"y", teachers:[] }], assignments:{}, notes:{}, roster:{} }, cmap, ADMIN, true).length, 1);
+
+    // ---- self-heal makes a class-only entry for a student in a class with no row ----
+    var noRow = {
+      students: [{ id:"n1", email:"N1@Seq.org", classId:"x", teachers:[ME] },                  // in my class, no row: gets one (address lowercased)
+                 { id:"n2", email:"n2@seq.org", classId:"", teachers:null },                    // no class anywhere: nothing to stamp
+                 { id:"n3", email:"n3@seq.org", classId:"y", teachers:[B] },                    // in B's class: not mine to write
+                 { id:"n4", email:"n4@seq.org", classId:"x", teachers:[ME] },                   // already has a class-only entry
+                 { id:"n5", email:"", classId:"x", teachers:[ME] },                             // no address to key it by
+                 { id:"n6", email:"n6@seq.org", classId:"", teachers:null },                    // class known only from their assignment
+                 { id:"n7", email:"a/b@seq.org", classId:"x", teachers:[ME] },                  // not an address a document can be named by
+                 { id:"n8", email:"n1@seq.org", classId:"x", teachers:[ME] }],                  // the same address twice: one entry
+      assignments: { n6: { classId:"x", teachers:[ME] } }, notes: {},
+      roster: { "n4@seq.org": { classId:"x", teachers:[ME] } }
+    };
+    var hn = T.healBody(noRow, cmap, ME, false), entries = hn.filter(function(x){ return x.col === "roster" && x.create; });
+    eq("a student in my class with no row gets a class-only entry, and so does one whose class is on their assignment",
+       entries.map(function(x){ return x.id; }).sort().join(), "n1@seq.org,n6@seq.org");
+    eq("…the stamp alone, from the class's own teachers (not the student's possibly stale copy)",
+       JSON.stringify(entries[0].data) + " " + T.isClassOnly(entries[0].data), JSON.stringify({ classId:"x", teachers:[ME] }) + " true");
+    eq("…marked so it is read again before it is written (confirmCreates)", entries.every(function(x){ return x.create === true; }), true);
+    eq("none for a student with no class, a class I'm not on, a row already there, no address, or a path-like address",
+       hn.filter(function(x){ return x.col === "roster" && ["n2", "n3", "n4", "n5", "a/b"].some(function(k){ return x.id.indexOf(k) === 0; }); }).length, 0);
+    eq("the admin makes one for a student in any class",
+       T.healBody(noRow, cmap, ADMIN, true).filter(function(x){ return x.create && x.id === "n3@seq.org"; }).length, 1);
+    var healedRows = JSON.parse(JSON.stringify(noRow)); entries.forEach(function(x){ healedRows.roster[x.id] = x.data; });
+    eq("once they are there it writes no more: safe on every load",
+       T.healBody(healedRows, cmap, ME, false).filter(function(x){ return x.col === "roster"; }).length, 0);
+    var unread = JSON.parse(JSON.stringify(noRow)); unread.rosterReadable = false;
+    eq("none while the roster can't be read at all (a row that exists would look missing)",
+       T.healBody(unread, cmap, ME, false).filter(function(x){ return x.col === "roster"; }).length, 0);
+    eq("a class-only entry is restamped like any row when its class's teachers change",
+       T.healBody({ students: [{ id:"n4", email:"n4@seq.org", classId:"x", teachers:[ME, B] }], assignments:{}, notes:{}, roster: { "n4@seq.org": { classId:"x", teachers:[ME, B] } } }, cmap, ME, false)
+         .filter(function(x){ return x.col === "roster"; }).map(function(x){ return x.id + JSON.stringify(x.data.teachers); }).join(), "n4@seq.org" + JSON.stringify([ME]));
 
     // ---- linked co-teachers ----
     eq("a pair of teachers has one link id, whichever of them asks",
@@ -4356,6 +4457,11 @@
        rs.map(function(x){ return x.col + ":" + x.id; }).join(","), "roster:1@seq.org,students:u1,assignments:u1,roster:7@seq.org");
     eq("the classes a teacher is on", T.teacherClasses(B).join(","), "x,y");
     eq("…and the ones they teach alone, which block removing them", T.soleClasses(B).join(","), "y");
+    // A signed-in student with no row gets a class-only entry from a move: the stamp, with no name.
+    T.feed({ me: ME, classes: CLASSES(), students: [kid("u8", "8@seq.org", { classId: "x" })], assignments: {}, roster: {} });
+    var mv8 = T.moveBody([T.studentByUid("u8")], "z");
+    eq("a move gives a student with no row an entry holding the stamp alone, however they are named",
+       JSON.stringify(mv8[0]) + " " + T.isClassOnly(mv8[0].data), JSON.stringify({ col: "roster", id: "8@seq.org", data: { classId: "z", teachers: [ME] } }) + " true");
 
     // ---- store.js: the student copies their roster row's class ----
     var copy = EIStore._internals.classToCopy;
@@ -4365,6 +4471,15 @@
     eq("…not when the doc already matches", copy({ classId:"x", teachers:[ME] }, { classId:"x", teachers:[ME] }), null);
     eq("…and nothing when the row has no class", copy({ name:"x" }, { classId:"x" }), null);
     eq("…or there's no row at all", copy(null, { classId:"x" }), null);
+    // A class-only entry (the stamp and nothing else) behaves for the student exactly as a row with no lists does.
+    var entry = { classId:"x", teachers:[ME, B] }, SI = EIStore._internals;
+    eq("a class-only entry copies its class onto the student, like any row", JSON.stringify(copy(entry, {})), JSON.stringify({ classId:"x", teachers:[ME, B] }));
+    eq("…gives no lists of its own", JSON.stringify(SI.effectiveLists(null, entry)), "[]");
+    eq("…and no sequence", JSON.stringify(SI.effectivePlans(null, entry)), JSON.stringify([null, null]));
+    eq("…and leaves their own assignment's lists as they are", SI.effectiveLists({ lists: ["red-1-say"] }, entry).join(), "red-1-say");
+    eq("…resolve gives the same answer with the entry as with no row at all",
+       JSON.stringify(SI.resolve({ lists: ["red-1-say", "red-1-cards"] }, entry, {}, [null, null], SI.totalOf)),
+       JSON.stringify(SI.resolve({ lists: ["red-1-say", "red-1-cards"] }, null, {}, [null, null], SI.totalOf)));
   })();
 
   /* ══════════════════════════════════════════════════════════════════
@@ -7466,25 +7581,47 @@
       var row = { name: "Ana Lopez", classId: "c3", teachers: [ME], plan: planDoc(), plan2: otherPlan(), lists: ["red-1-say"] };
       feed({ students: [ana()], assignments: { u1: merge({}, stamp) }, roster: { "u1@seq.org": row } });
       var w = T.rosterOutBody(T.studentByUid("u1"), 5000);
-      eq("two writes: her assignment, and the row's delete", w.map(wkind).join(", "), "set assignments/u1, delete roster/u1@seq.org");
+      eq("two writes: her assignment, and the row, reduced to a class-only entry", w.map(wkind).join(", "), "set assignments/u1, set roster/u1@seq.org");
       var d = w[0].data;
       eq("both sequences, exactly as stored (same setAt, so her marks keep counting)",
          JSON.stringify([d.plan, d.plan2]), JSON.stringify([A4.sanitizePlan(planDoc()), A4.sanitizePlan(otherPlan())]));
       eq("…with her lists, the time and the stamp, and nothing else", Object.keys(d).sort().join(","), "classId,lists,plan,plan2,teachers,updatedAt");
       eq("…the stamp is her class's", d.classId + "/" + d.teachers.join(), "c3/" + ME);
       eq("…and from it the assignment decides, with the same sequences", JSON.stringify(A4.plansOf(merge(stamp, d), null)), JSON.stringify(A4.plansOf(null, row)));
+      eq("the row is replaced by her class stamp alone: no name, ID, lists or sequences", JSON.stringify(w[1].data) + " " + w[1].replace + " " + !!w[1].del, JSON.stringify({ classId: "c3", teachers: [ME] }) + " true false");
+      eq("…which reads as a class-only entry, not an imported row", T.isClassOnly(w[1].data) + " " + T.isImported(w[1].data), "true false");
 
       feed({ students: [ana({ seq: null })], assignments: {}, roster: { "u1@seq.org": { name: "Ana", classId: "c3", teachers: [ME], lists: ["red-1-say", "red-1-cards"] } } });
       w = T.rosterOutBody(T.studentByUid("u1"), 5000);
       eq("games in no order move to her assignment as they are", wkind(w[0]) + " " + w[0].data.lists.join() + " " + ("plan" in w[0].data), "set assignments/u1 red-1-say,red-1-cards false");
       feed({ students: [ana()], assignments: { u1: merge({ lists: ["red-9-say"] }, stamp) }, roster: { "u1@seq.org": row } });
-      eq("an assignment that already decides is left alone: only the row goes", T.rosterOutBody(T.studentByUid("u1"), 5000).map(wkind).join(), "delete roster/u1@seq.org");
+      eq("an assignment that already decides is left alone: only the row is reduced", T.rosterOutBody(T.studentByUid("u1"), 5000).map(wkind).join(), "set roster/u1@seq.org");
       feed({ students: [ana()], assignments: {}, roster: { "u1@seq.org": { name: "Ana", classId: "c3", teachers: [ME] } } });
-      eq("…and a row with nothing to move", T.rosterOutBody(T.studentByUid("u1"), 5000).map(wkind).join(), "delete roster/u1@seq.org");
+      eq("…and a row with nothing to move", T.rosterOutBody(T.studentByUid("u1"), 5000).map(wkind).join(), "set roster/u1@seq.org");
       feed({ students: [], roster: { "pat@seq.org": { name: "Pat Roe", classId: "c3", teachers: [ME], plan: planDoc() } } });
       eq("a student who hasn't signed in: only the row, which is all of them", T.rosterOutBody(T.studentByUid("roster:pat@seq.org"), 5000).map(wkind).join(), "delete roster/pat@seq.org");
       feed({ students: [ana()], assignments: {}, roster: {} });
       eq("a row that is already gone: nothing", T.rosterOutBody(T.studentByUid("u1"), 5000).length, 0);
+      feed({ students: [ana()], assignments: {}, roster: { "u1@seq.org": { classId: "c3", teachers: [ME] } } });
+      eq("a class-only entry already: nothing left to remove", T.rosterOutBody(T.studentByUid("u1"), 5000).length, 0);
+      feed({ students: [ana({ classId: "" })], assignments: {}, roster: { "u1@seq.org": { name: "Ana", id: "1" } } });
+      eq("a row with no class has none to keep: it is deleted, as before", T.rosterOutBody(T.studentByUid("u1"), 5000).map(wkind).join(), "delete roster/u1@seq.org");
+      feed({ students: [ana()], assignments: {}, roster: { "u1@seq.org": { name: "Ana", id: "1", classId: "gone", teachers: [ME] } } });
+      eq("…and so is one whose class this page can't read", T.rosterOutBody(T.studentByUid("u1"), 5000).map(wkind).join(), "delete roster/u1@seq.org");
+    });
+    guard("a class-only entry: what is one", function(){
+      eq("the stamp alone is one", T.isClassOnly({ classId: "c3", teachers: [ME] }), true);
+      eq("…as the page holds it (every field read, none set)", T.isClassOnly(T.rosterRowOf("u1@seq.org", { classId: "c3", teachers: [ME] })), true);
+      eq("an imported row is not (it has an ID)", T.isClassOnly({ id: "828758", name: "Ana", classId: "c3", teachers: [ME] }), false);
+      eq("…nor one with only a name (an old move made those; Remove can still turn it into one)", T.isClassOnly({ name: "Ana", classId: "c3", teachers: [ME] }), false);
+      eq("…nor one holding lists", T.isClassOnly({ lists: [], classId: "c3", teachers: [ME] }), false);
+      eq("…nor one holding a sequence", T.isClassOnly({ plan: planDoc(), classId: "c3", teachers: [ME] }) || T.isClassOnly({ plan2: otherPlan(), classId: "c3" }), false);
+      eq("…nor one with an import time", T.isClassOnly({ importedAt: 5, classId: "c3", teachers: [ME] }), false);
+      eq("no row at all is neither", T.isClassOnly(null) + " " + T.isImported(null), "false false");
+      // Where the dashboard asks: the roster count, the Roster row panel, pending students, Add by ID.
+      feed({ students: [ana()], assignments: {}, roster: { "u1@seq.org": { classId: "c3", teachers: [ME] }, "7@seq.org": { name: "Seven", id: "7", classId: "c3", teachers: [ME] } } });
+      eq("a signed-in student's class-only entry is not a pending student", T.studentByUid("roster:u1@seq.org"), null);
+      eq("…an imported row of someone who hasn't signed in is", !!T.studentByUid("roster:7@seq.org"), true);
     });
     guardAsync("Remove from roster reads both documents again, then writes one batch", function(){
       var row = { name: "Ana Lopez", classId: "c3", teachers: [ME], plan: planDoc(), lists: ["red-1-say", "red-1-cards"] };
@@ -7493,9 +7630,10 @@
       var db = fakeDb(); T.setDb(db);
       return T.removeFromRoster(T.studentByUid("u1")).then(function(){
         eq("it read her assignment, her row and her class first", db.reads.slice().sort().join(", "), "assignments/u1, classes/c3, roster/u1@seq.org");
-        eq("one batch: the sequence onto her assignment, and the row's delete", db.ops + " " + db.log.map(wkind).join(", "), "1 set assignments/u1, delete roster/u1@seq.org");
+        eq("one batch: the sequence onto her assignment, and the row reduced to her class", db.ops + " " + db.log.map(wkind).join(", "), "1 set assignments/u1, set roster/u1@seq.org");
         eq("…the plan as stored", db.log[0].data.plan.setAt, SETAT);
-        eq("the page has no row now, and the same sequence from her assignment", !T.peek("roster", "u1@seq.org") + " " + T.planFor("u1").setAt, "true " + SETAT);
+        eq("…the row written whole (no merge, which could not drop its fields), holding the stamp alone", JSON.stringify(db.log[1].opts) + " " + JSON.stringify(db.log[1].data), "undefined " + JSON.stringify({ classId: "c3", teachers: [ME] }));
+        eq("the page holds only a class-only entry now, and the same sequence from her assignment", T.isClassOnly(T.peek("roster", "u1@seq.org")) + " " + T.planFor("u1").setAt, "true " + SETAT);
         eq("…and the same lists", T.effectiveLists("u1").ids.join(), shown);
       });
     });
@@ -7504,9 +7642,54 @@
       feed({ students: [ana()], assignments: { u1: merge({}, stamp) }, roster: { "u1@seq.org": row } });
       var db = fakeDb(false, { "assignments/u1": merge({ lists: ["red-9-say"], updatedAt: 9 }, stamp) }); T.setDb(db);
       return T.removeFromRoster(T.studentByUid("u1")).then(function(){
-        eq("only the row's delete", db.log.map(wkind).join(", "), "delete roster/u1@seq.org");
+        eq("only the row, reduced", db.log.map(wkind).join(", "), "set roster/u1@seq.org");
         eq("…and her lists are the co-teacher's", T.effectiveLists("u1").ids.join(), "red-9-say");
       });
+    });
+    /* Self-heal's class-only entries (healBody marks them `create`) are read
+       again just before they go out: the page may be minutes old and a batch
+       is all or nothing, so one write the rules refuse would sink the lot. */
+    guardAsync("self-heal's class-only entries are checked again before they are written", function(){
+      feed({ classes: { c3: { name: "Period 3", teachers: [ME] }, c4: { name: "Period 4", teachers: [ME] }, c5: { name: "Period 5", teachers: [ME] } } });
+      function mk(email, cid){ return { col: "roster", id: email, data: { classId: cid, teachers: [ME] }, create: true }; }
+      var fix = { col: "students", id: "u1", data: { classId: "c3", teachers: [ME] } };
+      var db = fakeDb(false, {
+        "roster/free@seq.org": null,                                           // still no row
+        "roster/there@seq.org": { classId: "c3", teachers: [ME] },             // a row made since this page loaded
+        "roster/theirs@seq.org": REFUSED,                                      // a row in a class this teacher isn't on
+        "classes/c4": { name: "Period 4", teachers: [ME, "z@seq.org"] },       // a co-teacher added since
+        "classes/c5": { name: "Period 5", teachers: ["z@seq.org"] }            // this teacher left it since
+      }); T.setDb(db);
+      return T.confirmCreates([fix, mk("free@seq.org", "c3"), mk("there@seq.org", "c3"), mk("theirs@seq.org", "c3"), mk("moved@seq.org", "c4"), mk("left@seq.org", "c5")]).then(function(out){
+        eq("a row that exists now, one the rules refuse, and a class this teacher has left are dropped; the rest and every other write stay",
+           out.map(function(w){ return w.col + "/" + w.id; }).join(", "), "students/u1, roster/free@seq.org, roster/moved@seq.org");
+        eq("…the stamp is the class's teachers as read now", JSON.stringify(out[2].data), JSON.stringify({ classId: "c4", teachers: [ME, "z@seq.org"] }));
+        eq("…it only reads: nothing was written", db.ops, 0);
+        eq("…it read each row, and each class once", db.reads.slice().sort().join(", "),
+           "classes/c3, classes/c4, classes/c5, roster/free@seq.org, roster/left@seq.org, roster/moved@seq.org, roster/theirs@seq.org, roster/there@seq.org");
+        eq("a batch with none of them is passed back untouched, with no reads", (function(){ db.reads.length = 0; return JSON.stringify(db.reads); })(), "[]");
+        return T.confirmCreates([fix]);
+      }).then(function(out){
+        eq("…the same batch", out.length + " " + (out[0] === fix), "1 true");
+      }).then(function(){
+        T.setDb(fakeDb(false, { "classes/c3": FAIL_READ }));
+        return T.confirmCreates([mk("free@seq.org", "c3")]).then(function(){ eq("(a failed read should reject)", true, false); }, function(){
+          eq("a read that fails rejects, so the pass writes nothing and tries again next load", true, true);
+        });
+      });
+    });
+    guard("a class-only entry is not 'on the roster': no Roster row panel, no second Remove, not counted", function(){
+      feed({ students: [ana()], assignments: { u1: merge({ lists: ["red-1-say"] }, stamp) },
+        roster: { "u1@seq.org": { classId: "c3", teachers: [ME] }, "7@seq.org": { name: "Seven", id: "7", importedAt: 5, classId: "c3", teachers: [ME] } } });
+      T.open("u1"); T.renderDetail(); body.querySelector("#stab-notes").click();
+      eq("their page has no Roster row panel and no Remove from roster", !!body.querySelector("#tRosterOut") + " " + /Roster row/.test(body.innerHTML), "false false");
+      eq("…and they are still in their class", T.studentClass("u1"), "c3");
+      T.reset(); T.renderGroups();
+      eq("the roster count counts imported rows only", /1 on the roster now/.test(body.textContent), true);
+      feed({ students: [ana()], assignments: { u1: merge({ lists: ["red-1-say"] }, stamp) }, roster: { "u1@seq.org": { name: "Ana Lopez", id: "828758", importedAt: 5, classId: "c3", teachers: [ME] } } });
+      T.open("u1"); T.renderDetail(); body.querySelector("#stab-notes").click();
+      eq("an imported row still has both", !!body.querySelector("#tRosterOut") + " " + /ID <b>828758<\/b>/.test(body.innerHTML), "true true");
+      T.reset();
     });
     guardAsync("…and when a read fails, nothing is written", function(){
       feed({ students: [ana()], assignments: { u1: merge({}, stamp) }, roster: { "u1@seq.org": { name: "Ana", classId: "c3", teachers: [ME], plan: planDoc() } } });
@@ -7777,7 +7960,7 @@
         db = fakeDb(false, { "assignments/u1": REFUSED }); T.setDb(db);
         return T.removeFromRoster(T.studentByUid("u1"));
       }).then(function(){
-        eq("Remove from roster moves her lists and deletes the row", db.log.map(wkind).join(", "), "set assignments/u1, delete roster/u1@seq.org");
+        eq("Remove from roster moves her lists and reduces the row", db.log.map(wkind).join(", "), "set assignments/u1, set roster/u1@seq.org");
       });
     });
     guardAsync("Save writes a section opened but not changed as stored now, never deleting a co-teacher's", function(){
@@ -8473,10 +8656,10 @@
       body.querySelector("#stab-notes").click();
       body.querySelector("#tRosterOut").click();
       return wait().then(function(){
-        eq("it asks first, saying their lists stay", /Their practice record and their lists stay; only the imported row goes\./.test(asked[0] || ""), true);
-        eq("the row is gone", !!(db.data.roster || {})["u1@seq.org"], false);
+        eq("it asks first, saying their lists and class stay", /Their practice record, their lists and their class stay; only the imported row goes\./.test(asked[0] || ""), true);
+        eq("the row is now their class and nothing else", JSON.stringify((db.data.roster || {})["u1@seq.org"]), JSON.stringify({ classId: "c3", teachers: [ME] }));
         eq("…and the sequence is on their assignment, exactly as it was (same setAt)", JSON.stringify((db.data.assignments.u1 || {}).plan), JSON.stringify(PLAN));
-        eq("…in the same batch", db.tried.filter(function(t){ return /^(set|delete) (assignments|roster)\//.test(t); }).join(", "), "set assignments/u1, delete roster/u1@seq.org");
+        eq("…in the same batch", db.tried.filter(function(t){ return /^(set|delete) (assignments|roster)\//.test(t); }).join(", "), "set assignments/u1, set roster/u1@seq.org");
         eq("after the page's reload they have the same lists as before", T.effectiveLists("u1").ids.join(), shown);
       });
     });

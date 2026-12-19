@@ -146,7 +146,9 @@ gone from the copies. If that rewrite is cut off, **self-heal** finishes it:
 on every dashboard load `healBody()` compares each visible member doc with
 its class and rewrites any whose `classId` or `teachers` differ (a
 student's class is read from their roster row first — the record — then
-their own doc, then their assignment). A teacher can remove themselves; the
+their own doc, then their assignment). A student in a class with no roster
+doc at all is given a class-only entry here too (see *Every student in a
+class keeps a roster entry*, below). A teacher can remove themselves; the
 rules let someone who *was* on a doc restamp it to the same class's current
 list, never move it elsewhere.
 
@@ -209,9 +211,60 @@ refusal at write time (a race) re-checks and retries once so one row can't
 sink the batch. `importPlan()`, `classifyProbe()` and `importTargets()` are
 the pure half.
 
+**Every student in a class keeps a roster entry** (December 2026, Jonathan's
+call). That `get()` can only warn about a student who has a roster doc to
+refuse, and the rules cannot see a student who has none: a teacher not on
+the class would read "no document" and treat them as new, and the student's
+next sign-in would move them out of the first teacher's class with no word.
+So a student in a class who has no imported row still has a **class-only
+entry**: `roster/{email}` holding only `{classId, teachers}`, the stamp and
+nothing else. To the import it is a row in somebody else's class, so it is
+refused and reported like any other. `isClassOnly()` / `isImported()` in
+`teacher.js` tell the two apart (no `id`, `name`, `importedAt`, `lists`,
+`plan` or `plan2`; an old move's name-only row still counts as imported). The
+dashboard shows no Roster-row panel or Remove button for one, counts it in no
+"on roster" number, and does not list it as a pending student; `store.js`
+reads it exactly as it reads a row that has only a class (`classToCopy()`
+takes the stamp; `effectiveLists` and `effectivePlans` find nothing in it).
+Three things make one:
+
+- **Remove from roster** on a signed-in student reduces the row to the entry
+  (`rosterOutBody()`: a non-merge `set`, so the rest of the row goes and the
+  stamp stays; `commitWrites` has a `replace: true` flag for it). A pending
+  student's row is still deleted whole, since the row is all of them, and so
+  is one with no class to keep or whose class can't be read.
+- **Self-heal and the migration** make a missing one (`keepEntry()` in
+  `healBody`, `canKeepEntry()` in `migrationBody`) for a placed student whose
+  email has no roster doc at all. They only ever *create*: a set-merge of the
+  stamp, flagged `create: true`. `maintain()` runs those writes through
+  `confirmCreates()` first, which reads each roster doc again and drops the
+  write if it now exists (a co-teacher may have just written it), reads the
+  class doc again and restamps from *its* `teachers` (dropping the write if
+  this teacher is no longer on the class), and drops it if the doc can't be
+  read at all, because a row in a class this teacher is not on would refuse
+  the whole batch. A read that fails rejects the pass: nothing is written
+  and the next load tries again. Creates are skipped when the roster wasn't
+  readable on this load (`raw.rosterReadable`) or the address is empty or has
+  a `/`. Because the pass only fills a gap and re-reads first, it can't
+  fight a co-teacher's write or loop.
+
+`firestore.rules` needed no change for any of this: a teacher on the class
+may already create and replace a row, and one who isn't may not read,
+change or delete it. `tools/rules-test.mjs` pins that a second teacher can't
+claim a student who has a class-only entry (read, claim, merge, stamp-only
+write and delete are all refused), what the student and the admin may do
+with one, and the contrast case the entry exists for.
+
+Self-heal masks a single fault at the loop level: Remove that deletes the
+row is repaired by the next load's heal, and a migration that forgets the
+entry is repaired by the load after. So the planted mistakes combine each of
+those with heal's create line (`roster-out-deletes-row`,
+`migration-skips-entry`), and `tests.html` pins the single piece.
+
 **Moving** a student is the *Class* box on their page or the *Who's in which
 class* table: a teacher can move between classes they teach; the admin,
-anywhere. `moveBody()` set-merges the new stamp onto the roster row, the
+anywhere. `moveBody()` set-merges the new stamp onto the roster row (making a
+class-only entry, with no name, when the student had none), the
 student's doc (a teacher may change exactly those two fields on it), the
 assignment and the note — the last two written even when missing.
 **Removing a site teacher** (admin) deletes their `teachers/` doc — that
@@ -226,7 +279,9 @@ exists; every doc without a `classId` gets its student's class and its
 `period` field deleted; students with no period go to a class called *No
 class yet*; and when there are no classes at all, every period named in the
 old `config/class` becomes a class too, even an empty one. The admin then
-redistributes by adding co-teachers or moving students.
+redistributes by adding co-teachers or moving students. A student the
+migration places, who has no roster doc, also gets a class-only entry (above),
+so the import warns about them from the first day.
 
 Why the per-student `get()` is only a fallback: Firestore allows about ten
 `get()`s per request, and giving a sequence to a class (like the roster import)
@@ -1347,7 +1402,7 @@ controls and reads the result back another way.
 |---|---|---|
 | `tools/emu/signin.loop.mjs` | school, outside, look-alike and unverified accounts | the sign-in screen, and separately what the rules let each one read and write |
 | `tools/emu/progress.loop.mjs` | flash cards rated with the real buttons, counted by the loop | the stored record, after a reload, after sign-out and in, on a second computer; the next student on the same computer |
-| `tools/emu/teacher.loop.mjs` | dashboard actions: class, add, games, note, co-teacher, linked co-teachers (and a class another teacher made, which the link must not pass on), move, remove (also after a sequence given before sign-in), archive, Delete student (the admin's; a teacher is refused and not offered it), sequence, Student view, test student; a stored name that isn't text; two teachers saving from pages loaded at different times; a student who arrived from another teacher's class | the student's home page, the stored documents, and who else can read them |
+| `tools/emu/teacher.loop.mjs` | dashboard actions: class, add, games, note, co-teacher, linked co-teachers (and a class another teacher made, which the link must not pass on), move, remove (also after a sequence given before sign-in; the student stays in their class, and another teacher's import skips them), a student in a class with no roster row (given a class-only entry; the import skips them), the admin's migration giving a placed student that entry, archive, Delete student (the admin's; a teacher is refused and not offered it), sequence, Student view, test student, teacher view saving nothing (only test-student mode saves); a stored name that isn't text; two teachers saving from pages loaded at different times; a student who arrived from another teacher's class | the student's home page, the stored documents, and who else can read them |
 | `tools/emu/downloads.loop.mjs` | known class data | the two spreadsheets and the backup, read back |
 
 **It runs on GitHub only** (`.github/workflows/emulator.yml`, every push), so
@@ -1360,7 +1415,9 @@ and Google API address, and a loop fails if a page asks for one.
 `node tools/plant-faults.mjs` plants one mistake at a time in a scratch copy
 and requires the loop that should notice to go red; GitHub runs it beside the
 loops. `--list` (no emulator needed) checks that each planted line still
-exists. A new loop should come with a planted mistake. Four of them are the
+exists. Where self-heal would quietly repair a single planted fault (Remove
+that deletes the roster row, a migration that skips the class-only entry),
+the plant removes heal's create line too, so the loop has to notice. A new loop should come with a planted mistake. Four of them are the
 sequence loop's (S10: a played way closing again, and steps written out of
 teaching order; *Solid* that never forgives an old miss; and words taken off a
 list still counting toward it); they need only a Chrome, so
@@ -2775,8 +2832,8 @@ one-line banner says *"Previewing Ana's games — nothing you play here is
 saved to them."*, and **nothing is written**: while `preview` is set every
 save path in `store.js` is a no-op, including the teacher's own doc and the
 local mirror. A tile still opens the game page, which has no `?preview` and
-so plays as the teacher, saving only to the teacher's own record — which is
-what the banner promises.
+so plays as the teacher. **Teacher view saves nothing either** (see *Teacher
+view saves nothing*, below), so the teacher's own record is not touched.
 
 ### The test student
 
@@ -2831,7 +2888,9 @@ it holds across home → game → home, none of which carry the address.
 are exactly a student's and a sequence moves (and writes its `seq` mark, or
 `seq2` for Other lists).
 Unlike a preview it **writes**: plays are saved to the teacher's own
-`students/{uid}`, which *is* the test student's practice. A thin strip
+`students/{uid}`, which *is* the test student's practice. It is also the
+*only* thing that does: a teacher not in test-student mode saves nothing
+(next section). A thin strip
 (`#ei-testbar`, in `practice.js` so every game page gets it) says so and
 holds *Back to teacher view*, which flushes the last round before leaving.
 It is pinned to the top, the body is padded down by its height
@@ -2855,6 +2914,28 @@ failure.
 The admin's load reads every teacher's assignments, so other teachers'
 test-student documents are present on the admin's page; only the one for
 the admin's own uid is ever looked up.
+
+**Teacher view saves nothing** (December 2026, Jonathan's call). Before, a
+teacher trying a game from the ordinary home page wrote to their own
+`students/{uid}`, which is the test student's record, and could move the
+test student along its sequence without meaning to. Now `store.js` has
+`teacherView()` (`!asTest && EIAuth.isTeacher()`) and
+`savesNothing()` (a preview or teacher view), exported as
+`EIStore.savesNothing`. `record`, `recordHeard`, `recordFluency`,
+`finishRound`, the local mirror (`writeLocal`), the on-load meta write and
+`classToCopy` are all gated on it, and so is the missed-word pile in
+`game-core.js` (`comebackStore.write`). `settle()` already did nothing in
+teacher view, because `seesEverything()` is true, so no sequence mark moves.
+`flush()` and `scheduleSave()` keep only their preview and developer checks
+on purpose: *Back to teacher view* calls `leaveTest()` and then `flush()`, and
+the last round of a test-student session must still save after the mode has
+been turned off. A page with no teacher signed in (the developer bypass, where
+`isTeacher()` is false) behaves as before. The home-page banner
+(`practice.js`) says plays there aren't saved and points to *Play as test
+student*; the emulator loop "teacher view saves nothing; only test-student
+mode does" plays in teacher view, then in test mode, then back, against the
+real rules. Planted: `teacher-view-saves`, and `student-view-saves` (a
+preview that saves) was re-anchored on the new gate.
 
 ### One rule: a student sees what they were given
 
@@ -3702,7 +3783,9 @@ Four rules do the rest of the work, all about not destroying anything:
   name cell), so the set-merge keeps whatever name an earlier import stored.
 - **A re-import never deletes.** A student dropped from an export by
   mistake keeps their row and their class. Removal is one explicit button
-  on their page (*Remove from roster*, on the Notes tab).
+  on their page (*Remove from roster*, on the Notes tab), and for a
+  signed-in student it leaves a class-only entry behind (below), so they
+  stay in their class and the import still skips them for another teacher.
 - **Removal keeps a signed-in student's lists.** The usual setup gives a
   class its sequences on the roster, before anyone signs in, and a
   student's row stays where their lists are read from until the dashboard
@@ -3712,8 +3795,12 @@ Four rules do the rest of the work, all about not destroying anything:
   (`assignmentDecides()`), writes it the way a Save would (both sequences
   exactly as stored, same `setAt`, so their marks keep counting; or the
   row's `lists` when there is no sequence) in the same batch as the row's
-  delete (`rosterOutBody()`). For a student who has not signed in, the row
-  is all of them and removal takes them off the dashboard.
+  reduction (`rosterOutBody()`). The row is *replaced* by the class stamp
+  alone, not deleted: that entry is what makes the import warn another
+  teacher instead of quietly moving the student (see *Every student in a
+  class keeps a roster entry*, above). For a student who has not signed in,
+  the row is all of them: it is deleted and removal takes them off the
+  dashboard.
 - **An import never touches `assignments`.** It writes roster rows only;
   a signed-in student's other documents follow their row's class through
   `store.js` and self-heal.
@@ -3925,7 +4012,9 @@ re-publish it (Firestore Database → Rules → Publish) or the old rules are
 still the ones enforcing.
 
 The roster adds a fifth path, `roster/{email}`, the one rules change in all of
-this. A student may read **exactly one document** — their own, matched on
+this. A student who is in a class has one even with no imported row: a
+**class-only entry**, just `{classId, teachers}` (see *Every student in a
+class keeps a roster entry*). A student may read **exactly one document** — their own, matched on
 their own token's address — and may not write it. They need the read (their
 class, and any lists given before they had an account, resolve through it on
 first sign-in) and must not have the write (the row decides which lists they
