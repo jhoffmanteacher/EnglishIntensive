@@ -59,6 +59,12 @@ Set the project up once with **`SETUP-FIREBASE.md`** — until
 `firebase-config.js` has real values, every page shows a "sign-in isn't set
 up yet" panel instead of the games.
 
+The wall's logo (a book-open icon on the sign-in card, a triangle-alert on the
+"Can't reach Google" card) is an inline Lucide SVG inside `auth.js`, not a call
+to `EIIcons`: `auth.js` is on every page, and some pages don't load `icons.js`,
+so the wall must not depend on script order. Size and colour are `.ei-wall-logo`
+in `site.css` (`currentColor`, so it follows the card).
+
 The @seq.org restriction, the teacher-account check and the wall itself
 are client-side and bypassable from DevTools. `firestore.rules` is the half
 that actually enforces any of it — see the header of that file, and
@@ -309,23 +315,22 @@ come with it:
 
 | icon | mode | engine | what it asks |
 |---|---|---|---|
-| `mic` (🎤) | `say` | `blend-game.js` | read it out loud, the computer listens |
-| `keyboard` (⌨️) | `spell` | `spell-game.js` | the computer says it, you type it |
-| `layers` (🃏) | `cards` | `card-game.js` | read it, flip it, rate yourself |
-| `target` (🎯) | `match` | `match-game.js` | hear it, find it among look-alikes |
-| `timer` (⏱) | `fluency` | `fluency-game.js` | read down the list for one minute |
-| `audio-lines` (🔊) | `blendit` | `blend-it-game.js` | hear the sounds, blend them, say the word |
-| `scissors` (✂️) | `split` | `card-game.js` | mark where a long word comes apart |
+| `mic` | `say` | `blend-game.js` | read it out loud, the computer listens |
+| `keyboard` | `spell` | `spell-game.js` | the computer says it, you type it |
+| `layers` | `cards` | `card-game.js` | read it, flip it, rate yourself |
+| `target` | `match` | `match-game.js` | hear it, find it among look-alikes |
+| `timer` | `fluency` | `fluency-game.js` | read down the list for one minute |
+| `audio-lines` | `blendit` | `blend-it-game.js` | hear the sounds, blend them, say the word |
+| `scissors` | `split` | `card-game.js` | mark where a long word comes apart |
 
-**Two marks per mode and family.** `glyph` is the name of a line icon in
+**One mark per mode and family.** `glyph` is the name of a line icon in
 `icons.js` (the first column above, and the family icons below); it is what a
-student sees. `icon` is the old emoji, kept only as plain text for the
-teacher dashboard's compact summary lines (`describeAssignment`), where markup
-can't go and a label like `<optgroup label>` can't hold an SVG. The
-dashboard's own labels (the picker's checkboxes, column heads, the Word
-lists tab) now show the title alone, so the dashboard shows no emoji except
-those summaries (the emoji in the table below, and in the sentences that
-quote it, are those). See *Student look* under Shared core for why.
+student sees. There is no emoji anywhere on the site. The teacher dashboard's
+compact summary lines (`describeAssignment`), where markup can't go and a
+label like `<optgroup label>` can't hold an SVG, spell the modes out with
+their titles ("Say it, Cards"), never a symbol. The dashboard's own labels
+(the picker's checkboxes, column heads, the Word lists tab) show the title
+alone. See *Student look* under Shared core for why.
 
 The red words worked this way first: the same "List 3" as flash cards
 *or* as Match it, because knowing *would* on sight and picking it out of
@@ -339,17 +344,17 @@ The eleven families:
 
 | family | lists | modes |
 |---|---|---|
-| Starting Blends (`arrow-right-from-line`) | 1 | 🎤 ⌨️ 🃏 🎯 (⏱ 🔊 retired) |
-| Blend Words (`arrow-right-to-line`) | 1 | 🎤 ⌨️ 🃏 🎯 (⏱ 🔊 retired) |
-| Nonsense Words (`shuffle`) | 1 | 🎤 🃏 🔊 (⏱ retired; 🎤 🃏 🔊 are self-checked, see *Self-check*) |
-| sh / ch / th (`link`) | 1 | 🎤 ⌨️ 🃏 🎯 |
-| Silent e (`volume-x`) | 1 | 🎤 ⌨️ 🃏 🎯 |
-| ar / or / er (`waypoints`) | 1 | 🎤 ⌨️ 🃏 🎯 |
-| Vowel Teams (`users`) | 1 | 🎤 ⌨️ 🃏 🎯 |
-| oi / oy (`coins`) | 1 | 🎤 ⌨️ 🃏 🎯 |
-| Endings (`flag`) | 1 | 🎤 ⌨️ 🃏 🎯 |
-| Multisyllable (`blocks`) | 1 | 🎤 ⌨️ 🃏 🎯 ✂️ |
-| Red Words (`bookmark`) | 10 | 🎤 ⌨️ 🃏 🎯 |
+| Starting Blends (`arrow-right-from-line`) | 1 | Say it, Spell it, Cards, Match it (One minute and Blend it retired) |
+| Blend Words (`arrow-right-to-line`) | 1 | Say it, Spell it, Cards, Match it (One minute and Blend it retired) |
+| Nonsense Words (`shuffle`) | 1 | Say it, Cards, Blend it (One minute retired; all three are self-checked, see *Self-check*) |
+| sh / ch / th (`link`) | 1 | Say it, Spell it, Cards, Match it |
+| Silent e (`volume-x`) | 1 | Say it, Spell it, Cards, Match it |
+| ar / or / er (`waypoints`) | 1 | Say it, Spell it, Cards, Match it |
+| Vowel Teams (`users`) | 1 | Say it, Spell it, Cards, Match it |
+| oi / oy (`coins`) | 1 | Say it, Spell it, Cards, Match it |
+| Endings (`flag`) | 1 | Say it, Spell it, Cards, Match it |
+| Multisyllable (`blocks`) | 1 | Say it, Spell it, Cards, Match it, Split it |
+| Red Words (`bookmark`) | 10 | Say it, Spell it, Cards, Match it |
 
 **The four pattern lists** (`digraphs`, `silent-e`, `r-vowels`,
 `vowel-teams`, added 2026-11-27) fill the gap between the blends and
@@ -387,17 +392,17 @@ the family's `order` in `word-lists.js`:
 
 | family | a student meets its ways in this order |
 |---|---|
-| Starting Blends | 🎯 Match it → 🎤 Say it → 🃏 Cards → ⌨️ Spell it |
-| Blend Words | 🎯 Match it → 🎤 Say it → 🃏 Cards → ⌨️ Spell it |
-| Nonsense Words | 🔊 Blend it → 🎤 Say it → 🃏 Cards |
-| sh / ch / th | 🎯 Match it → 🎤 Say it → 🃏 Cards → ⌨️ Spell it |
-| Silent e | 🎯 Match it → 🎤 Say it → 🃏 Cards → ⌨️ Spell it |
-| ar / or / er | 🎯 Match it → 🎤 Say it → 🃏 Cards → ⌨️ Spell it |
-| Vowel Teams | 🎯 Match it → 🎤 Say it → 🃏 Cards → ⌨️ Spell it |
-| oi / oy | 🎯 Match it → 🎤 Say it → 🃏 Cards → ⌨️ Spell it |
-| Endings | 🎯 Match it → 🎤 Say it → 🃏 Cards → ⌨️ Spell it |
-| Multisyllable | ✂️ Split it → 🎯 Match it → 🎤 Say it → 🃏 Cards → ⌨️ Spell it |
-| Red Words | 🎯 Match it → 🃏 Cards → 🎤 Say it → ⌨️ Spell it |
+| Starting Blends | Match it → Say it → Cards → Spell it |
+| Blend Words | Match it → Say it → Cards → Spell it |
+| Nonsense Words | Blend it → Say it → Cards |
+| sh / ch / th | Match it → Say it → Cards → Spell it |
+| Silent e | Match it → Say it → Cards → Spell it |
+| ar / or / er | Match it → Say it → Cards → Spell it |
+| Vowel Teams | Match it → Say it → Cards → Spell it |
+| oi / oy | Match it → Say it → Cards → Spell it |
+| Endings | Match it → Say it → Cards → Spell it |
+| Multisyllable | Split it → Match it → Say it → Cards → Spell it |
+| Red Words | Match it → Cards → Say it → Spell it |
 
 `order` names every mode the family offers, once, and no retired one (a test
 pins that). `WordLists.inTeachingOrder(ids)` sorts a list's ids by it — a mode it
@@ -532,10 +537,12 @@ Helpers on `WordLists`: `families()`, `familyOf()`, `modesOf(family)`,
 `idsOfFamily(family)`, `hrefOf(id)`, `orderOf(family)`, `inTeachingOrder(ids)`,
 `withSay(ids)`, and the pure `describeAssignment(ids)`
 / `describeFamily(family, ids)` that turn a set of ids into the one line
-the roster, the picker and a student's page all show: *"Starting Blends: 🎤🃏 ·
-Red Words: 1–3 🃏 · 1 🎯"*. A family with one list prints only the modes;
-a family with ten prints the list numbers per mode, as ranges ("1–10", not
-ten numbers).
+the roster, the picker and a student's page all show: *"Starting Blends:
+Say it, Cards · Red Words: 1–3 Cards; 1 Match it"*. Modes are named by their
+titles, in plain text (the string goes into `textContent` and `title`
+attributes, and the roster CSV). A family with one list prints only the modes,
+joined by ", "; a family with ten prints the list numbers per mode, as ranges
+("1–10", not ten numbers), joined by "; ". Families are joined by " · ".
 
 ### Heart letters
 
@@ -3648,8 +3655,8 @@ has:
   mode, an **all** toggle on each row and each column. "Lists 1–4 as
   flash cards" is four clicks; "everything as Match it" is one.
 
-A live line under the picker — *"Ticked: Starting Blends: 🎤🃏 · Red
-Words: 1–3 🃏 · 1 🎯"* — says in words what the ticks add up to, and it is
+A live line under the picker — *"Ticked: Starting Blends: Say it, Cards · Red
+Words: 1–3 Cards; 1 Match it"* — says in words what the ticks add up to, and it is
 the same line the roster shows, so what a student *has* and what you're
 *setting* read the same way. The button row under a picker is sticky, so
 Save stays on screen however far down the eleven families you've scrolled.

@@ -24,13 +24,11 @@
      blend it    blend-it-game.js hear the sounds, blend them, say it
      split it    card-game.js    mark where a long word comes apart
 
-   Every mode and every family carries two small marks. `glyph` is the name
-   of a line icon in icons.js, and it is what a student sees on the home
-   tiles and game pages (emoji read as a children's game on a ninth
-   grader's Chromebook, so there are none in student view). `icon` is a
-   plain-text emoji kept only for the teacher dashboard's compact
-   summaries, where markup can't go; the dashboard's own labels use the
-   title alone.
+   Every mode and every family carries a `glyph`: the name of a line icon
+   in icons.js, which is what a student sees on the home tiles and game
+   pages. There are no emoji anywhere (they read as a children's game on a
+   ninth grader's Chromebook). The teacher dashboard's compact summaries,
+   where markup can't go, spell the modes out with their titles instead.
 
    The red words worked this way first — the same "List 3" as flash cards
    OR as Match it, because knowing `would` on sight and picking it out of
@@ -108,19 +106,19 @@
    empty one. */
 var MODES = {
   say: {
-    key: "say", engine: "blend", icon: "🎤", glyph: "mic", title: "Say it", needs: "mic", page: "say-game.html",
+    key: "say", engine: "blend", glyph: "mic", title: "Say it", needs: "mic", page: "say-game.html",
     intro: "Say each word out loud.<br>The computer tells you if you're right."
   },
   spell: {
-    key: "spell", engine: "spell", icon: "⌨️", glyph: "keyboard", title: "Spell it", needs: "headphones", page: "spell-game.html",
+    key: "spell", engine: "spell", glyph: "keyboard", title: "Spell it", needs: "headphones", page: "spell-game.html",
     intro: "Listen to the word.<br>Then type it."
   },
   cards: {
-    key: "cards", engine: "card", icon: "🃏", glyph: "layers", title: "Cards", needs: "", page: "cards-game.html",
+    key: "cards", engine: "card", glyph: "layers", title: "Cards", needs: "", page: "cards-game.html",
     intro: "Read the word out loud.<br>Then flip the card to check."
   },
   match: {
-    key: "match", engine: "match", icon: "🎯", glyph: "target", title: "Match it", needs: "headphones", page: "match-game.html",
+    key: "match", engine: "match", glyph: "target", title: "Match it", needs: "headphones", page: "match-game.html",
     intro: "Listen to the word.<br>Then click it."
   },
   /* The fluency mode. Everything above asks whether a student knows a
@@ -135,21 +133,21 @@ var MODES = {
      so it stays; the teacher-facing copy says "reading rate" instead, and
      the README explains why. */
   fluency: {
-    key: "fluency", engine: "fluency", icon: "⏱", glyph: "timer", title: "One minute", needs: "mic", page: "fluency-game.html",
+    key: "fluency", engine: "fluency", glyph: "timer", title: "One minute", needs: "mic", page: "fluency-game.html",
     intro: "Read as many words as you can in one minute.<br>Only words you read right count."
   },
   /* The one mode that starts from SOUND rather than from letters. It can
      only exist because the phoneme clips do: a synthesiser asked for an
      isolated /b/ says "buh", and "buh-a-tuh" does not blend into "bat". */
   blendit: {
-    key: "blendit", engine: "blendit", icon: "🔊", glyph: "audio-lines", title: "Blend it", needs: "mic", page: "blend-it-game.html",
+    key: "blendit", engine: "blendit", glyph: "audio-lines", title: "Blend it", needs: "mic", page: "blend-it-game.html",
     intro: "Listen to the sounds.<br>Then say the whole word."
   },
   /* A variant inside the cards engine rather than an engine of its own:
      the screens, the scoring and the deck are the flash cards', and only
      what happens on the card is different. */
   split: {
-    key: "split", engine: "card", icon: "✂️", glyph: "scissors", title: "Split it", needs: "", page: "cards-game.html",
+    key: "split", engine: "card", glyph: "scissors", title: "Split it", needs: "", page: "cards-game.html",
     intro: "Split the long word into parts.<br>Then press Enter."
   }
 };
@@ -536,7 +534,6 @@ window.LIST_FAMILIES = [
     key: "blends-start",
     title: "Starting Blends",
     pattern: "initial blend",
-    icon: "🗣️",
     glyph: "arrow-right-from-line",
     section: "decode",
     note: "Words that begin with a consonant blend — bl, cr, sl, tr.",
@@ -568,7 +565,6 @@ window.LIST_FAMILIES = [
     key: "blends-end",
     title: "Blend Words",
     pattern: "final blend",
-    icon: "🎤",
     glyph: "arrow-right-to-line",
     section: "decode",
     note: "Words that end with a consonant blend — the hard half of a blend, because the sounds run together on the way out.",
@@ -591,7 +587,6 @@ window.LIST_FAMILIES = [
     key: "nonsense",
     title: "Nonsense Words",
     pattern: "nonsense CVC",
-    icon: "🤖",
     glyph: "shuffle",
     section: "decode",
     note: "Made-up three-letter words (consonant-vowel-consonant) like vab and taf. There is no meaning to guess from, so every word has to be sounded out.",
@@ -691,7 +686,6 @@ window.LIST_FAMILIES = [
     key: "digraphs",
     title: "sh / ch / th",
     pattern: "digraph",
-    icon: "🔗",
     glyph: "link",
     section: "decode",
     note: "Two letters that make one sound — sh, ch, th, wh, and ck at the end of a word.",
@@ -714,7 +708,6 @@ window.LIST_FAMILIES = [
     key: "silent-e",
     title: "Silent e",
     pattern: "silent e",
-    icon: "🔕",
     glyph: "volume-x",
     section: "decode",
     note: "A silent e at the end makes the vowel say its name — hop becomes hope.",
@@ -738,7 +731,6 @@ window.LIST_FAMILIES = [
     key: "r-vowels",
     title: "ar / or / er",
     pattern: "r-controlled vowel",
-    icon: "🚗",
     glyph: "waypoints",
     section: "decode",
     note: "An r after a vowel changes its sound. er, ir and ur all sound the same.",
@@ -761,7 +753,6 @@ window.LIST_FAMILIES = [
     key: "vowel-teams",
     title: "Vowel Teams",
     pattern: "vowel team",
-    icon: "⛵",
     glyph: "users",
     section: "decode",
     note: "Two vowels side by side that make one sound — ai, ay, ee, ea, oa, ow.",
@@ -784,7 +775,6 @@ window.LIST_FAMILIES = [
     key: "oi-oy",
     title: "oi / oy",
     pattern: "vowel team oi/oy",
-    icon: "🪙",
     glyph: "coins",
     section: "decode",
     note: "One sound, two spellings. Read them, spell them, know them on sight, pick them out of a row.",
@@ -827,7 +817,6 @@ window.LIST_FAMILIES = [
     key: "endings",
     title: "Endings",
     pattern: "word ending",
-    icon: "🔚",
     glyph: "flag",
     section: "decode",
     note: "Base words with an ending — -s, -es, -ed, -ing. The -ed can sound like /t/, /d/ or /id/.",
@@ -851,7 +840,6 @@ window.LIST_FAMILIES = [
     key: "multi",
     title: "Multisyllable",
     pattern: "multisyllable",
-    icon: "🏗️",
     glyph: "blocks",
     section: "decode",
     note: "Two- and three-syllable words. The trick is taking them one chunk at a time.",
@@ -903,7 +891,6 @@ window.LIST_FAMILIES = [
     key: "red",
     title: "Red Words",
     pattern: "irregular",
-    icon: "🃏",
     glyph: "bookmark",
     section: "sight",
     note: "Ten screener lists of twenty sight words. Each list can be assigned as Say It, flash cards, Match it, or any mix.",
@@ -998,7 +985,6 @@ window.WORD_LISTS = (function(){
           engine: mode.engine,
           section: fam.section,
           page: page,
-          icon: mode.icon,
           glyph: mode.glyph,
           listTitle: listTitle,
           short: short,
@@ -1235,15 +1221,18 @@ window.WordLists = (function(){
        Pure. Turns a list of ids into the one line the roster, the picker
        and the board all show:
          "everything" / "nothing" /
-         "Starting Blends: 🎤🃏 · Red Words: 1–3, 5 🃏 · 1–3 🎯"
-       A family with one list has nothing useful to say about WHICH list,
-       so it shows only the modes; a family with ten says the list
+         "Starting Blends: Say it, Cards · Red Words: 1–3, 5 Cards; 1–3 Match it"
+       Modes are named by their titles, never by a symbol. A family with
+       one list has nothing useful to say about WHICH list, so it shows
+       only the modes, joined by ", "; a family with ten says the list
        numbers per mode, as ranges, so ten ticked boxes read as "1–10"
-       rather than as ten numbers. */
+       rather than as ten numbers, and its modes are joined by "; ".
+       Families are joined by " · ". */
     rangeText: rangeText,
 
-    /* One family's share of an assignment, without its title — "1–3, 5 🃏 ·
-       1–3 🎯" for the red words, "🎤🃏" for a family with a single list.
+    /* One family's share of an assignment, without its title — "1–3, 5 Cards;
+       1–3 Match it" for the red words, "Say it, Cards" for a family with a
+       single list.
        Empty string when the family has nothing in `ids`. The Assign board
        shows this on its own in a collapsed family's summary column; the
        line below builds the whole sentence out of these. */
@@ -1282,9 +1271,10 @@ window.WordLists = (function(){
   }
 
   /* What one family contributes to the summary line. A family with ten
-     lists has to say WHICH ones, per mode, as ranges — "1–3, 5 🃏" — so
+     lists has to say WHICH ones, per mode, as ranges — "1–3, 5 Cards" — so
      ten ticked boxes don't read as ten numbers. A family with one list
-     has nothing to say about which, so it says only how: "🎤🃏". */
+     has nothing to say about which, so it says only how: "Say it, Cards".
+     Plain text: the strings go into textContent and title attributes. */
   function familyPart(fam, have){
     if(!fam) return "";
     var modes = fam.modes.map(function(k){ return MODES[k]; }).filter(Boolean);
@@ -1292,12 +1282,12 @@ window.WordLists = (function(){
       return modes.map(function(m){
         var nums = all.filter(function(l){ return l.family === fam.key && l.mode === m.key && have[l.id]; })
                       .map(function(l){ return l.listNum; });
-        return nums.length ? rangeText(nums) + " " + m.icon : "";
-      }).filter(Boolean).join(" · ");
+        return nums.length ? rangeText(nums) + " " + m.title : "";
+      }).filter(Boolean).join("; ");
     }
     return modes.filter(function(m){
       return all.some(function(l){ return l.family === fam.key && l.mode === m.key && have[l.id]; });
-    }).map(function(m){ return m.icon; }).join("");
+    }).map(function(m){ return m.title; }).join(", ");
   }
 
   // "1–3, 5, 8–10" from [1,2,3,5,8,9,10]; order-insensitive, dedupes.

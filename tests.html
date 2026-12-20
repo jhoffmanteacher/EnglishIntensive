@@ -38,7 +38,7 @@
 </style>
 </head>
 <body>
-<a class="home" href="index.html">🏠 Home</a>
+<a class="home" href="index.html">Home</a>
 <div class="wrap">
   <h1>Game engine tests</h1>
   <p class="sub">Pure-function tests for the shared scoring, comeback deck and word-list helpers in game-core.js, the phonetic matcher and syllable parser in blend-game.js, the spelling checker in spell-game.js, the deck builders in card-game.js, the distractor picker in match-game.js, the adaptive scheduler in adaptive.js, the list registry in word-lists.js, the phoneme check's scoring in phoneme-check.js, the assignment precedence in store.js, and the Assign board in teacher.js. No framework, no build step — just runs in the DOM.</p>
@@ -3564,32 +3564,32 @@
     eq("null reads 'nothing' too", D(null), "nothing");
     eq("every id reads 'everything'", D(W.ids), "everything");
     eq("unknown ids are ignored", D(["nope","also-nope"]), "nothing");
-    eq("a repeated id doesn't count twice", D(["nonsense","nonsense"]), "Nonsense Words: 🎤");
+    eq("a repeated id doesn't count twice", D(["nonsense","nonsense"]), "Nonsense Words: Say it");
     // ...and specifically doesn't inflate the count into "everything"
     eq("a list of repeats is not 'everything'",
        D(W.ids.slice(0,1).concat(W.ids.slice(0,1)).concat(W.ids.slice(0,1))).indexOf("everything"), -1);
 
     // A family with one list says only HOW; a family with ten says which.
-    eq("one mode of a one-list family", D(["nonsense"]), "Nonsense Words: 🎤");
-    eq("several modes of a one-list family read as icons",
-       D(["initial-blends","blends-start-1-cards","blends-start-1-match"]), "Starting Blends: 🎤🃏🎯");
+    eq("one mode of a one-list family", D(["nonsense"]), "Nonsense Words: Say it");
+    eq("several modes of a one-list family are named, comma-separated",
+       D(["initial-blends","blends-start-1-cards","blends-start-1-match"]), "Starting Blends: Say it, Cards, Match it");
     eq("modes come out in the family's order, not the caller's",
-       D(["blends-start-1-match","initial-blends"]), "Starting Blends: 🎤🎯");
-    eq("a many-list family says which lists, per mode", D(["red-10-match"]), "Red Words: 10 🎯");
+       D(["blends-start-1-match","initial-blends"]), "Starting Blends: Say it, Match it");
+    eq("a many-list family says which lists, per mode", D(["red-10-match"]), "Red Words: 10 Match it");
     eq("red lists as ranges, per mode",
        D(["red-1-cards","red-2-cards","red-3-cards","red-5-cards","red-1-match","red-2-match","red-3-match"]),
-       "Red Words: 1–3, 5 🃏 · 1–3 🎯");
+       "Red Words: 1–3, 5 Cards; 1–3 Match it");
     eq("all ten lists of one mode read as one range",
-       D(W.listNumsOf("red").map(function(n){ return "red-" + n + "-cards"; })), "Red Words: 1–10 🃏");
+       D(W.listNumsOf("red").map(function(n){ return "red-" + n + "-cards"; })), "Red Words: 1–10 Cards");
     eq("families come out in registry order, red last",
        D(["red-1-cards","oi-oy-spell","initial-blends"]),
-       "Starting Blends: 🎤 · oi / oy: ⌨️ · Red Words: 1 🃏");
+       "Starting Blends: Say it · oi / oy: Spell it · Red Words: 1 Cards");
     eq("everything but one id is not 'everything'", D(W.ids.slice(1)).indexOf("everything"), -1);
 
     // describeFamily — the same sentence, one family at a time, for the
     // board's folded column.
     eq("describeFamily gives one family's share",
-       W.describeFamily("red", ["red-1-cards","red-2-cards","red-1-match","initial-blends"]), "1–2 🃏 · 1 🎯");
+       W.describeFamily("red", ["red-1-cards","red-2-cards","red-1-match","initial-blends"]), "1–2 Cards; 1 Match it");
     eq("describeFamily of a family with nothing in it is empty",
        W.describeFamily("multi", ["nonsense"]), "");
     eq("a full set of what is on offer still reads as everything",
@@ -3597,7 +3597,7 @@
     eq("…and a held retired id doesn't change that",
        W.describeAssignment(W.ids), "everything");
     eq("describeFamily ignores ids from other families",
-       W.describeFamily("nonsense", ["nonsense","red-1-cards"]), "🎤");
+       W.describeFamily("nonsense", ["nonsense","red-1-cards"]), "Say it");
   })();
 
   /* ══════════════════════════════════════════════════════════════════
@@ -3788,7 +3788,7 @@
     eq("a name with a comma and an apostrophe survives whole",
        roster[1].indexOf('"Ana O\'Brien, Jr.",ana@seq.org,Period 3,'), 0);
     eq("the roster carries the same sentence the screen shows",
-       roster[1].indexOf("Red Words: 1 🃏") !== -1, true);
+       roster[1].indexOf("Red Words: 1 Cards") !== -1, true);
     eq("…and the note, quoted for its comma",
        roster[1].indexOf('"Reads well, freezes when timed"') !== -1, true);
     eq("…and a date a spreadsheet will sort", roster[1].indexOf("2025-09-04") !== -1, true,

@@ -471,7 +471,7 @@ window.EIPractice = (function(){
      nothing left to render and went away with the distinction. */
   function familyTile(entries, inOrder){
     var first = entries[0];
-    var fam = WordLists.familyOf(first.family) || { icon:"", title:"", lists:[], description:"" };
+    var fam = WordLists.familyOf(first.family) || { title:"", lists:[], description:"" };
     var d = document.createElement("div");
     d.className = "tile tileFamily";
 

@@ -4812,8 +4812,8 @@
       '<div class="stFoot">' +
         '<p class="note" style="margin:22px 0 6px">Add a student by ID number:</p>' + quickAddHtml() +
         '<div class="rowActions" style="margin-top:14px">' +
-          '<button class="btn ghost sm" id="tExportRoster">⬇ Roster CSV</button>' +
-          '<button class="btn ghost sm" id="tExportWords">⬇ Every word CSV</button>' +
+          '<button class="btn ghost sm" id="tExportRoster">Download roster CSV</button>' +
+          '<button class="btn ghost sm" id="tExportWords">Download every word CSV</button>' +
           '<span class="muted tiny">One row per student, and one row per word they\'ve attempted. ' +
           "Opens in Excel, Sheets or Numbers.</span>" +
         "</div>" +

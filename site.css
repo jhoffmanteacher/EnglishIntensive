@@ -195,7 +195,9 @@ html.ei-locked{overflow:hidden}
   padding:38px 34px;max-width:440px;width:100%;text-align:center;
   box-shadow:0 24px 60px rgba(0,0,0,.45);
 }
-.ei-wall-logo{font-size:46px;line-height:1;margin-bottom:10px}
+.ei-wall-logo{line-height:0;margin-bottom:14px;color:var(--accent)}
+.ei-wall-logo svg{width:46px;height:46px}
+.ei-wall-logo-warn{color:var(--bad)}
 .ei-wall-card h1{font-size:26px;margin:0 0 14px;letter-spacing:-.3px}
 .ei-wall-note{color:var(--muted);font-size:16px;line-height:1.6;margin:0 0 20px}
 .ei-wall-fine{color:var(--muted);font-size:13px;margin:16px 0 0}
