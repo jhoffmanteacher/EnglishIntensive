@@ -307,15 +307,25 @@ Every list belongs to a **family**, and every family declares the
 **modes** it can be played in. A mode is an engine plus the habits that
 come with it:
 
-| | mode | engine | what it asks |
+| icon | mode | engine | what it asks |
 |---|---|---|---|
-| 🎤 | `say` | `blend-game.js` | read it out loud, the computer listens |
-| ⌨️ | `spell` | `spell-game.js` | the computer says it, you type it |
-| 🃏 | `cards` | `card-game.js` | read it, flip it, rate yourself |
-| 🎯 | `match` | `match-game.js` | hear it, find it among look-alikes |
-| ⏱ | `fluency` | `fluency-game.js` | read down the list for one minute |
-| 🔊 | `blendit` | `blend-it-game.js` | hear the sounds, blend them, say the word |
-| ✂️ | `split` | `card-game.js` | mark where a long word comes apart |
+| `mic` (🎤) | `say` | `blend-game.js` | read it out loud, the computer listens |
+| `keyboard` (⌨️) | `spell` | `spell-game.js` | the computer says it, you type it |
+| `layers` (🃏) | `cards` | `card-game.js` | read it, flip it, rate yourself |
+| `target` (🎯) | `match` | `match-game.js` | hear it, find it among look-alikes |
+| `timer` (⏱) | `fluency` | `fluency-game.js` | read down the list for one minute |
+| `audio-lines` (🔊) | `blendit` | `blend-it-game.js` | hear the sounds, blend them, say the word |
+| `scissors` (✂️) | `split` | `card-game.js` | mark where a long word comes apart |
+
+**Two marks per mode and family.** `glyph` is the name of a line icon in
+`icons.js` (the first column above, and the family icons below); it is what a
+student sees. `icon` is the old emoji, kept only as plain text for the
+teacher dashboard's compact summary lines (`describeAssignment`), where markup
+can't go and a label like `<optgroup label>` can't hold an SVG. The
+dashboard's own labels (the picker's checkboxes, column heads, the Word
+lists tab) now show the title alone, so the dashboard shows no emoji except
+those summaries (the emoji in the table below, and in the sentences that
+quote it, are those). See *Student look* under Shared core for why.
 
 The red words worked this way first: the same "List 3" as flash cards
 *or* as Match it, because knowing *would* on sight and picking it out of
@@ -329,17 +339,17 @@ The eleven families:
 
 | family | lists | modes |
 |---|---|---|
-| Starting Blends | 1 | 🎤 ⌨️ 🃏 🎯 (⏱ 🔊 retired) |
-| Blend Words | 1 | 🎤 ⌨️ 🃏 🎯 (⏱ 🔊 retired) |
-| Nonsense Words | 1 | 🎤 🃏 🔊 (⏱ retired; 🎤 🃏 🔊 are self-checked, see *Self-check*) |
-| sh / ch / th | 1 | 🎤 ⌨️ 🃏 🎯 |
-| Silent e | 1 | 🎤 ⌨️ 🃏 🎯 |
-| ar / or / er | 1 | 🎤 ⌨️ 🃏 🎯 |
-| Vowel Teams | 1 | 🎤 ⌨️ 🃏 🎯 |
-| oi / oy | 1 | 🎤 ⌨️ 🃏 🎯 |
-| Endings | 1 | 🎤 ⌨️ 🃏 🎯 |
-| Multisyllable | 1 | 🎤 ⌨️ 🃏 🎯 ✂️ |
-| Red Words | 10 | 🎤 ⌨️ 🃏 🎯 |
+| Starting Blends (`arrow-right-from-line`) | 1 | 🎤 ⌨️ 🃏 🎯 (⏱ 🔊 retired) |
+| Blend Words (`arrow-right-to-line`) | 1 | 🎤 ⌨️ 🃏 🎯 (⏱ 🔊 retired) |
+| Nonsense Words (`shuffle`) | 1 | 🎤 🃏 🔊 (⏱ retired; 🎤 🃏 🔊 are self-checked, see *Self-check*) |
+| sh / ch / th (`link`) | 1 | 🎤 ⌨️ 🃏 🎯 |
+| Silent e (`volume-x`) | 1 | 🎤 ⌨️ 🃏 🎯 |
+| ar / or / er (`waypoints`) | 1 | 🎤 ⌨️ 🃏 🎯 |
+| Vowel Teams (`users`) | 1 | 🎤 ⌨️ 🃏 🎯 |
+| oi / oy (`coins`) | 1 | 🎤 ⌨️ 🃏 🎯 |
+| Endings (`flag`) | 1 | 🎤 ⌨️ 🃏 🎯 |
+| Multisyllable (`blocks`) | 1 | 🎤 ⌨️ 🃏 🎯 ✂️ |
+| Red Words (`bookmark`) | 10 | 🎤 ⌨️ 🃏 🎯 |
 
 **The four pattern lists** (`digraphs`, `silent-e`, `r-vowels`,
 `vowel-teams`, added 2026-11-27) fill the gap between the blends and
@@ -608,7 +618,7 @@ progress. A student assigned both modes of three red lists sees three
 tiles, not six. Every row links to its page with the list named:
 `cards-game.html?list=red-3-cards`.
 
-The two shelves are **🔤 Sounding It Out** and **🃏 Red Words**. They used to
+The two shelves are **Sounding It Out** and **Red Words**. They used to
 be one shelf per modality (speaking, typing), which stopped meaning anything
 once every list could be played four ways. What divides this library is the
 reading: words you can build from their sounds, and words that refuse to be
@@ -644,7 +654,7 @@ class sees. That switch is `EIStore.seesEverything()`.
 
 ## Reading view
 
-Four switches on every game's start screen, under **👁 Reading view**:
+Four switches on every game's start screen, under **Reading view** (an eye icon):
 
 | | |
 |---|---|
@@ -709,8 +719,7 @@ vault-run SVG in three more, and each copy was a chance for two games to
 quietly diverge.
 
 In the core: combo scoring and the star thresholds, the comeback deck (and
-the one function that touches `localStorage`), the race/vault progress
-graphics, the confetti, the score pop-up, the feedback blips, the voice
+the one function that touches `localStorage`), the one progress track, the line-icon helper, the confetti, the score pop-up, the feedback blips, the voice
 ranking, the syllable-chunk parser (`parseEntry`, `chunkMarkup` — every
 engine handles dotted entries and all need the same answer to
 "what word is this really?"), the start screen's read-aloud
@@ -730,7 +739,7 @@ to do, not how scoring works (bonus points, comeback decks); a "Good to
 know" note is one or two sentences at most. The teacher reasons belong in
 this README and in `overview.html`, not on the student's screen.
 
-Every game has a **🔊 Read directions aloud** button, speaking that text in
+Every game has a **Read directions aloud** button (a speaker icon), speaking that text in
 the same best-picked voice as the words (`Core.voice()` prefers Chrome's
 network-backed "Google US English" over the flatter local default). It reads
 the live DOM, not a second copy of the strings, so spoken and visible
@@ -768,6 +777,65 @@ Each engine aliases what it takes at the top of its file, so what's shared
 is visible in one place. `tests.html` asserts every engine points at the
 *same function object* as the core, so a reintroduced local copy fails
 immediately.
+
+### Student look: icons, directions, the end screen, the progress track
+
+The students are 9th–10th graders in reading intervention, on school
+Chromebooks. The look was made calmer and older on purpose (2026-12-20), in
+four ways. None of it changes scoring, listening or saving.
+
+**Line icons, not emoji.** `icons.js` holds a small set of SVG line icons
+copied from Lucide (ISC licence; the version is in the file's header), no
+dependency and no CDN. `EIIcons.svg(name, cls)` returns the markup; each icon
+is `stroke="currentColor"`, `fill="none"`, stroke-width 2 and `aria-hidden`,
+so it takes the colour of the text next to it and the label beside it is what
+a screen reader reads. Size comes from `.ei-icon` in `site.css` (in em, so a
+button gets a button-sized icon). Emoji were dropped because they read as a
+children's game, and because they look different on every device. Pages that
+don't load `icons.js` are fine: `GameCore.icon()` and `practice.js` fall back
+to nothing. A new icon is one more entry in `icons.js`, copied from
+`lucide-static`'s `icons/<name>.svg`; `tests.html` fails if a mode or family
+names an icon that isn't there, or two families share one.
+
+Where they show: the tiles on the home page (`glyph` on each family and
+mode in `word-lists.js`), after each game page's title, the Home link
+(`game-core.js` adds the house on load, so it isn't in twenty pages of HTML),
+and the buttons the engines draw (Read directions aloud, Hear it again,
+Reading view, Flip the card, Check the split, Words you missed, Speed round,
+the "fast" pill). The ✓ and ✗ marks in feedback are text and stay. The
+confetti colours are unchanged.
+
+**Directions in normal sentences.** The line above the word ("Which word did
+you hear?", "Read it out loud", "The word is", "Listen") is `.hint` in
+`blend-game.css`: 18px, sentence case, no letter-spacing, the muted colour. It
+used to be 15px spaced capitals. Capitals take away word shape, which is what
+a weak reader leans on, so a direction is never set in capitals. The small
+uppercase labels are a different job, a one-word name on a number or chip,
+not something to read: `.stat .lbl` (Score, Streak, Card), `.chip .kind`,
+`.marklbl` and the `.tag` on a rule box. Keep the two apart: a new line of
+student copy that is a sentence uses `.hint`, a new tile label uses `.lbl`.
+
+**A quiet end screen.** The headline is words only ("Perfect round!", "Nice
+work!", "Good practice!"), with the stars and the stat tiles. Confetti
+falls only on a perfect round (`right === total`; in One minute, the top stars
+with nothing missed); a good round is already marked by its stars. Each end
+screen has a secondary **Back to my games** button beside **Play again**. It
+is a link styled like the other ghost buttons, and its address is copied from
+the page's own Home link (`GameCore.homeHref()`), so whatever that link
+carries goes along. The streak banner mid-round (a milestone every five) still
+bursts confetti in the word card.
+
+**One progress track.** `Core.progress()` draws the same thing in every
+game: a thin rounded rail in `var(--line)`, a fill in `var(--accent)` that
+grows by `width` as words are finished (`update(pct)`, 0–100, clamped), and a
+small round marker on its leading edge (the fill's `::after`). There is no
+runner, no car, no emoji. It is `aria-hidden`: the "Word 3/10" tile beside it
+is what a screen reader gets. Under `prefers-reduced-motion` the fill does not
+glide. It replaced a themed track (`"race"`: a car on a dashed road to a
+flag; `"maze"`: a ninja in a laser corridor to a diamond), which `word-lists.js`
+picked per list with a `theme` key. The key, the `celebrate()` and `reset()`
+calls, and the SVG and keyframes behind them are deleted; `tests.html` pins the
+fill growing as the round goes.
 
 ## Listening: what every mic mode shares
 
@@ -857,8 +925,7 @@ words:
   pages: { say: "initial-blends-game.html" },
   modeConfig: {
     say: {
-      blend: "start",   // "start", "end", or "sound" — see below
-      theme: "maze"     // "race" (default) or "maze" — the progress graphic
+      blend: "start"    // "start", "end", or "sound" — see below
     }
   },
   lists: [{ n:1, ids:{ say:"initial-blends" }, words:["blip","crop","clam"] }]
@@ -940,12 +1007,10 @@ Three matching modes for `blend`, depending on what's being drilled:
   always empty, so nothing is force-matched or highlighted — a plain
   whole-word fuzzy match.
 
-The plain progress bar is themed per game: `theme: "race"` slides a car along
-a track toward a checkered flag, `theme: "maze"` is a **vault run** — a ninja
-threading a neon laser corridor toward a diamond vault. Both use the same
-word-index percentage as the old bar, so they work for any list length.
-`blend-words-game.html` uses the race theme, `initial-blends-game.html` the
-maze theme — pick either for a new game.
+Every game draws the same calm progress track (`Core.progress()`; see
+*Student look* under Shared core). There used to be a `theme: "race"` (a car
+on a dashed track) and a `theme: "maze"` (a ninja in a laser corridor) in a
+list's config; both are gone, and so is the `theme` key.
 
 Word-list entries may carry **syllable marks** with a middle dot
 (`"fan·tas·tic"`). The engine strips the dots everywhere that matters
@@ -985,7 +1050,7 @@ matters on a shared Chromebook: without it the next student was offered the
 words the last one missed. A word joins the deck
 when it's missed twice or skipped in a round, and **leaves the deck the
 moment it's read correctly on the first try** in any later round. When the
-deck has words, the start screen grows a "🔁 Words you missed (N)" button
+deck has words, the start screen grows a "Words you missed (N)" button (a repeat icon)
 that runs just those words — most-missed first, capped at 15 so it stays a
 warm-up. The storage layer treats localStorage as untrusted (versioned,
 sanitized on read, silently absent if storage is unavailable), and the pure
@@ -1834,12 +1899,12 @@ wrong the same way four times.
 
 Each correct word is worth 10 points times a **combo multiplier** driven by
 the streak: ×1 to start, ×2 from a streak of 5, ×3 from 10 up (capped
-there). Every 5th in a row is a milestone — +25 bonus, a "🔥 N in a row!"
-banner, confetti, a fanfare, and the runner's boost animation. A wrong
+there). Every 5th in a row is a milestone — +25 bonus, an "N in a row!"
+banner, confetti in the word card, and a fanfare. A wrong
 answer or a Skip resets the streak and multiplier; a "×2 combo!" badge under
 the Streak stat shows the tier. The end screen adds a **0–3 star rating** (3
 at 90 %+, 2 at 70 %+, 1 at 50 %+) and a "Perfect round!" when every word was
-said right. The scoring math is a pure function (`Core.pointsFor()` in
+said right (and, only then, confetti). The scoring math is a pure function (`Core.pointsFor()` in
 `game-core.js`) covered by `tests.html`.
 
 ### Correct/wrong feedback
@@ -1905,7 +1970,7 @@ A page passes decks rather than one word list:
 <script src="card-game.js"></script>
 <script>
 CardGame.start({
-  title: "Red Words 🃏",
+  title: "Red Words",   // glyph: "layers" adds a line icon after it
   intro: "…",
   note: "<p>What a red word is…</p>",      // optional micro-lesson, HTML ok
   decks: [{ name: "List 1", words: ["you","should", …] }, …]
@@ -1979,7 +2044,7 @@ their word for it. Mic-free, so it works in a loud room.
 <script src="match-game.js"></script>
 <script>
 MatchGame.start({
-  title: "Red Words: Match it 🎯",
+  title: "Red Words: Match it",   // glyph: "target" adds a line icon after it
   intro: "…",
   note: "<p>…</p>",                      // optional micro-lesson, HTML ok
   choices: 6,                            // tiles per word (default 6)
@@ -2392,7 +2457,7 @@ have the perfectly good answer "no splits at all".
 
 A student who has just read a word wrong twice usually has no idea what they
 actually said — they heard the word correctly in their own head the whole
-time. "🎙 Hear yourself" plays the last few seconds back, then reads the word
+time. "Hear yourself" plays the last few seconds back, then reads the word
 properly: the comparison the button exists for. There is no arguing with the
 recording.
 
@@ -2500,12 +2565,12 @@ business and the teacher's: the dashboard's per-list breakdown reads "12 / 20
 at pace (`Adaptive.listSolid`), so nobody advances on thirty words they can
 decode but not read.
 
-On the card, a flip under 1.5 s earns a "⚡ fast" pill and the end screen
+On the card, a flip under 1.5 s earns a "fast" pill and the end screen
 counts them. There is deliberately no slow pill: "you were quick" is worth
 saying aloud, while "you were slow" the scheduler acts on quietly, because
 being told would make the next card slower.
 
-A list with at least eight solid words also offers a **⚡ Speed round** on the
+A list with at least eight solid words also offers a **Speed round** on the
 start screen — only words the student already owns, the cards flipping
 themselves after two seconds so there is no waiting the clock out. Useless
 as practice; the only thing on the site that asks whether a word can be read
@@ -3576,7 +3641,7 @@ section per family, because that is the only kind of entry the registry
 has:
 
 - **a family with one list** — a line of mode checkboxes, with *all* /
-  *none*: "Blend Words: 🎤 Say it · 🃏 Cards · 🎯 Match it", each labelled
+  *none*: "Blend Words: Say it · Cards · Match it", each labelled
   with its word count and whether it needs a mic or headphones.
 - **a family with several** — a grid: one row per list (with four of its
   words as a reminder — *you, should, could, said…*), one column per
@@ -3593,7 +3658,7 @@ Save stays on screen however far down the eleven families you've scrolled.
 
 A class only existed on this dashboard once every student had signed in,
 which made the first day of term an empty page and a teacher typing thirty
-names into a dropdown. **Classes → 📋 Import roster** takes whatever
+names into a dropdown. **Classes → Import roster** takes whatever
 the student information system exports and places the whole class before any
 of them touches the site.
 

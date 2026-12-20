@@ -16,13 +16,21 @@
    Every list belongs to a FAMILY, and every family declares the MODES it
    can be played in. A mode is an engine plus the habits that go with it:
 
-     🎤 say it     blend-game.js   read it aloud, the computer listens
-     ⌨️ spell it   spell-game.js   the computer says it, you type it
-     🃏 cards      card-game.js    read it, flip it, rate yourself
-     🎯 Match it   match-game.js   hear it, find it among look-alikes
-     ⏱ one minute  fluency-game.js read down the list for a minute
-     🔊 Blend it   blend-it-game.js hear the sounds, blend them, say it
-     ✂️ Split it   card-game.js    mark where a long word comes apart
+     say it      blend-game.js   read it aloud, the computer listens
+     spell it    spell-game.js   the computer says it, you type it
+     cards       card-game.js    read it, flip it, rate yourself
+     match it    match-game.js   hear it, find it among look-alikes
+     one minute  fluency-game.js read down the list for a minute
+     blend it    blend-it-game.js hear the sounds, blend them, say it
+     split it    card-game.js    mark where a long word comes apart
+
+   Every mode and every family carries two small marks. `glyph` is the name
+   of a line icon in icons.js, and it is what a student sees on the home
+   tiles and game pages (emoji read as a children's game on a ninth
+   grader's Chromebook, so there are none in student view). `icon` is a
+   plain-text emoji kept only for the teacher dashboard's compact
+   summaries, where markup can't go; the dashboard's own labels use the
+   title alone.
 
    The red words worked this way first — the same "List 3" as flash cards
    OR as Match it, because knowing `would` on sight and picking it out of
@@ -100,19 +108,19 @@
    empty one. */
 var MODES = {
   say: {
-    key: "say", engine: "blend", icon: "🎤", title: "Say it", needs: "mic", page: "say-game.html",
+    key: "say", engine: "blend", icon: "🎤", glyph: "mic", title: "Say it", needs: "mic", page: "say-game.html",
     intro: "Say each word out loud.<br>The computer tells you if you're right."
   },
   spell: {
-    key: "spell", engine: "spell", icon: "⌨️", title: "Spell it", needs: "headphones", page: "spell-game.html",
+    key: "spell", engine: "spell", icon: "⌨️", glyph: "keyboard", title: "Spell it", needs: "headphones", page: "spell-game.html",
     intro: "Listen to the word.<br>Then type it."
   },
   cards: {
-    key: "cards", engine: "card", icon: "🃏", title: "Cards", needs: "", page: "cards-game.html",
+    key: "cards", engine: "card", icon: "🃏", glyph: "layers", title: "Cards", needs: "", page: "cards-game.html",
     intro: "Read the word out loud.<br>Then flip the card to check."
   },
   match: {
-    key: "match", engine: "match", icon: "🎯", title: "Match it", needs: "headphones", page: "match-game.html",
+    key: "match", engine: "match", icon: "🎯", glyph: "target", title: "Match it", needs: "headphones", page: "match-game.html",
     intro: "Listen to the word.<br>Then click it."
   },
   /* The fluency mode. Everything above asks whether a student knows a
@@ -127,21 +135,21 @@ var MODES = {
      so it stays; the teacher-facing copy says "reading rate" instead, and
      the README explains why. */
   fluency: {
-    key: "fluency", engine: "fluency", icon: "⏱", title: "One minute", needs: "mic", page: "fluency-game.html",
+    key: "fluency", engine: "fluency", icon: "⏱", glyph: "timer", title: "One minute", needs: "mic", page: "fluency-game.html",
     intro: "Read as many words as you can in one minute.<br>Only words you read right count."
   },
   /* The one mode that starts from SOUND rather than from letters. It can
      only exist because the phoneme clips do: a synthesiser asked for an
      isolated /b/ says "buh", and "buh-a-tuh" does not blend into "bat". */
   blendit: {
-    key: "blendit", engine: "blendit", icon: "🔊", title: "Blend it", needs: "mic", page: "blend-it-game.html",
+    key: "blendit", engine: "blendit", icon: "🔊", glyph: "audio-lines", title: "Blend it", needs: "mic", page: "blend-it-game.html",
     intro: "Listen to the sounds.<br>Then say the whole word."
   },
   /* A variant inside the cards engine rather than an engine of its own:
      the screens, the scoring and the deck are the flash cards', and only
      what happens on the card is different. */
   split: {
-    key: "split", engine: "card", icon: "✂️", title: "Split it", needs: "", page: "cards-game.html",
+    key: "split", engine: "card", icon: "✂️", glyph: "scissors", title: "Split it", needs: "", page: "cards-game.html",
     intro: "Split the long word into parts.<br>Then press Enter."
   }
 };
@@ -529,6 +537,7 @@ window.LIST_FAMILIES = [
     title: "Starting Blends",
     pattern: "initial blend",
     icon: "🗣️",
+    glyph: "arrow-right-from-line",
     section: "decode",
     note: "Words that begin with a consonant blend — bl, cr, sl, tr.",
     description: "Words that begin with a consonant blend — bl, cr, sl, tr.",
@@ -543,7 +552,7 @@ window.LIST_FAMILIES = [
     order: ["match", "say", "cards", "spell"],
     pages: { say: "initial-blends-game.html" },
     modeConfig: {
-      say: { blend: "start", theme: "maze" },
+      say: { blend: "start" },
       // One box, not sound boxes: every letter here is its own sound, so
       // the boxes would only say how long the word is.
       spell: { rule: BLENDS_START_RULE }
@@ -560,6 +569,7 @@ window.LIST_FAMILIES = [
     title: "Blend Words",
     pattern: "final blend",
     icon: "🎤",
+    glyph: "arrow-right-to-line",
     section: "decode",
     note: "Words that end with a consonant blend — the hard half of a blend, because the sounds run together on the way out.",
     description: "Words that end with a consonant blend — soft, pond, risk, milk.",
@@ -568,7 +578,7 @@ window.LIST_FAMILIES = [
     order: ["match", "say", "cards", "spell"],
     pages: { say: "blend-words-game.html" },
     modeConfig: {
-      say: { blend: "end", theme: "race" },
+      say: { blend: "end" },
       spell: { rule: BLENDS_END_RULE }
     },
     lists: [{ n: 1, ids: { say: "final-blends" },
@@ -582,6 +592,7 @@ window.LIST_FAMILIES = [
     title: "Nonsense Words",
     pattern: "nonsense CVC",
     icon: "🤖",
+    glyph: "shuffle",
     section: "decode",
     note: "Made-up three-letter words (consonant-vowel-consonant) like vab and taf. There is no meaning to guess from, so every word has to be sounded out.",
     description: "Made-up words like vab and taf. Sound out every letter.",
@@ -638,7 +649,7 @@ window.LIST_FAMILIES = [
          tap-to-hear would read the student the wrong answer. The student
          reads; the computer only plays the sounds. */
       say: {
-        blend: "start", blendLength: 0, theme: "race", selfCheck: true, speak: false,
+        blend: "start", blendLength: 0, selfCheck: true, speak: false,
         intro: "These are made-up words.<br>Read each one out loud. Then press Check."
       },
       // 40, not the 60 real words get: there is no sight-reading a word
@@ -648,7 +659,7 @@ window.LIST_FAMILIES = [
       // Same reason again: the reveal plays the sounds, and then has
       // nothing to say — a synthesiser handed "vab" guesses "verb".
       blendit: {
-        selfCheck: true, speak: false, theme: "race",
+        selfCheck: true, speak: false,
         intro: "Listen to the sounds.<br>Say the whole word. Then press Check."
       },
       // Same reason as above: the flip shows the word, it doesn't say it.
@@ -681,6 +692,7 @@ window.LIST_FAMILIES = [
     title: "sh / ch / th",
     pattern: "digraph",
     icon: "🔗",
+    glyph: "link",
     section: "decode",
     note: "Two letters that make one sound — sh, ch, th, wh, and ck at the end of a word.",
     description: "Words with sh, ch, th, wh or ck — ship, chop, math, when, back.",
@@ -689,7 +701,7 @@ window.LIST_FAMILIES = [
     order: ["match", "say", "cards", "spell"],
     config: { highlight: /sh|ch|th|wh|ck/i },
     modeConfig: {
-      say:   { blend: "start", blendLength: 0, theme: "race" },
+      say:   { blend: "start", blendLength: 0 },
       spell: { rule: DIGRAPH_RULE, sentences: DIGRAPH_SENTENCES, boxes: true }
     },
     lists: [{ n: 1,
@@ -703,6 +715,7 @@ window.LIST_FAMILIES = [
     title: "Silent e",
     pattern: "silent e",
     icon: "🔕",
+    glyph: "volume-x",
     section: "decode",
     note: "A silent e at the end makes the vowel say its name — hop becomes hope.",
     description: "Words that end in a silent e — make, bike, hope, cute.",
@@ -712,7 +725,7 @@ window.LIST_FAMILIES = [
     // The vowel, the consonant after it and the e: the unit the rule is about.
     config: { highlight: /[aeiou][^aeiou]e$/i },
     modeConfig: {
-      say:   { blend: "start", blendLength: 0, theme: "race" },
+      say:   { blend: "start", blendLength: 0 },
       spell: { rule: SILENT_E_RULE, sentences: SILENT_E_SENTENCES }
     },
     lists: [{ n: 1,
@@ -726,6 +739,7 @@ window.LIST_FAMILIES = [
     title: "ar / or / er",
     pattern: "r-controlled vowel",
     icon: "🚗",
+    glyph: "waypoints",
     section: "decode",
     note: "An r after a vowel changes its sound. er, ir and ur all sound the same.",
     description: "Words with ar, or, er, ir or ur — car, fork, her, bird, burn.",
@@ -734,7 +748,7 @@ window.LIST_FAMILIES = [
     order: ["match", "say", "cards", "spell"],
     config: { highlight: /ar|or|er|ir|ur/i },
     modeConfig: {
-      say:   { blend: "start", blendLength: 0, theme: "race" },
+      say:   { blend: "start", blendLength: 0 },
       spell: { rule: R_VOWEL_RULE, sentences: R_VOWEL_SENTENCES, boxes: true }
     },
     lists: [{ n: 1,
@@ -748,6 +762,7 @@ window.LIST_FAMILIES = [
     title: "Vowel Teams",
     pattern: "vowel team",
     icon: "⛵",
+    glyph: "users",
     section: "decode",
     note: "Two vowels side by side that make one sound — ai, ay, ee, ea, oa, ow.",
     description: "Words with ai, ay, ee, ea, oa or ow — rain, day, feet, team, boat, snow.",
@@ -756,7 +771,7 @@ window.LIST_FAMILIES = [
     order: ["match", "say", "cards", "spell"],
     config: { highlight: /ai|ay|ee|ea|oa|ow/i },
     modeConfig: {
-      say:   { blend: "start", blendLength: 0, theme: "race" },
+      say:   { blend: "start", blendLength: 0 },
       spell: { rule: VOWEL_TEAM_RULE, sentences: VOWEL_TEAM_SENTENCES, boxes: true }
     },
     lists: [{ n: 1,
@@ -770,6 +785,7 @@ window.LIST_FAMILIES = [
     title: "oi / oy",
     pattern: "vowel team oi/oy",
     icon: "🪙",
+    glyph: "coins",
     section: "decode",
     note: "One sound, two spellings. Read them, spell them, know them on sight, pick them out of a row.",
     description: "Words with the oi/oy sound — coin, join, annoy, royal.",
@@ -783,7 +799,7 @@ window.LIST_FAMILIES = [
     pages: { say: "oi-oy-words-game.html", spell: "spelling-oi-oy-game.html" },
     config: { highlight: /oi|oy/i },
     modeConfig: {
-      say:   { blend: "sound", sound: "OY", theme: "maze" },
+      say:   { blend: "sound", sound: "OY" },
       // Sound boxes: one input per SOUND. This is the list they were
       // invented for — a vowel team is exactly where the number of
       // sounds and the number of letters come apart.
@@ -812,6 +828,7 @@ window.LIST_FAMILIES = [
     title: "Endings",
     pattern: "word ending",
     icon: "🔚",
+    glyph: "flag",
     section: "decode",
     note: "Base words with an ending — -s, -es, -ed, -ing. The -ed can sound like /t/, /d/ or /id/.",
     description: "Words with -s, -es, -ed or -ing — jumps, wishes, jumped, landed, fishing.",
@@ -820,7 +837,7 @@ window.LIST_FAMILIES = [
     order: ["match", "say", "cards", "spell"],
     config: { highlight: /(?:ing|ed|es|s)$/i },
     modeConfig: {
-      say:   { blend: "start", blendLength: 0, theme: "race" },
+      say:   { blend: "start", blendLength: 0 },
       spell: { rule: ENDINGS_RULE }
     },
     lists: [{ n: 1,
@@ -835,6 +852,7 @@ window.LIST_FAMILIES = [
     title: "Multisyllable",
     pattern: "multisyllable",
     icon: "🏗️",
+    glyph: "blocks",
     section: "decode",
     note: "Two- and three-syllable words. The trick is taking them one chunk at a time.",
     description: "Two- and three-syllable words like napkin, picnic and fantastic.",
@@ -845,7 +863,7 @@ window.LIST_FAMILIES = [
     pages: { say: "multisyllable-words-game.html" },
     modeConfig: {
       say: {
-        blend: "start", blendLength: 0, theme: "race",
+        blend: "start", blendLength: 0,
         // "up set" is upset: see isMatchCore. This list only.
         join: true,
         /* "In your head", because the mic is live from the first sound.
@@ -886,6 +904,7 @@ window.LIST_FAMILIES = [
     title: "Red Words",
     pattern: "irregular",
     icon: "🃏",
+    glyph: "bookmark",
     section: "sight",
     note: "Ten screener lists of twenty sight words. Each list can be assigned as Say It, flash cards, Match it, or any mix.",
     description: "Words that break the rules — said, would, Wednesday. You learn these by sight.",
@@ -922,7 +941,7 @@ window.LIST_FAMILIES = [
     hints: { match: "No-mic option. Red words are for reading on sight; Match it gives the word by ear." },
     modeConfig: {
       say: {
-        blend: "start", blendLength: 0, theme: "race",
+        blend: "start", blendLength: 0,
         note: RED_NOTE_SAY, homophones: RED_HOMOPHONES, soundalikes: RED_SOUNDALIKES,
         intro: "Read each word out loud. The computer listens and tells you if you're right.<br>These are read by sight, so say the whole word."
       },
@@ -966,7 +985,8 @@ window.WORD_LISTS = (function(){
         function merge(src){ for(var k in src){ if(Object.prototype.hasOwnProperty.call(src, k)) cfg[k] = src[k]; } }
         merge(fam.config);
         merge(fam.modeConfig && fam.modeConfig[modeKey]);
-        if(!cfg.title) cfg.title = listTitle + (fam.modes.length > 1 ? " · " + mode.title : "") + " " + mode.icon;
+        if(!cfg.title) cfg.title = listTitle + (fam.modes.length > 1 ? " · " + mode.title : "");
+        if(!cfg.glyph) cfg.glyph = mode.glyph;
         if(!cfg.intro) cfg.intro = mode.intro;
 
         out.push({
@@ -979,6 +999,7 @@ window.WORD_LISTS = (function(){
           section: fam.section,
           page: page,
           icon: mode.icon,
+          glyph: mode.glyph,
           listTitle: listTitle,
           short: short,
           title: listTitle + " · " + mode.title,
@@ -1121,9 +1142,9 @@ window.WordLists = (function(){
        known. That distinction is the whole curriculum. */
     sectionsOf: function(){
       return [
-        { key:"decode", title:"🔤 Sounding It Out",
+        { key:"decode", title:"Sounding It Out",
           note:"Words you can build out of their sounds. Each game says if it needs a mic or headphones." },
-        { key:"sight",  title:"🃏 Red Words",
+        { key:"sight",  title:"Red Words",
           note:"The words that break the rules. There's nothing to sound out, so these are about knowing them on sight." }
       ];
     },

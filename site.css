@@ -139,6 +139,17 @@ button{font-family:inherit;cursor:pointer;border:none}
 .btn.ghost{background:transparent;color:var(--ink);border:2px solid var(--line);font-size:17px;padding:12px 22px}
 .btn.ghost:hover{border-color:var(--accent);filter:none}
 .btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+/* A button that is a link (end screen: Back to my games, Home) looks the same. */
+a.btn{display:inline-block;text-decoration:none;text-align:center}
+
+/* ---- line icons (icons.js) ----
+   Drawn in the colour of the text beside them, a little taller than the
+   x-height so they sit on the line like a letter. Sized in em, so a button
+   gets a button-sized icon and a tile gets a tile-sized one. */
+.ei-icon{width:1.15em;height:1.15em;flex:none;vertical-align:-.2em;margin-right:.5em}
+.ei-icon-solo{margin-right:0}
+/* After a page's h1 ("Say it" + microphone): smaller than the letters, in the accent colour. */
+.ei-icon-title{width:.7em;height:.7em;margin:0 0 0 .4em;vertical-align:.02em;color:var(--accent)}
 .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
 
 /* ---- home button (every page except the home page itself) ---- */
@@ -152,6 +163,7 @@ button{font-family:inherit;cursor:pointer;border:none}
   transition:border-color .15s ease;
 }
 .home:hover{border-color:var(--accent)}
+.home .ei-icon{margin-right:0}
 
 /* ---- panels ---- */
 .card{

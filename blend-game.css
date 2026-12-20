@@ -29,132 +29,28 @@ h1{font-size:clamp(28px,5vw,46px);margin:0 0 6px;letter-spacing:-.5px}
 .combo{font-size:12px;font-weight:800;letter-spacing:1px;text-transform:uppercase;
   color:var(--good);min-height:15px;line-height:15px}
 
-/* ---- progress track (race / maze themes) ---- */
-.track{position:relative;height:54px;margin-bottom:18px}
-
-.track-race .track-road{
-  position:absolute;left:0;right:0;top:50%;height:10px;transform:translateY(-50%);
-  background:var(--panel);border:1px solid var(--line);border-radius:99px;overflow:hidden;
+/* ---- progress track ----
+   One calm look for every game (GameCore.progress): a thin rail, a filled
+   part in the accent colour that grows as the round goes, and a small round
+   marker on the leading edge. No runner, no cartoon, no emoji — the old car
+   and vault run read as a children's game on a ninth grader's Chromebook.
+   The fill grows by width only. The marker is the fill's own ::after, so it
+   rides the edge without anything else moving. The rail is inset by the
+   marker's radius so the marker never hangs outside the card. */
+.track{position:relative;height:16px;margin:4px 0 20px}
+.track-rail{
+  position:absolute;left:8px;right:8px;top:50%;height:6px;transform:translateY(-50%);
+  background:var(--line);border-radius:99px;
 }
-.track-race .track-road::after{
-  content:"";position:absolute;inset:0;
-  background:repeating-linear-gradient(90deg,var(--muted) 0 10px,transparent 10px 20px);
-  opacity:.4;
-}
-/* The colored fill sits under the dashes, so both the runner's position
-   and the fill communicate distance covered — belt and suspenders for
-   whichever one a kid glances at first. */
-.track-race .track-fill{
+.track-fill{
   position:absolute;left:0;top:0;bottom:0;width:0;
-  background:linear-gradient(90deg,var(--accent),var(--good));
-  border-radius:99px;transition:width .4s ease;
+  background:var(--accent);border-radius:99px;
+  transition:width .4s ease;
 }
-.track-race .track-goal{position:absolute;right:2px;top:50%;transform:translateY(-50%);font-size:26px}
-.track-race .track-runner{
-  position:absolute;left:0;top:50%;transform:translate(-50%,-50%);
-  transition:left .4s ease;
-}
-.track-race .runner-icon{display:inline-block;animation:carbob .9s ease-in-out infinite}
-@keyframes carbob{
-  0%,100%{transform:translateY(0) rotate(0)}
-  50%{transform:translateY(-4px) rotate(-3deg)}
-}
-.track-race .runner-icon.boost{animation:carboost .55s ease}
-@keyframes carboost{
-  0%{transform:scale(1) rotate(0)}
-  50%{transform:scale(1.4) translateY(-12px) rotate(6deg)}
-  100%{transform:scale(1) rotate(0)}
-}
-/* Hand-drawn car — built facing right so there's no emoji-mirroring to get
-   wrong. Wheels spin continuously; speed lines behind it pulse on a loop
-   so it reads as moving even between steps. */
-.car-svg{width:56px;height:30px;display:block;overflow:visible}
-.car-body{fill:var(--accent);stroke:#7a4b06;stroke-width:1.2;stroke-linejoin:round}
-.car-glass{fill:#bfe9ff;opacity:.9}
-.car-stripe{fill:#1a1206;opacity:.55}
-.car-spoiler{fill:#1a1206}
-.car-shadow{fill:rgba(0,0,0,.35)}
-.car-svg .wheel circle{fill:#1a1206}
-.car-svg .wheel rect{fill:#9fb0c9}
-.car-svg .wheel{transform-box:fill-box;transform-origin:center;animation:wheelspin .6s linear infinite}
-@keyframes wheelspin{to{transform:rotate(360deg)}}
-.speedline{fill:var(--muted);opacity:0;animation:speedline 1s ease-in-out infinite}
-@keyframes speedline{
-  0%{opacity:0;transform:translateX(6px)}
-  30%{opacity:.6}
-  100%{opacity:0;transform:translateX(-10px)}
-}
-/* Dust puffs the car drops behind it on every step forward. */
-.track-race .dust{
-  position:absolute;top:50%;font-size:18px;pointer-events:none;
-  transform:translate(-90%,-30%) scale(.8);opacity:.85;
-  animation:dustfade .55s ease forwards;
-}
-@keyframes dustfade{
-  0%{opacity:.85;transform:translate(-90%,-20%) scale(.8)}
-  100%{opacity:0;transform:translate(-170%,-55%) scale(1.5)}
-}
-
-/* "maze" theme = a vault run: a ninja threading a laser corridor toward a
-   vault of diamonds. Fiction and finish (glow, motion) live entirely here —
-   the markup (blend-game.js and spell-game.js's own copy of it) only ever
-   supplies the path + these class names, so both engines pick up any look
-   change made in this file for free. */
-.maze-svg{width:100%;height:70px;display:block;overflow:visible}
-.track-maze{position:relative;border-radius:16px}
-/* A faint vault-light bloom behind the path sets the mood without
-   costing anything on the race side — .track-race never gets this rule.
-   The svg keeps its 6:1 box ("meet"), so at its 70px height the path is a
-   420px column in the middle of the track: the bloom is centred on that
-   column, and never wider than the track itself. */
-.track-maze::before{
-  content:"";position:absolute;top:-10px;bottom:-10px;left:50%;
-  width:calc(min(100%,420px) + 20px);transform:translateX(-50%);
-  border-radius:20px;pointer-events:none;
-  background:radial-gradient(ellipse at 50% 50%,rgba(255,201,77,.07),transparent 70%);
-}
-/* Corridor walls: dimmed on purpose (lower opacity, no glow of its own) so
-   the laser trail reads as the brightest thing on the track, same way the
-   race's road is a flat backdrop for its fill bar. */
-.maze-wall{fill:none;stroke:var(--panel2);stroke-width:20;stroke-linecap:round;stroke-linejoin:round;opacity:.7}
-/* Tight, even dashes read as a security-laser grid rather than a plain
-   dotted guideline. */
-.maze-path{fill:none;stroke:var(--muted);stroke-width:2;stroke-dasharray:2 6;stroke-linecap:round;stroke-linejoin:round;opacity:.5}
-/* The laser trail the ninja leaves lit behind them — same idea as the
-   race's fill bar (distance covered, lit as it's walked), rendered as a
-   glowing line instead of a straight fill. stroke-dasharray/offset are set
-   from JS once the path's real length is known; the glow and pulse are
-   pure CSS on top of that. */
-.maze-trail{
-  fill:none;stroke:var(--accent);stroke-width:5;stroke-linecap:round;stroke-linejoin:round;
-  transition:stroke-dashoffset .4s ease;
-  filter:drop-shadow(0 0 3px var(--accent)) drop-shadow(0 0 7px rgba(255,201,77,.55));
-  animation:laserpulse 1.8s ease-in-out infinite;
-}
-@keyframes laserpulse{
-  0%,100%{filter:drop-shadow(0 0 3px var(--accent)) drop-shadow(0 0 7px rgba(255,201,77,.55))}
-  50%{filter:drop-shadow(0 0 4px var(--accent)) drop-shadow(0 0 12px rgba(255,201,77,.8))}
-}
-.maze-goal{
-  font-size:26px;text-anchor:middle;dominant-baseline:central;
-  filter:drop-shadow(0 0 6px rgba(255,201,77,.65));
-  animation:vaultglint 1.6s ease-in-out infinite;
-}
-@keyframes vaultglint{0%,100%{filter:drop-shadow(0 0 4px rgba(255,201,77,.5))}50%{filter:drop-shadow(0 0 9px rgba(255,201,77,.85))}}
-.maze-runner{
-  font-size:23px;text-anchor:middle;dominant-baseline:central;
-  transition:x .4s ease,y .4s ease;
-  transform-box:fill-box;transform-origin:center;
-  animation:sneak .7s ease-in-out infinite;
-}
-/* A quick lean-and-recover instead of a symmetric wiggle — reads as a
-   stealthy dash forward rather than a twitchy idle animation. */
-@keyframes sneak{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(7deg) translateY(-1px)}}
-.maze-runner.boost{animation:vaultdash .55s ease}
-@keyframes vaultdash{
-  0%{transform:rotate(0) scale(1)}
-  50%{transform:rotate(-14deg) scale(1.6)}
-  100%{transform:rotate(0) scale(1)}
+.track-fill::after{
+  content:"";position:absolute;right:-8px;top:50%;width:16px;height:16px;margin-top:-8px;
+  border-radius:50%;background:var(--accent);
+  box-shadow:0 0 0 3px var(--bg);
 }
 
 /* ---- word card ---- */
@@ -174,7 +70,13 @@ h1{font-size:clamp(28px,5vw,46px);margin:0 0 6px;letter-spacing:-.5px}
   line-height:1.05;margin:6px 0 4px;
 }
 .word .blend{color:var(--accent)}
-.hint{color:var(--muted);font-size:15px;letter-spacing:2px;text-transform:uppercase;margin-bottom:20px}
+/* A direction ("Which word did you hear?", "Read it out loud", "The word
+   is"): a sentence, in sentence case, big enough to read without effort.
+   Capitals take away word shape, which is what a weak reader leans on, so
+   directions are never set in capitals or letter-spaced. The small uppercase
+   labels (.stat .lbl, .chip .kind, .marklbl, .tag) are a different job:
+   a one-word name on a number or a chip, not something to be read. */
+.hint{color:var(--muted);font-size:18px;line-height:1.4;margin-bottom:20px}
 
 .miclabel{font-size:19px;color:var(--muted);min-height:30px;margin-top:18px;line-height:1.5}
 .miclabel b{color:var(--ink)}
@@ -276,7 +178,7 @@ kbd,.kbd{background:var(--panel2);border:1px solid var(--line);border-bottom-wid
   position:absolute;left:50%;top:80px;transform:translate(-50%,-50%);
   font-size:52px;font-weight:800;pointer-events:none;opacity:0;
 }
-/* Milestone banner variant — clamp keeps "🔥 10 in a row!" on one line on a
+/* Milestone banner variant — clamp keeps "10 in a row!" on one line on a
    narrow Chromebook screen rather than growing past the card. */
 .popup.big{font-size:clamp(28px,7vw,44px);white-space:nowrap;text-shadow:0 4px 18px rgba(0,0,0,.5)}
 .popup.go{animation:pop 1s ease forwards}
@@ -338,13 +240,13 @@ h3{font-size:18px;color:var(--muted);margin:26px 0 2px;font-weight:600;letter-sp
 /* Respect users with animation turned off — every animated effect here is
    decorative; correctness is always also shown by color and text. */
 @media (prefers-reduced-motion: reduce){
-  .screen.on,.wordcard.wrong,.mic.listening,.track-race .runner-icon,.track-race .runner-icon.boost,
-  .maze-runner,.maze-runner.boost,.maze-trail,.maze-goal,
-  .car-svg .wheel,.speedline,.star{animation:none}
+  .screen.on,.wordcard.wrong,.mic.listening,.star{animation:none}
+  /* The progress fill still ends up in the right place; it just doesn't glide. */
+  .track-fill{transition:none}
   /* The cheer still shows, but as a plain fade: no travel, no scale. */
   .popup.go,.popup.big.go,.popup.miss.go{animation:popfade 1s ease forwards}
   .popup.big.go{animation-duration:1.4s}
   @keyframes popfade{0%,100%{opacity:0}20%,70%{opacity:1}}
   .star{opacity:1;transform:none}
-  .confetti-piece,.track-race .dust{display:none}
+  .confetti-piece{display:none}
 }

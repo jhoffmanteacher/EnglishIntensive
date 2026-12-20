@@ -537,7 +537,7 @@ window.GameCore = (function(){
      student sat at a mic that looked on and heard nothing. Now they
      stop and say why, as listen.js already did for the cards. */
   var MIC_FATAL = {
-    "not-allowed": "<b>Microphone blocked.</b> Click the 🔒 or 🎤 icon next to the web address. Turn the microphone on. Then reload this page.",
+    "not-allowed": "<b>Microphone blocked.</b> Click the lock icon or the mic icon next to the web address. Turn the microphone on. Then reload this page.",
     "audio-capture": "<b>No microphone found.</b> Plug in the headset.",
     "language-not-supported": "<b>This browser can't listen in English.</b> Ask your teacher."
   };
@@ -1109,7 +1109,7 @@ window.GameCore = (function(){
   }
   function readingViewToggle(){
     return '<button class="btn ghost" id="btnReadingView" type="button" aria-expanded="false" ' +
-           'aria-controls="rvPanel">👁 Reading view</button>';
+           'aria-controls="rvPanel">' + icon("eye") + 'Reading view</button>';
   }
 
   // Wires whatever readingViewButton() rendered. Safe to call on a page
@@ -2408,131 +2408,49 @@ window.GameCore = (function(){
     }, big ? 1500 : 1000);   // just past the 1.4s / 1s animations
   }
 
-  /* ---------------- progress graphic ----------------
-     Themed per game instead of a plain fill bar — same word-index percentage
-     drives both, just rendered differently. "race" slides a car along a
-     track toward a checkered flag; "maze" is a vault run, a runner threading
-     a neon laser corridor toward the prize. Every look lives in
-     blend-game.css; this only supplies the markup and the arithmetic, so a
-     change there reaches all four games for free.
+  /* ---------------- progress track ----------------
+     One calm look in every game: a thin rail, a fill in the accent colour
+     that grows as the round goes, and a small round marker on its leading
+     edge. It used to be a themed graphic — a car racing to a flag, a
+     ninja running a laser corridor — and a ninth grader on a Chromebook
+     read that as a game for small children. All of the look is in
+     blend-game.css (.track*); this supplies the markup and the arithmetic.
 
-     progress("maze", {goal:"🏆", runner:"✏️"}) — the two emoji are the only
-     thing a game may vary, so the spelling game can run a pencil at a trophy
-     while the matching game runs a ninja at a diamond. */
-  var MAZE_PATH = "M20,85 L150,85 L150,15 L300,15 L300,85 L450,85 L450,15 L580,15";
+     The fill grows by width alone (the marker is its ::after), and the
+     whole thing is aria-hidden: the "Word 3/10" tile beside it is what a
+     screen reader gets, so nothing is lost by hiding the drawing.
 
-  function progress(theme, opts){
-    opts = opts || {};
-    var isMaze = theme === "maze";
-    var goal = opts.goal || (isMaze ? "💎" : "🏁");
-    var runner = opts.runner || "🥷";
-    var mazeLen = null;    // cached path length, measured on first update
-    var lastPct = null;    // last % drawn, so the race can drop dust behind it
-
+     progress() takes no theme now. The engines used to pass "race" or
+     "maze" (and a `theme` in word-lists.js); both are gone. */
+  function progress(){
     function markup(){
-      if(isMaze){
-        return `
-    <div class="track track-maze">
-      <svg viewBox="0 0 600 100" preserveAspectRatio="xMidYMid meet" class="maze-svg" aria-hidden="true">
-        <path class="maze-wall" d="${MAZE_PATH}"></path>
-        <path class="maze-path" d="${MAZE_PATH}"></path>
-        <path id="mazeTrail" class="maze-trail" d="${MAZE_PATH}"></path>
-        <text class="maze-goal" x="580" y="15">${goal}</text>
-        <text id="mazeRunner" class="maze-runner" x="20" y="85">${runner}</text>
-      </svg>
-    </div>`;
-      }
-      // A hand-drawn car instead of the 🚗 emoji — emoji "automobile" glyphs
-      // face left in every major vendor set, and mirroring one with CSS looks
-      // slightly off (reversed shading/details). Drawing it ourselves means
-      // it's simply built facing right, with spinning wheels for extra life.
-      return `
-    <div class="track track-race">
-      <div class="track-road"><i class="track-fill" id="uiTrackFill"></i></div>
-      <div class="track-goal">${goal}</div>
-      <div class="track-runner" id="uiRunner">
-        <span class="runner-icon">
-          <svg viewBox="0 0 64 34" class="car-svg" aria-hidden="true">
-            <ellipse class="car-shadow" cx="34" cy="30" rx="26" ry="3"></ellipse>
-            <rect class="speedline" x="-4" y="10" width="9" height="2.5" rx="1.2"></rect>
-            <rect class="speedline" x="-8" y="17" width="11" height="2.5" rx="1.2" style="animation-delay:.2s"></rect>
-            <rect class="speedline" x="-4" y="24" width="7" height="2.5" rx="1.2" style="animation-delay:.4s"></rect>
-            <path class="car-body" d="M6,26 L6,18 Q6,14 10,14 L18,14 L24,5 L38,5 L46,13 L54,13 Q60,13 60,19 L60,26 Z"></path>
-            <rect class="car-spoiler" x="3" y="10" width="10" height="3" rx="1"></rect>
-            <polygon class="car-glass" points="23,13 27,7 37,7 42,13"></polygon>
-            <rect class="car-stripe" x="30" y="5" width="5" height="21"></rect>
-            <g class="wheel">
-              <circle cx="18" cy="27" r="6"></circle>
-              <rect x="17" y="21" width="2" height="4"></rect>
-            </g>
-            <g class="wheel">
-              <circle cx="48" cy="27" r="6"></circle>
-              <rect x="47" y="21" width="2" height="4"></rect>
-            </g>
-          </svg>
-        </span>
-      </div>
-    </div>`;
+      return '<div class="track" aria-hidden="true">' +
+               '<div class="track-rail"><i class="track-fill" id="uiTrackFill"></i></div>' +
+             '</div>';
     }
-
-    // Dust puffs the car drops behind it on every step forward.
-    function spawnDust(leftPct){
-      var track = document.querySelector(".track-race");
-      if(!track) return;
-      var d = document.createElement("span");
-      d.className = "dust";
-      d.textContent = "💨";
-      d.style.left = leftPct + "%";
-      track.appendChild(d);
-      setTimeout(function(){ d.remove(); }, 550);
-    }
-
     function update(pct){
-      if(isMaze){
-        // mazeTrail shares the maze-path's "d", so its length doubles as the
-        // guide path's length — one <path> query covers both.
-        var path = document.getElementById("mazeTrail"),
-            mover = document.getElementById("mazeRunner");
-        if(!path || !mover) return;
-        if(mazeLen === null){ mazeLen = path.getTotalLength(); path.style.strokeDasharray = mazeLen; }
-        var covered = pct/100 * mazeLen;
-        var pt = path.getPointAtLength(covered);
-        mover.setAttribute("x", pt.x);
-        mover.setAttribute("y", pt.y);
-        path.style.strokeDashoffset = mazeLen - covered;
-      } else {
-        var r = document.getElementById("uiRunner"), fill = document.getElementById("uiTrackFill");
-        // The car stops short of the flag until the round is actually over,
-        // so it never looks finished while there are words left.
-        var shown = Math.min(pct, 94);
-        if(lastPct !== null && pct > lastPct) spawnDust(Math.min(lastPct, 94));
-        if(r) r.style.left = shown + "%";
-        if(fill) fill.style.width = Math.min(pct, 100) + "%";
-      }
-      lastPct = pct;
+      var fill = document.getElementById("uiTrackFill");
+      if(!fill) return;
+      var p = Math.max(0, Math.min(100, Number(pct) || 0));
+      fill.style.width = p + "%";
     }
+    return { markup: markup, update: update };
+  }
 
-    // A little flourish on every 5-streak milestone — the same "boost" class
-    // works for both themes, since each one's CSS defines its own keyframes.
-    function celebrate(){
-      var el;
-      if(isMaze) el = document.getElementById("mazeRunner");
-      else {
-        var wrap = document.getElementById("uiRunner");
-        el = wrap && wrap.querySelector(".runner-icon");
-      }
-      if(!el) return;
-      el.classList.remove("boost");
-      void el.getBoundingClientRect();   // restart the animation
-      el.classList.add("boost");
-      setTimeout(function(){ el.classList.remove("boost"); }, 550);
-    }
+  /* ---------------- line icons ----------------
+     icons.js (Lucide, ISC) draws them; this is the way the engines ask,
+     so a page that doesn't load icons.js shows no icon rather than
+     throwing. The label beside an icon always says the same thing in words. */
+  function icon(name, cls){
+    return window.EIIcons ? window.EIIcons.svg(name, cls) : "";
+  }
 
-    // Back to the start line, so a replayed round doesn't inherit the last
-    // one's dust trail.
-    function reset(){ lastPct = null; }
-
-    return { markup: markup, update: update, celebrate: celebrate, reset: reset };
+  /* Where the page's own Home link goes, for the end screen's "Back to my
+     games". Read off the link rather than written again, so whatever the
+     link carries (a preview, say) goes along with it. */
+  function homeHref(){
+    var a = document.querySelector("a.home");
+    return (a && a.getAttribute("href")) || "index.html";
   }
 
   /* ---------------- style injection ----------------
@@ -2555,6 +2473,13 @@ window.GameCore = (function(){
     var who = window.EIAuth && window.EIAuth.uid && window.EIAuth.uid();
     return kind + "Comeback:" + (who ? who + ":" : "") + listId;
   }
+
+  /* The page's Home link gets its house icon here, so it is not repeated in
+     twenty pages' HTML. The link reads "Home" with or without it. */
+  (function(){
+    var a = document.querySelector && document.querySelector("a.home");
+    if(a && !a.querySelector(".ei-icon")) a.insertAdjacentHTML("afterbegin", icon("house", "ei-icon-solo"));
+  })();
 
   return {
     comboMultiplier: comboMultiplier,
@@ -2635,6 +2560,8 @@ window.GameCore = (function(){
     confettiBurst: confettiBurst,
     popup: popup,
     progress: progress,
+    icon: icon,
+    homeHref: homeHref,
     injectStyle: injectStyle
   };
 })();
