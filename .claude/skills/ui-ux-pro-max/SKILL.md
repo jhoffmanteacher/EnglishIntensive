@@ -1,12 +1,14 @@
 ---
 name: ui-ux-pro-max
 description: "Third-party UI/UX design reference (nextlevelbuilder/ui-ux-pro-max-skill v2.15.0, MIT): a local search over styles, palettes, font pairings, 141 UX and accessibility guidelines, icons and charts. Use when designing, restyling or reviewing how a page or console view LOOKS or is interacted with (layout, colour, type, spacing, focus, motion). Not for logic, data or audio work."
+disable-model-invocation: true
 ---
 
 # UI/UX Pro Max - Design Intelligence
 
 ## In this repo (read first; these win over anything below)
 
+- Opt-in only: Claude never picks this skill on its own. Jonathan runs it by name (`/ui-ux-pro-max`). For new pages or full redesigns, `ui-design-lite` is the default.
 - Third-party skill, vendored 2026-12-20 from github.com/nextlevelbuilder/ui-ux-pro-max-skill (commit 80fd422, MIT, `LICENSE.txt`), copied unchanged from the guitar-class repo's copy. Python 3 stdlib only; reads local CSVs; no network, no installs, no hooks. Tests, the data validator and three unused JSON catalogs were left out.
 - **Jonathan (2026-12-20, set for the guitar site and carried over here): use this skill for reviews and suggestions only. Keep the existing colours, fonts and layout unless he asks for a change.** A finding that would change them goes to him as a suggestion, never as an edit.
 - Its results are suggestions. CLAUDE.md and `README.md` win. Students are 9th-10th graders in reading intervention: every visual stays age-respectful (no grade labels, no elementary-coded imagery or "playful kids" styles), and student directions stay short, plain and never a decoding challenge. Don't take the skill's suggested copy or microcopy for student text. No emoji-vs-icon rework of existing UI without Jonathan.
