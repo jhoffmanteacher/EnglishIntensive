@@ -68,8 +68,8 @@
    student with no sequence — one component draws it, pickerHtml(). It is one
    section per family, because that is the only kind of entry the
    registry has:
-     one list      a line of mode checkboxes — "Blend Words: 🎤 Say it ·
-                   🃏 Cards · 🎯 Match it".
+     one list      a line of mode checkboxes — "Blend Words: Say it ·
+                   Cards · Match it".
      many lists    a grid: one row per list with a few of its words as a
                    reminder, one column per mode, with row and column
                    "all" toggles, because "lists 1–4 as flash cards"
@@ -1498,7 +1498,7 @@
      column toggles, so "lists 1-4 as flash cards" is four clicks rather
      than eight. A family with ONE list has nothing to put in the rows,
      so it collapses to a line of mode checkboxes: "Blend Words:
-     🎤 Say it · 🃏 Cards · 🎯 Match it".
+     Say it · Cards · Match it".
 
      scopeId  "student" — stamped on every input so scopeSelection()
               reads this picker and no other
@@ -1552,9 +1552,9 @@
         var head = modes.map(function(m){
           // A retired column has no "all": it can be unticked, never filled.
           if(retiredMode(fam.key, m.key)){
-            return '<th class="retiredHead" title="' + RETIRED_TIP + '">' + esc(m.icon + " " + m.title) + "</th>";
+            return '<th class="retiredHead" title="' + RETIRED_TIP + '">' + esc(m.title) + "</th>";
           }
-          return "<th" + hintAttr(fam.key, m.key) + ">" + esc(m.icon + " " + m.title) +
+          return "<th" + hintAttr(fam.key, m.key) + ">" + esc(m.title) +
             '<button type="button" class="pkMini" data-pk-col="' + sc + "|" + esc(fam.key) + "|" + esc(m.key) +
             '" title="Tick or untick every list for ' + esc(m.title) + '">all</button></th>';
         }).join("");
@@ -1578,13 +1578,13 @@
           if(!id) return "";
           var ret = WordLists.isRetired(id);
           return '<label class="check' + (ret ? " retiredBox" : "") + '"' +
-            (ret ? ' title="' + RETIRED_TIP + '"' : "") + ">" + box(id) + "<span>" + esc(m.icon + " " + m.title) +
+            (ret ? ' title="' + RETIRED_TIP + '"' : "") + ">" + box(id) + "<span>" + esc(m.title) +
             '<span class="sub2">' + WordLists.wordsOf(id).length + " words" +
             (WordLists.needsOf(fam.key, m.key) ? " · " + esc(WordLists.needsOf(fam.key, m.key)) : "") + "</span></span></label>";
         }).join("") + "</div>";
       }
 
-      return '<div class="pkSection"><div class="pkHead"><h3>' + esc(fam.icon + " " + fam.title) + "</h3>" +
+      return '<div class="pkSection"><div class="pkHead"><h3>' + esc(fam.title) + "</h3>" +
         '<span class="muted tiny">' + esc(fam.note) + "</span>" + famTools(fam) + "</div>" + body + "</div>";
     }).join("");
 
@@ -2844,7 +2844,7 @@
     var byFam = {};
     lists.forEach(function(x){ (byFam[x.family.key] = byFam[x.family.key] || []).push(x); });
     var opts = WordLists.families().filter(function(f){ return byFam[f.key]; }).map(function(f){
-      return '<optgroup label="' + esc(f.icon + " " + f.title) + '">' + byFam[f.key].map(function(x){
+      return '<optgroup label="' + esc(f.title) + '">' + byFam[f.key].map(function(x){
         return '<option value="' + esc(x.key) + '"' + (x.key === ui.addKey ? " selected" : "") + ">" + esc(x.title) + "</option>";
       }).join("") + "</optgroup>";
     }).join("");
@@ -3448,7 +3448,7 @@
       var ls = Adaptive.summarize(st);
       if(!ls.attempts) return "";
       var total = WordLists.wordsOf(l.id).length;
-      return "<tr><td>" + esc(l.icon + " " + l.title) + "</td>" +
+      return "<tr><td>" + esc(l.title) + "</td>" +
         '<td class="num">' + ls.attempts + "</td>" +
         '<td class="num">' + accCell(ls.accuracy) + "</td>" +
         '<td class="num">' + ls.mastered + " / " + total +
@@ -3473,7 +3473,7 @@
     }).join("");
 
     var fluency = fluencyRows(s).map(function(r){
-      return "<tr><td>" + esc(r.list.icon + " " + r.list.listTitle) + "</td>" +
+      return "<tr><td>" + esc(r.list.listTitle) + "</td>" +
         '<td class="sparkcell">' + sparkline(r.runs) + "</td>" +
         '<td class="num"><b>' + r.sum.latest + "</b></td>" +
         '<td class="num">' + r.sum.best + "</td>" +
@@ -4230,7 +4230,7 @@
       var chips = c.teachers.map(function(t){
         var locked = linkedHere && (isLinkedTo(t) || t === me);
         return '<span class="pill"' + (locked ? ' title="Linked co-teachers share the classes they made"' : "") + ">" + esc(teacherName(t)) +
-          (locked ? " 🔗" : "") +
+          (locked ? " (linked)" : "") +
           (mineToo && c.teachers.length > 1 && !locked
             ? ' <button type="button" class="pkMini" data-unco="' + esc(id) + "|" + esc(t) + '" title="Remove ' + esc(teacherName(t)) + ' from this class">×</button>'
             : "") + "</span>";
@@ -4266,7 +4266,7 @@
     $("tBody").innerHTML =
       '<div class="panel" id="tClasses"><div class="panelHead"><h2>' + (admin ? "Classes" : "Your classes") + "</h2>" +
         '<div class="panelHeadR"><span class="muted tiny">' + (onRoster ? onRoster + " on the roster now" : "nothing imported yet") + "</span>" +
-        '<button class="btn sm" id="tImport">📋 Import roster</button></div></div>' +
+        '<button class="btn sm" id="tImport">Import roster</button></div></div>' +
         '<p class="note">Everyone on a class sees its students. A class never changes what a student sees.</p>' +
         (cards ? '<div class="clsList">' + cards + "</div>" : '<div class="empty">No classes yet.</div>') +
         '<div class="rowActions clsCreate"><input class="txt" id="tAddClass" placeholder="New class, e.g. P3 Intensive" aria-label="New class name"> ' +
@@ -5152,7 +5152,7 @@
           }).join(" ") + "</div></div>";
       }).join("");
       var ways = W.offeredModesOf(f.key).map(function(m){
-        return '<span class="pill">' + esc(m.icon) + " " + esc(m.title) + "</span>";
+        return '<span class="pill">' + esc(m.title) + "</span>";
       }).join("");
       return '<section class="panel wlFam" id="wl-' + esc(f.key) + '" data-wlfam="' + esc(f.key) + '">' +
         "<h2>" + esc(f.title) + ' <span class="wlCount">' +

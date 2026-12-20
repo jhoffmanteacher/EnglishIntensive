@@ -35,7 +35,7 @@
  * doesn't offer the toggle at all.
  *
  *   CardGame.start({
- *     title: "Red Words 🃏",
+ *     title: "Red Words",   // glyph: "layers" puts a line icon after it
  *     intro: "…",                       // HTML ok
  *     note:  "<p>What a red word is…</p>",       // optional micro-lesson
  *     decks: [{ name:"List 1", words:["you","should", …] }, …],
@@ -66,7 +66,7 @@ window.CardGame = (function(){
   var MIX_SIZE = 20;        // cards in the engine's "Mixed" deck
 
   /* ---- speed ----
-     FAST_MS is the "⚡ fast" pill: read without hesitation. It is a lower
+     FAST_MS is the "fast" pill: read without hesitation. It is a lower
      bar than adaptive.js's SLOW_MS threshold on purpose — there is a wide
      middle where a student is neither quick nor working it out, and
      saying nothing is the right thing to say about it.
@@ -265,7 +265,7 @@ window.CardGame = (function(){
      scheduler acts on quietly and the student never gets told, because
      being told would make the next card slower, not faster. */
   .fastpill{
-    display:inline-block;margin-top:10px;padding:4px 12px;border-radius:99px;
+    display:inline-block;align-self:center;margin-top:10px;padding:4px 12px;border-radius:99px;
     background:rgba(255,201,77,.16);border:1px solid rgba(255,201,77,.42);
     color:var(--accent);font-size:14px;font-weight:800;letter-spacing:.4px;
   }
@@ -338,11 +338,11 @@ window.CardGame = (function(){
     return `
   <section id="s-start" class="screen on">
     <div class="card">
-      <h1>${cfg.title}</h1>
+      <h1>${cfg.title}${Core.icon(cfg.glyph, "ei-icon-title")}</h1>
       <p class="sub">${cfg.intro}</p>
       <div id="compatWarn" class="warn" style="display:none"></div>
       ${cfg.note ? `<div class="note"><div class="tag">Good to know</div>${cfg.note}</div>` : ""}
-      <button class="btn ghost" id="btnDirections" type="button" style="margin-bottom:16px">🔊 Read directions aloud</button>
+      <button class="btn ghost" id="btnDirections" type="button" style="margin-bottom:16px">${Core.icon("volume-2")}Read directions aloud</button>
       <ol class="steps">${cfg.split ? `
         <li>Click <b>between</b> letters to split the word.</li>
         <li>Press <kbd>Enter</kbd>.</li>` : `
@@ -357,9 +357,9 @@ window.CardGame = (function(){
       <div class="row" style="margin-top:26px">
         <button class="btn" id="btnStart">Start game</button>
         <button class="btn ghost" id="btnShuffle">Shuffle: <span id="shufLbl">On</span></button>
-        <button class="btn ghost" id="btnListen" style="display:none">🎤 Listen: <span id="lisLbl">Off</span></button>
-        <button class="btn ghost" id="btnComeback" style="display:none">🔁 Words you missed (<span id="cbCount">0</span>)</button>
-        <button class="btn ghost" id="btnSpeed" style="display:none">⚡ Speed round (<span id="spCount">0</span>)</button>
+        <button class="btn ghost" id="btnListen" style="display:none">${Core.icon("mic")}Listen: <span id="lisLbl">Off</span></button>
+        <button class="btn ghost" id="btnComeback" style="display:none">${Core.icon("repeat")}Words you missed (<span id="cbCount">0</span>)</button>
+        <button class="btn ghost" id="btnSpeed" style="display:none">${Core.icon("zap")}Speed round (<span id="spCount">0</span>)</button>
       </div>
       <p class="listennote" id="listenNote" hidden></p>
     </div>
@@ -386,7 +386,7 @@ window.CardGame = (function(){
             <div class="hint">The word is</div>
             <div class="word" id="uiWordBack"></div>
             <div class="facehint" id="uiBackHint">Did you read it right?</div>
-            <div class="fastpill" id="uiFast" hidden>⚡ fast</div>
+            <div class="fastpill" id="uiFast" hidden>${Core.icon("zap")}fast</div>
             <div class="heardline" id="uiHeard" hidden></div>
           </div>
         </div>
@@ -394,15 +394,15 @@ window.CardGame = (function(){
     </div>
 
     <div class="rate" id="rateRow" tabindex="-1" role="group" aria-label="Rate yourself" style="outline:none">
-      <button class="btn" id="btnFlip" type="button">🔄 Flip the card</button>
+      <button class="btn" id="btnFlip" type="button">${Core.icon("rotate-cw")}Flip the card</button>
       <button class="btn yes" id="btnGot" type="button" style="display:none">✓ Got it<span class="key">1</span></button>
       <button class="btn no" id="btnMiss" type="button" style="display:none">✗ Not yet<span class="key">2</span></button>
     </div>
     <div class="keyhint" style="margin-top:14px" id="uiKeyhint">Press <kbd>Space</kbd> to flip the card.</div>
 
     <div class="toolbar">
-      <button class="btn ghost" id="btnHear" type="button" style="display:none">🔊 Hear it again</button>
-      <button class="btn ghost" id="btnSelf" type="button" style="display:none">🎙 Hear yourself</button>
+      <button class="btn ghost" id="btnHear" type="button" style="display:none">${Core.icon("volume-2")}Hear it again</button>
+      <button class="btn ghost" id="btnSelf" type="button" style="display:none">${Core.icon("mic")}Hear yourself</button>
       <button class="btn ghost" id="btnSkip" type="button">Skip ▸</button>
       <button class="btn ghost" id="btnQuit" type="button">End game</button>
     </div>
@@ -411,7 +411,7 @@ window.CardGame = (function(){
   <section id="s-end" class="screen">
     <div class="card">
       <div class="stars" id="uiStars" aria-hidden="true"></div>
-      <h2 id="uiTitle">Nice work! 🎉</h2>
+      <h2 id="uiTitle">Nice work!</h2>
       <p class="sub" id="uiSummary"></p>
       <div class="hud" style="margin-bottom:0">
         <div class="stat"><div class="lbl">Score</div><div class="val" id="uiFScore">0</div></div>
@@ -425,6 +425,7 @@ window.CardGame = (function(){
       </div>
       <div class="row" style="margin-top:26px">
         <button class="btn" id="btnAgain">Play again</button>
+        <a class="btn ghost" id="btnHomeEnd" href="index.html">Back to my games</a>
         <button class="btn ghost" id="btnRetryMissed">Practice missed words</button>
         <button class="btn ghost" id="btnPick">Pick another list</button>
       </div>
@@ -533,7 +534,7 @@ window.CardGame = (function(){
       })(d.words) };
     });
     if(DECKS.length > 1){
-      CHOICES.push({ name: "🎲 Mixed", count: Math.min(MIX_SIZE, ALL.length), mixed: true,
+      CHOICES.push({ name: "Mixed", count: Math.min(MIX_SIZE, ALL.length), mixed: true,
                      build: function(){ return sampleWords(ALL, MIX_SIZE); } });
       CHOICES.push({ name: "All words", count: ALL.length,
                      build: function(){ return ALL.slice(); } });
@@ -571,14 +572,15 @@ window.CardGame = (function(){
       }catch(e){}
     }
 
-    // A car running a dashed track toward the checkered flag.
-    var prog = Core.progress("race");
+    // The one calm progress track every game shares (GameCore.progress).
+    var prog = Core.progress();
 
     Core.injectStyle(STYLE_ID, STYLE);
     var mount = document.getElementById(cfg.mount || "app");
     mount.className = "wrap";
     mount.innerHTML = shell({
       title: cfg.title,
+      glyph: cfg.glyph,
       // The split steps (and the "Read directions aloud" text, which is read
       // from those steps) only appear when the shell is told this is Split
       // it; the plain-cards default intro would also be wrong for it.
@@ -783,7 +785,7 @@ window.CardGame = (function(){
         // No self-rating: the split is either right or it isn't, so the
         // only button is the one that checks it.
         $("btnFlip").style.display = flipped ? "none" : "";
-        $("btnFlip").textContent = "✂️ Check the split";
+        $("btnFlip").innerHTML = Core.icon("scissors") + "Check the split";
         $("btnGot").style.display  = "none";
         $("btnMiss").style.display = "none";
         $("btnHear").style.display = (flipped && SPEAK) ? "" : "none";
@@ -923,7 +925,6 @@ window.CardGame = (function(){
       missed = []; mastered = []; busy = false;
       fastCount = 0;
       ctxTick = 0;
-      prog.reset();
       show("s-play");
       render();
     }
@@ -1023,8 +1024,7 @@ window.CardGame = (function(){
         $("uiStreak").textContent = streak;
         renderCombo();
         if(milestone){
-          prog.celebrate();
-          Core.popup($("popup"), "🔥 " + streak + " in a row!", "#ffc94d", true);
+          Core.popup($("popup"), streak + " in a row!", "#ffc94d", true);
           Core.confettiBurst($("cardStage"), 18);
           snd.combo();
         } else {
@@ -1104,8 +1104,7 @@ window.CardGame = (function(){
         $("uiStreak").textContent = streak;
         renderCombo();
         if(milestone){
-          prog.celebrate();
-          Core.popup($("popup"), "🔥 " + streak + " in a row!", "#ffc94d", true);
+          Core.popup($("popup"), streak + " in a row!", "#ffc94d", true);
           Core.confettiBurst($("cardStage"), 18);
           snd.combo();
         } else {
@@ -1155,10 +1154,10 @@ window.CardGame = (function(){
       $("uiFFast").textContent = fastCount + " of " + queue.length;
       var pct = queue.length ? Math.round(right/queue.length*100) : 0;
       var perfect = queue.length > 0 && right === queue.length;
-      $("uiTitle").textContent = perfect ? "Perfect round! 🏆"
-                               : pct >= 90 ? "You know these! 🏆"
-                               : pct >= 70 ? "Nice work! 🎉"
-                               : "Good practice! 💪";
+      $("uiTitle").textContent = perfect ? "Perfect round!"
+                               : pct >= 90 ? "You know these!"
+                               : pct >= 70 ? "Nice work!"
+                               : "Good practice!";
       /* "On sight" is true of real words flipped and rated. It is not true
          of Split it (the student marks a split, and "right" means the
          split matched), or of made-up words (nobody can know one on
@@ -1186,7 +1185,9 @@ window.CardGame = (function(){
         $("btnRetryMissed").style.display = "none";
       }
       $("btnPick").style.display = CHOICES.length > 1 ? "" : "none";
-      if(pct >= 70) Core.confettiBurst($("s-end").querySelector(".card"), pct >= 90 ? 26 : 16);
+      // Confetti only for a perfect round: a good one is already marked by its stars.
+      if(perfect) Core.confettiBurst($("s-end").querySelector(".card"), 26);
+      $("btnHomeEnd").href = Core.homeHref();
       snd.win();
       $("btnAgain").focus();
     }
@@ -1302,7 +1303,7 @@ window.CardGame = (function(){
           listenOn = false;
           try{ localStorage.setItem("cardListen", "0"); }catch(e){}
           renderListen();
-          listenNote("<b>Microphone blocked.</b> Click the 🔒 or 🎤 icon next to the web address. " +
+          listenNote("<b>Microphone blocked.</b> Click the lock icon or the mic icon next to the web address. " +
                      "Turn the microphone on. Then reload this page. The cards work fine without it.", true);
         } else if(name === "network"){
           listenOn = false;

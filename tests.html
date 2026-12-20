@@ -52,6 +52,7 @@
   </table>
 </div>
 
+<script src="icons.js"></script>
 <script src="game-core.js"></script>
 <script src="blend-game.js"></script>
 <script src="spell-game.js"></script>
@@ -4134,20 +4135,55 @@
     try{ localStorage.removeItem(key); }catch(e){}
   })();
 
-  // ---- the progress graphic both themes share ----
+  // ---- the progress track every game shares ----
   (function(){
-    var race = Core.progress("race"), maze = Core.progress("maze", {goal:"🏆", runner:"✏️"});
-    eq("race markup carries the track and the runner",
-      /track-race/.test(race.markup()) && /id="uiRunner"/.test(race.markup()), true);
-    eq("maze markup carries the path and the runner",
-      /track-maze/.test(maze.markup()) && /id="mazeRunner"/.test(maze.markup()), true);
-    eq("a game may set the maze's two icons", /🏆/.test(maze.markup()) && /✏️/.test(maze.markup()), true);
-    eq("the maze defaults to the vault icons", /💎/.test(Core.progress("maze").markup()), true);
-    eq("an unknown theme falls back to the race", /track-race/.test(Core.progress("nope").markup()), true);
-    // update/celebrate must be safe with none of it on the page
-    race.update(50); race.celebrate(); race.reset();
-    maze.update(50); maze.celebrate(); maze.reset();
-    eq("progress calls are harmless when the markup isn't mounted", true, true);
+    var prog = Core.progress();
+    var html = prog.markup();
+    eq("the track is a rail with a fill in it", /class="track"/.test(html) && /class="track-rail"/.test(html) && /id="uiTrackFill"/.test(html), true);
+    eq("the track is hidden from a screen reader (the Word 3/10 tile says it)", /class="track" aria-hidden="true"/.test(html), true);
+    eq("the track carries no emoji and no runner art",
+      /[\u2600-\u27BF\uD83C-\uDBFF]/.test(html) || /runner|maze|race|car-svg|<svg|<text/i.test(html), false);
+    // update() is safe with none of it on the page
+    prog.update(50);
+    var host = document.createElement("div");
+    host.innerHTML = html;
+    document.body.appendChild(host);
+    var fill = host.querySelector("#uiTrackFill");
+    eq("the fill starts empty", fill.style.width, "");
+    prog.update(0);   eq("at the first word the fill is empty", fill.style.width, "0%");
+    prog.update(40);  eq("the fill grows as the round goes", fill.style.width, "40%");
+    var grew = parseFloat(fill.style.width);
+    prog.update(70);  eq("…and keeps growing when a word is right", parseFloat(fill.style.width) > grew, true);
+    prog.update(250); eq("it never passes full", fill.style.width, "100%");
+    prog.update(-5);  eq("or goes below empty", fill.style.width, "0%");
+    prog.update(NaN); eq("a bad number reads as empty", fill.style.width, "0%");
+    eq("the old runner calls are gone", typeof prog.celebrate + "/" + typeof prog.reset, "undefined/undefined");
+    host.remove();
+  })();
+
+  // ---- line icons ----
+  (function(){
+    var I = window.EIIcons;
+    eq("icons.js is loaded", !!I, true);
+    var mic = I.svg("mic", "extra");
+    eq("an icon is a line drawing in the text colour", /stroke="currentColor"/.test(mic) && /fill="none"/.test(mic) && /stroke-width="2"/.test(mic), true);
+    eq("an icon is hidden from a screen reader", /aria-hidden="true"/.test(mic), true);
+    eq("an icon takes a size class", /class="ei-icon extra"/.test(mic), true);
+    eq("an unknown icon is nothing, not 'undefined'", I.svg("no-such-icon"), "");
+    eq("a class can't break out of the attribute", /^<svg class="ei-icon [\w -]*" viewBox/.test(I.svg("mic", '"><script>')) && I.svg("mic", '"><script>').indexOf("<script") === -1, true);
+    eq("GameCore.icon is the same drawing", Core.icon("mic"), I.svg("mic"));
+    var W5 = window.WordLists, bad = [];
+    Object.keys(W5.MODES).forEach(function(k){ if(!I.has(W5.MODES[k].glyph)) bad.push("mode " + k); });
+    window.LIST_FAMILIES.forEach(function(f){ if(!I.has(f.glyph)) bad.push("family " + f.key); });
+    eq("every mode and family names an icon that exists", bad.join(","), "");
+    var glyphs = window.LIST_FAMILIES.map(function(f){ return f.glyph; });
+    eq("every family has its own icon", glyphs.filter(function(g, i){ return glyphs.indexOf(g) === i; }).length, glyphs.length);
+    var seen = [];
+    window.WORD_LISTS.forEach(function(l){ if(!/^[a-z-]+$/.test(l.glyph || "")) seen.push(l.id); });
+    eq("every list entry carries its mode's icon name", seen.join(","), "");
+    eq("a game's title has no emoji in it", window.WORD_LISTS.filter(function(l){ return /[\u2600-\u27BF\uD83C-\uDBFF]/.test(l.config.title); }).length, 0);
+    eq("the shelf titles have no emoji", W5.sectionsOf().filter(function(s){ return /[\u2600-\u27BF\uD83C-\uDBFF]/.test(s.title); }).length, 0);
+    eq("Back to my games defaults to the home page", Core.homeHref(), "index.html");
   })();
 
   // ---- shuffle keeps every word ----
@@ -6936,7 +6972,7 @@
       var leaks = [];
       fams.forEach(function(f){
         var pills = Array.prototype.map.call(body.querySelectorAll('[data-wlfam="' + f.key + '"] .wlModes .pill'), function(p){ return p.textContent; });
-        eq(f.key + " shows its offered ways to play", pills.join("|"), W4.offeredModesOf(f.key).map(function(m){ return m.icon + " " + m.title; }).join("|"));
+        eq(f.key + " shows its offered ways to play", pills.join("|"), W4.offeredModesOf(f.key).map(function(m){ return m.title; }).join("|"));
         (f.retired || []).forEach(function(k){ if(pills.join("|").indexOf(W4.modeOf(k).title) !== -1) leaks.push(f.key + ":" + k); });
       });
       eq("a retired way to play is not shown", leaks.join(","), "");

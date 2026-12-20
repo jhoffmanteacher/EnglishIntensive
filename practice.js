@@ -217,7 +217,7 @@ window.EIPractice = (function(){
       // page is — but they come from several families now, so the label
       // on each option has to name its family. "List 3" alone was enough
       // when the page only ever served the red words; it isn't now.
-      var mode = WordLists.modeOf(lists[0].mode) || { icon:"", title:"" };
+      var mode = WordLists.modeOf(lists[0].mode) || { glyph:"", title:"" };
       var order = {};
       WordLists.families().forEach(function(f, i){ order[f.key] = i; });
       var sorted = lists.slice().sort(function(a, b){
@@ -249,7 +249,7 @@ window.EIPractice = (function(){
       mount.className = "";
       mount.innerHTML =
         '<div class="eiChooser">' +
-          "<h1>" + esc(mode.icon + " " + mode.title) + "</h1>" +
+          "<h1>" + esc(mode.title) + iconOf(mode.glyph, "ei-icon-title") + "</h1>" +
           (assigned.length
             ? '<p class="sub">Which list do you want to practice?</p>' +
               '<div class="pick">' + assigned.map(opt).join("") + "</div>"
@@ -261,6 +261,11 @@ window.EIPractice = (function(){
       console.error(e);
       EIAuth.fail("Something went wrong", "The page couldn't start. Reload and try again.");
     });
+  }
+
+  // A line icon (icons.js), or nothing if that file isn't on the page.
+  function iconOf(name, cls){
+    return window.EIIcons ? window.EIIcons.svg(name, cls) : "";
   }
 
   function esc(s){
@@ -471,7 +476,7 @@ window.EIPractice = (function(){
     d.className = "tile tileFamily";
 
     var icon = document.createElement("div");
-    icon.className = "icon"; icon.textContent = fam.icon || first.icon;
+    icon.className = "icon"; icon.innerHTML = iconOf(fam.glyph || first.glyph);
     var title = document.createElement("h2");
     title.textContent = first.listTitle;
     var p = document.createElement("p");
@@ -503,7 +508,7 @@ window.EIPractice = (function(){
         ? "<b>" + sum.mastered + "</b> of " + total + " solid" + (sum.struggling ? " · " + sum.struggling + " shaky" : "")
         : "Not started yet";
       row.innerHTML =
-        '<span class="gIcon">' + esc(m.icon) + "</span>" +
+        '<span class="gIcon">' + iconOf(m.glyph) + "</span>" +
         '<span class="gMeta"><span class="gTitle"><span class="gName">' + esc(m.title) + "</span>" +
           (WordLists.needsOf(l.family, m.key) ? ' <span class="gNeeds">' + esc(WordLists.needsOf(l.family, m.key)) + "</span>" : "") + "</span>" +
         '<span class="gProg">' + prog + "</span></span>" +

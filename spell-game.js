@@ -12,7 +12,7 @@
  *      the micro-lesson is half the game, not decoration.
  *
  *   SpellGame.start({
- *     title: "Spell it: oi / oy ⌨️",
+ *     title: "Spell it: oi / oy",   // glyph: "keyboard" puts a line icon after it
  *     rule:  "<b>oy</b> at the end… <b>oi</b> in the middle…",   // HTML ok
  *     highlight: /oi|oy/i,        // optional — gilds the pattern in the
  *     words: ["coin","annoy", ...]  //          end screen's missed list
@@ -192,14 +192,14 @@ window.SpellGame = (function(){
     return `
   <section id="s-start" class="screen on">
     <div class="card">
-      <h1>${cfg.title}</h1>
+      <h1>${cfg.title}${Core.icon(cfg.glyph, "ei-icon-title")}</h1>
       <p class="sub">${cfg.intro}</p>
       <div id="compatWarn" class="warn" style="display:none"></div>
       <div class="rule">
         <div class="tag">The rule</div>
         ${cfg.rule}
       </div>
-      <button class="btn ghost" id="btnDirections" type="button" style="margin-bottom:16px">🔊 Read directions aloud</button>
+      <button class="btn ghost" id="btnDirections" type="button" style="margin-bottom:16px">${Core.icon("volume-2")}Read directions aloud</button>
       <ol class="steps">
         <li>Put on your <b>headphones</b>.</li>
         <li>${cfg.hasSentences === "all"
@@ -229,7 +229,7 @@ window.SpellGame = (function(){
     <div class="wordcard" id="wordCard">
       <div class="popup" id="popup"></div>
       <div class="hint" id="uiHint">Type the word you hear</div>
-      <div class="word typed" id="uiWord"><span class="ghost">🔊</span></div>
+      <div class="word typed" id="uiWord"><span class="ghost">${Core.icon("volume-2", "ei-icon-solo")}</span></div>
       <form class="spellform" id="spellForm" autocomplete="off">
         <!-- One of these two is used, never both: cfg.boxes swaps the
              single box for a row of sound boxes. The <form> and its
@@ -245,7 +245,7 @@ window.SpellGame = (function(){
     </div>
 
     <div class="toolbar">
-      <button class="btn ghost" id="btnHear" type="button">🔊 Say it again</button>
+      <button class="btn ghost" id="btnHear" type="button">${Core.icon("volume-2")}Say it again</button>
       <button class="btn ghost" id="btnSkip" type="button">Skip ▸</button>
       <button class="btn ghost" id="btnQuit" type="button">End game</button>
     </div>
@@ -254,7 +254,7 @@ window.SpellGame = (function(){
   <section id="s-end" class="screen">
     <div class="card">
       <div class="stars" id="uiStars" aria-hidden="true"></div>
-      <h2 id="uiTitle">Nice work! 🎉</h2>
+      <h2 id="uiTitle">Nice work!</h2>
       <p class="sub" id="uiSummary"></p>
       <div class="hud" style="margin-bottom:0">
         <div class="stat"><div class="lbl">Score</div><div class="val" id="uiFScore">0</div></div>
@@ -267,6 +267,7 @@ window.SpellGame = (function(){
       </div>
       <div class="row" style="margin-top:26px">
         <button class="btn" id="btnAgain">Play again</button>
+        <a class="btn ghost" id="btnHomeEnd" href="index.html">Back to my games</a>
         <button class="btn ghost" id="btnRetryMissed">Practice missed words</button>
       </div>
     </div>
@@ -313,15 +314,15 @@ window.SpellGame = (function(){
       try{ onResult(word, !!correct, tryCount|0); }catch(e){}
     }
 
-    // A vault run with the spelling game's own icons: a pencil heading for
-    // the trophy.
-    var prog = Core.progress("maze", { goal: "🏆", runner: "✏️" });
+    // The one calm progress track every game shares (GameCore.progress).
+    var prog = Core.progress();
 
     Core.injectStyle(STYLE_ID, STYLE);
     var mount = document.getElementById(cfg.mount || "app");
     mount.className = "wrap";
     mount.innerHTML = shell({
       title: cfg.title,
+      glyph: cfg.glyph,
       intro: cfg.intro || "Listen to the word.<br>Then type it.",
       rule: cfg.rule || "",
       count: WORDS.length,
@@ -469,7 +470,7 @@ window.SpellGame = (function(){
     // land that isn't the box they are about to type in again.
     function renderTyped(){
       var v = readAnswer();
-      $("uiWord").innerHTML = v ? escapeHtml(v) : '<span class="ghost">🔊</span>';
+      $("uiWord").innerHTML = v ? escapeHtml(v) : '<span class="ghost">' + Core.icon("volume-2", "ei-icon-solo") + '</span>';
     }
 
     /* ---------------- sound boxes ----------------
@@ -580,7 +581,7 @@ window.SpellGame = (function(){
         buildBoxes(queue[idx]);
         wireBoxes(queue[idx]);
       }
-      $("uiWord").innerHTML = '<span class="ghost">🔊</span>';
+      $("uiWord").innerHTML = '<span class="ghost">' + Core.icon("volume-2", "ei-icon-solo") + '</span>';
       $("uiHint").textContent = "Type the word you hear";
       $("uiScore").textContent = score;
       $("uiStreak").textContent = streak;
@@ -599,7 +600,6 @@ window.SpellGame = (function(){
     function startGame(list){
       queue = shuffleOn ? shuffled(list) : list.slice();
       idx = 0; score = 0; streak = 0; best = 0; right = 0; missed = []; tries = 0; busy = false;
-      prog.reset();
       show("s-play");
       render();
     }
@@ -637,10 +637,10 @@ window.SpellGame = (function(){
       $("uiFStreak").textContent = best;
       var pct = queue.length ? Math.round(right/queue.length*100) : 0;
       var perfect = queue.length > 0 && right === queue.length;
-      $("uiTitle").textContent = perfect ? "Perfect round! 🏆"
-                               : pct >= 90 ? "Spelling master! 🏆"
-                               : pct >= 70 ? "Nice work! 🎉"
-                               : "Good practice! 💪";
+      $("uiTitle").textContent = perfect ? "Perfect round!"
+                               : pct >= 90 ? "Spelling master!"
+                               : pct >= 70 ? "Nice work!"
+                               : "Good practice!";
       $("uiSummary").textContent = "You spelled " + right + " of " + queue.length + " words correctly (" + pct + "%).";
 
       Core.renderStars($("uiStars"), pct);
@@ -659,7 +659,9 @@ window.SpellGame = (function(){
         block.style.display = "none";
         $("btnRetryMissed").style.display = "none";
       }
-      if(pct >= 70) Core.confettiBurst($("s-end").querySelector(".card"), pct >= 90 ? 26 : 16);
+      // Confetti only for a perfect round: a good one is already marked by its stars.
+      if(perfect) Core.confettiBurst($("s-end").querySelector(".card"), 26);
+      $("btnHomeEnd").href = Core.homeHref();
       snd.win();
       if(onFinish && queue.length){ try{ onFinish({ right: right, total: queue.length }); }catch(e){} }
       // Enter should keep working without touching the mouse — the round is
@@ -687,8 +689,7 @@ window.SpellGame = (function(){
       $("uiStreak").textContent = streak;
       renderCombo();
       if(milestone){
-        prog.celebrate();
-        Core.popup($("popup"), "🔥 " + streak + " in a row!", "#ffc94d", true);
+        Core.popup($("popup"), streak + " in a row!", "#ffc94d", true);
         Core.confettiBurst($("wordCard"), 18);
         snd.combo();
       } else {

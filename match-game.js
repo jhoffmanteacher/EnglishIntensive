@@ -9,7 +9,7 @@
  * room.
  *
  *   MatchGame.start({
- *     title: "Red Words: Match it 🎯",
+ *     title: "Red Words: Match it",   // glyph: "target" puts a line icon after it
  *     intro: "…",
  *     note:  "<p>…</p>",                          // optional micro-lesson
  *     choices: 6,                                 // tiles per word (default 6)
@@ -221,10 +221,9 @@ window.MatchGame = (function(){
      Deliberately not a .wordcard: there is no word to show here, and a big
      empty card where every other game puts the word reads as something
      failed to load. */
-  /* The maze SVG stands 70px tall inside a 54px .track, and the games that
-     use it park it above a .wordcard whose padding swallows the overflow.
-     There's no card here, so the panel makes the room itself. */
-  .listen{position:relative;text-align:center;margin:30px 0 20px}
+  /* No card here (the track above it sits straight on the page), so the
+     panel makes its own room. */
+  .listen{position:relative;text-align:center;margin:18px 0 20px}
   .speakbtn{
     background:var(--accent);color:#1a1206;font-family:inherit;font-weight:800;
     font-size:clamp(19px,3.4vw,24px);padding:18px 34px;border-radius:20px;
@@ -289,11 +288,11 @@ window.MatchGame = (function(){
     return `
   <section id="s-start" class="screen on">
     <div class="card">
-      <h1>${cfg.title}</h1>
+      <h1>${cfg.title}${Core.icon(cfg.glyph, "ei-icon-title")}</h1>
       <p class="sub">${cfg.intro}</p>
       <div id="compatWarn" class="warn" style="display:none"></div>
       ${cfg.note ? `<div class="note"><div class="tag">Good to know</div>${cfg.note}</div>` : ""}
-      <button class="btn ghost" id="btnDirections" type="button" style="margin-bottom:16px">🔊 Read directions aloud</button>
+      <button class="btn ghost" id="btnDirections" type="button" style="margin-bottom:16px">${Core.icon("volume-2")}Read directions aloud</button>
       <ol class="steps">
         <li>Put on your <b>headphones</b>.</li>
         <li>Listen to the word.</li>
@@ -307,7 +306,7 @@ window.MatchGame = (function(){
       <div class="row" style="margin-top:26px">
         <button class="btn" id="btnStart">Start game</button>
         <button class="btn ghost" id="btnShuffle">Shuffle: <span id="shufLbl">On</span></button>
-        <button class="btn ghost" id="btnComeback" style="display:none">🔁 Words you missed (<span id="cbCount">0</span>)</button>
+        <button class="btn ghost" id="btnComeback" style="display:none">${Core.icon("repeat")}Words you missed (<span id="cbCount">0</span>)</button>
       </div>
     </div>
   </section>
@@ -323,7 +322,7 @@ window.MatchGame = (function(){
     <div class="listen">
       <div class="popup" id="popup"></div>
       <div class="hint">Which word did you hear?</div>
-      <button class="speakbtn" id="btnHear" type="button">🔊 Hear it again</button>
+      <button class="speakbtn" id="btnHear" type="button">${Core.icon("volume-2")}Hear it again</button>
       <div class="miclabel" id="uiMsg" aria-live="polite">Listen, then click the word.</div>
     </div>
 
@@ -339,7 +338,7 @@ window.MatchGame = (function(){
   <section id="s-end" class="screen">
     <div class="card">
       <div class="stars" id="uiStars" aria-hidden="true"></div>
-      <h2 id="uiTitle">Nice work! 🎉</h2>
+      <h2 id="uiTitle">Nice work!</h2>
       <p class="sub" id="uiSummary"></p>
       <div class="hud" style="margin-bottom:0">
         <div class="stat"><div class="lbl">Score</div><div class="val" id="uiFScore">0</div></div>
@@ -352,6 +351,7 @@ window.MatchGame = (function(){
       </div>
       <div class="row" style="margin-top:26px">
         <button class="btn" id="btnAgain">Play again</button>
+        <a class="btn ghost" id="btnHomeEnd" href="index.html">Back to my games</a>
         <button class="btn ghost" id="btnRetryMissed">Practice missed words</button>
         <button class="btn ghost" id="btnPick">Pick another list</button>
       </div>
@@ -390,20 +390,21 @@ window.MatchGame = (function(){
       })(d.words) };
     });
     if(DECKS.length > 1){
-      PICKS.push({ name: "🎲 Mixed", count: Math.min(MIX_SIZE, ALL.length),
+      PICKS.push({ name: "Mixed", count: Math.min(MIX_SIZE, ALL.length),
                    build: function(){ return sampleWords(ALL, MIX_SIZE); } });
       PICKS.push({ name: "All words", count: ALL.length,
                    build: function(){ return ALL.slice(); } });
     }
 
-    // A vault run: a ninja threading a laser corridor toward the diamonds.
-    var prog = Core.progress("maze", { goal: "💎", runner: "🥷" });
+    // The one calm progress track every game shares (GameCore.progress).
+    var prog = Core.progress();
 
     Core.injectStyle(STYLE_ID, STYLE);
     var mount = document.getElementById(cfg.mount || "app");
     mount.className = "wrap";
     mount.innerHTML = shell({
       title: cfg.title,
+      glyph: cfg.glyph,
       intro: cfg.intro || "The computer says a word — click the one that matches.",
       note: cfg.note || "",
       hasPicker: PICKS.length > 1,
@@ -416,8 +417,7 @@ window.MatchGame = (function(){
     var queue = [], idx = 0, score = 0, streak = 0, best = 0, right = 0;
     var missed = [], mastered = [], tries = 0, busy = false;
     var repeats = 0;       // how many times this word has been replayed
-    var mazeLen = null;    // cached path length for the progress runner
-    var pending = null;    // the timer that moves on to the next word
+        var pending = null;    // the timer that moves on to the next word
     var replay = null;     // the slow re-say after a first miss; a skip must cancel it
     var pendingList = null;   // a one-off list (comeback / missed words) to run instead of the deck
     var deckIdx = 0;
@@ -600,7 +600,6 @@ window.MatchGame = (function(){
       pool = queue.length >= TILES ? queue : ALL;
       idx = 0; score = 0; streak = 0; best = 0; right = 0;
       missed = []; mastered = []; tries = 0; busy = false;
-      prog.reset();
       show("s-play");
       render();
     }
@@ -647,8 +646,7 @@ window.MatchGame = (function(){
       $("uiStreak").textContent = streak;
       renderCombo();
       if(milestone){
-        prog.celebrate();
-        Core.popup($("popup"), "🔥 " + streak + " in a row!", "#ffc94d", true);
+        Core.popup($("popup"), streak + " in a row!", "#ffc94d", true);
         Core.confettiBurst($("s-play"), 18);
         snd.combo();
       } else {
@@ -712,10 +710,10 @@ window.MatchGame = (function(){
       $("uiFStreak").textContent = best;
       var pct = queue.length ? Math.round(right/queue.length*100) : 0;
       var perfect = queue.length > 0 && right === queue.length;
-      $("uiTitle").textContent = perfect ? "Perfect round! 🏆"
-                               : pct >= 90 ? "Sharp eyes! 🏆"
-                               : pct >= 70 ? "Nice work! 🎉"
-                               : "Good practice! 💪";
+      $("uiTitle").textContent = perfect ? "Perfect round!"
+                               : pct >= 90 ? "Sharp eyes!"
+                               : pct >= 70 ? "Nice work!"
+                               : "Good practice!";
       $("uiSummary").textContent = "You matched " + right + " of " + queue.length + " words (" + pct + "%).";
 
       Core.renderStars($("uiStars"), pct);
@@ -735,7 +733,9 @@ window.MatchGame = (function(){
         $("btnRetryMissed").style.display = "none";
       }
       $("btnPick").style.display = PICKS.length > 1 ? "" : "none";
-      if(pct >= 70) Core.confettiBurst($("s-end").querySelector(".card"), pct >= 90 ? 26 : 16);
+      // Confetti only for a perfect round: a good one is already marked by its stars.
+      if(perfect) Core.confettiBurst($("s-end").querySelector(".card"), 26);
+      $("btnHomeEnd").href = Core.homeHref();
       snd.win();
       $("btnAgain").focus();
     }

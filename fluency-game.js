@@ -13,7 +13,7 @@
  * correct words per minute.
  *
  *   FluencyGame.start({
- *     title: "Blend Words ⏱",
+ *     title: "Blend Words",   // glyph: "timer" adds a line icon after it
  *     words: ["soft","golf", …],
  *     phonetic: true,                  // made-up words only — see spokenMatch
  *     target: 60                       // CWPM worth three stars
@@ -211,11 +211,11 @@ window.FluencyGame = (function(){
     return `
   <section id="s-start" class="screen on">
     <div class="card">
-      <h1>${cfg.title}</h1>
+      <h1>${cfg.title}${Core.icon(cfg.glyph, "ei-icon-title")}</h1>
       <p class="sub">${cfg.intro}</p>
       <div id="compatWarn" class="warn" style="display:none"></div>
       ${cfg.note ? `<div class="note"><div class="tag">Good to know</div>${cfg.note}</div>` : ""}
-      <button class="btn ghost" id="btnDirections" type="button" style="margin-bottom:16px">🔊 Read directions aloud</button>
+      <button class="btn ghost" id="btnDirections" type="button" style="margin-bottom:16px">${Core.icon("volume-2")}Read directions aloud</button>
       <ol class="steps">
         <li>Put on <b>headphones with a mic</b>.</li>
         <li>Click <b>Allow</b> for the mic.</li>
@@ -235,7 +235,7 @@ window.FluencyGame = (function(){
        that ordering is the thing worth duplicating. -->
   <section id="s-check" class="screen">
     <div class="card">
-      <h1>Mic check 🎙️</h1>
+      <h1>Mic check</h1>
       <p class="sub">Say your name out loud. The bar should jump past the line and turn green.</p>
       <div id="checkWarn" class="warn" style="display:none"></div>
       <div class="meter"><i id="meterFill"></i><span class="mark"></span></div>
@@ -269,7 +269,7 @@ window.FluencyGame = (function(){
   <section id="s-end" class="screen">
     <div class="card">
       <div class="stars" id="uiStars" aria-hidden="true"></div>
-      <h2 id="uiTitle">Nice work! 🎉</h2>
+      <h2 id="uiTitle">Nice work!</h2>
       <div class="bignum" id="uiRate">0<small>correct words per minute</small></div>
       <div class="delta" id="uiDelta" hidden></div>
       <p class="sub" id="uiSummary" style="margin-top:14px"></p>
@@ -285,7 +285,7 @@ window.FluencyGame = (function(){
       </div>
       <div class="row" style="margin-top:26px">
         <button class="btn" id="btnAgain">Go again</button>
-        <a class="btn ghost" href="index.html" id="btnHome">Home</a>
+        <a class="btn ghost" id="btnHomeEnd" href="index.html">Back to my games</a>
       </div>
     </div>
   </section>
@@ -306,6 +306,7 @@ window.FluencyGame = (function(){
     mount.className = "wrap";
     mount.innerHTML = shell({
       title: cfg.title,
+      glyph: cfg.glyph,
       intro: cfg.intro || "Read out loud. The computer follows along.",
       note: cfg.note || ""
     });
@@ -584,10 +585,10 @@ window.FluencyGame = (function(){
 
       show("s-end");
       Core.renderStars($("uiStars"), stars >= 3 ? 95 : stars === 2 ? 75 : stars === 1 ? 55 : 10);
-      $("uiTitle").textContent = stars >= 3 ? "Smooth reading! 🏆"
-                               : stars === 2 ? "Getting quicker! 🎉"
-                               : stars === 1 ? "Good run! 💪"
-                               : "Keep practicing 🙂";
+      $("uiTitle").textContent = stars >= 3 ? "Smooth reading!"
+                               : stars === 2 ? "Getting quicker!"
+                               : stars === 1 ? "Good run!"
+                               : "Keep practicing";
       $("uiRate").firstChild.nodeValue = String(rate);
       $("uiFRight").textContent = okCount;
       $("uiFWrong").textContent = noCount;
@@ -643,7 +644,9 @@ window.FluencyGame = (function(){
         block.style.display = "none";
       }
 
-      if(stars >= 2) Core.confettiBurst($("s-end").querySelector(".card"), stars >= 3 ? 26 : 16);
+      // Confetti only for a perfect run (top stars, nothing missed); the stars mark a good one.
+      if(stars >= 3 && noCount === 0) Core.confettiBurst($("s-end").querySelector(".card"), 26);
+      $("btnHomeEnd").href = Core.homeHref();
       snd.win();
       if(unsaved){
         pending = [];
@@ -817,7 +820,7 @@ window.FluencyGame = (function(){
         meterSay("quiet", "Too quiet — talk louder, or move the mic closer to your mouth.");
       } else if(meterPeak < 88){
         fill.style.background = "var(--good)";
-        meterSay("good", "<b>That's the level 👍</b> You're ready.");
+        meterSay("good", "<b>That's the level.</b> You're ready.");
       } else {
         fill.style.background = "var(--bad)";
         meterSay("loud", "A little too loud — move the mic away from your mouth a bit.");
@@ -863,7 +866,7 @@ window.FluencyGame = (function(){
         var name = err && err.name;
         $("checkWarn").style.display = "block";
         $("checkWarn").innerHTML = (name === "NotAllowedError" || name === "SecurityError")
-          ? "<b>Microphone blocked.</b> Click the 🔒 or 🎤 icon next to the web address. Turn the microphone on. Then reload this page."
+          ? "<b>Microphone blocked.</b> Click the lock icon or the mic icon next to the web address. Turn the microphone on. Then reload this page."
           : "<b>No microphone found.</b> Plug in the headset, then reload this page.";
         $("meterMsg").textContent = "";
         $("btnPlay").disabled = false;

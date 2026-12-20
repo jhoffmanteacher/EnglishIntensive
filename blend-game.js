@@ -5,7 +5,7 @@
  * always-on microphone, speech matching — lives here.
  *
  *   BlendGame.start({
- *     title: "Starting Blends 🎤",
+ *     title: "Starting Blends",   // glyph: "mic" puts a line icon after it
  *     blend: "start",              // "start" or "end"
  *     words: ["blip","crop", ...]
  *   });
@@ -230,10 +230,10 @@ window.BlendGame = (function(){
     return `
   <section id="s-start" class="screen on">
     <div class="card">
-      <h1>${cfg.title}</h1>
+      <h1>${cfg.title}${Core.icon(cfg.glyph, "ei-icon-title")}</h1>
       <p class="sub">${cfg.intro}</p>
       <div id="compatWarn" class="warn" style="display:none"></div>
-      <button class="btn ghost" id="btnDirections" type="button" style="margin-bottom:16px">🔊 Read directions aloud</button>
+      <button class="btn ghost" id="btnDirections" type="button" style="margin-bottom:16px">${Core.icon("volume-2")}Read directions aloud</button>
       <ol class="steps">${cfg.selfCheck ? `
         <li><b>Read</b> the word out loud.</li>
         <li>Press <b>Check</b>. Click it, or press <kbd>Space</kbd>.</li>
@@ -249,7 +249,7 @@ window.BlendGame = (function(){
         <!-- Only rendered once there's actually a deck to practise — see
              renderComeback(). Sits next to Start game because it's another
              way to start a round, not a setting. -->
-        <button class="btn ghost" id="btnComeback" style="display:none">🔁 Words you missed (<span id="cbCount">0</span>)</button>
+        <button class="btn ghost" id="btnComeback" style="display:none">${Core.icon("repeat")}Words you missed (<span id="cbCount">0</span>)</button>
         <button class="btn ghost" id="btnShuffle">Shuffle: <span id="shufLbl">On</span></button>
         ${cfg.selfCheck ? "" : `<button class="btn ghost" id="btnVoice">Voice: <span id="voiceLbl">On</span></button>`}
       </div>
@@ -258,7 +258,7 @@ window.BlendGame = (function(){
 
   ${cfg.selfCheck ? "" : `<section id="s-check" class="screen">
     <div class="card">
-      <h1>Mic check 🎙️</h1>
+      <h1>Mic check</h1>
       <p class="sub">Say your name out loud. The bar should jump past the line and turn green.</p>
       <div id="checkWarn" class="warn" style="display:none"></div>
       <div class="meter"><i id="meterFill"></i><span class="mark"></span></div>
@@ -298,8 +298,8 @@ window.BlendGame = (function(){
     </div>
 
     <div class="toolbar">${cfg.selfCheck ? "" : `
-      <button class="btn ghost" id="btnHear">🔊 Hear it</button>
-      <button class="btn ghost" id="btnSelf" style="display:none">🎙 Hear yourself</button>`}
+      <button class="btn ghost" id="btnHear">${Core.icon("volume-2")}Hear it</button>
+      <button class="btn ghost" id="btnSelf" style="display:none">${Core.icon("mic")}Hear yourself</button>`}
       <button class="btn ghost" id="btnSkip">Skip ▸</button>
       <button class="btn ghost" id="btnQuit">End game</button>
     </div>
@@ -308,7 +308,7 @@ window.BlendGame = (function(){
   <section id="s-end" class="screen">
     <div class="card">
       <div class="stars" id="uiStars" aria-hidden="true"></div>
-      <h2 id="uiTitle">Nice work! 🎉</h2>
+      <h2 id="uiTitle">Nice work!</h2>
       <p class="sub" id="uiSummary"></p>
       <div class="hud" style="margin-bottom:0">
         <div class="stat"><div class="lbl">Score</div><div class="val" id="uiFScore">0</div></div>
@@ -321,6 +321,7 @@ window.BlendGame = (function(){
       </div>
       <div class="row" style="margin-top:26px">
         <button class="btn" id="btnAgain">Play again</button>
+        <a class="btn ghost" id="btnHomeEnd" href="index.html">Back to my games</a>
         <button class="btn ghost" id="btnRetryMissed">Practice missed words</button>
       </div>
     </div>
@@ -358,7 +359,6 @@ window.BlendGame = (function(){
     // kept configurable so a future str/spl/scr game can pass 3 without
     // touching this file.
     var blendLength = cfg.blendLength === undefined ? 2 : cfg.blendLength;
-    var theme = cfg.theme === "maze" ? "maze" : "race";
     /* speak: false (the nonsense list) — the computer never says the word.
        A synthesiser handed "vab" guesses at it, so every place this game
        says the word — Hear it, the H key, the reveal, the tap-to-hear,
@@ -372,9 +372,8 @@ window.BlendGame = (function(){
        the mic-check screen is never built), so no future edit can open a
        recogniser on a list that is checked by the student. */
     var SELF_CHECK = !!cfg.selfCheck;
-    // "race" is a car on a dashed track; "maze" is a vault run — a ninja
-    // threading a laser corridor toward a vault of diamonds.
-    var prog = Core.progress(theme);
+    // The one calm progress track every game shares (GameCore.progress).
+    var prog = Core.progress();
     // "sound" mode (cfg.blend === "sound"): the target phoneme (e.g. "OY"
     // for oi/oy) can land anywhere in the word instead of a fixed start/end
     // position — see findPhonemeSeq. cfg.highlight is the regex used to show
@@ -422,9 +421,9 @@ window.BlendGame = (function(){
     mount.className = "wrap";
     mount.innerHTML = shell({
       title: cfg.title,
+      glyph: cfg.glyph,
       intro: cfg.intro || "Say each word out loud.<br>The computer tells you if you're right.",
       words: WORDS,
-      theme: theme,
       selfCheck: SELF_CHECK,
       progress: prog.markup()
     });
@@ -717,7 +716,7 @@ window.BlendGame = (function(){
         meterSay("quiet", "Too quiet — talk louder, or move the mic closer to your mouth.");
       } else if(meterPeak < 88){
         fill.style.background = "var(--good)";
-        meterSay("good", "<b>That's the level 👍</b> You're ready.");
+        meterSay("good", "<b>That's the level.</b> You're ready.");
       } else {
         fill.style.background = "var(--bad)";
         meterSay("loud", "A little too loud — move the mic away from your mouth a bit.");
@@ -765,7 +764,7 @@ window.BlendGame = (function(){
         var name = err && err.name;
         $("checkWarn").style.display = "block";
         $("checkWarn").innerHTML = (name === "NotAllowedError" || name === "SecurityError")
-          ? "<b>Microphone blocked.</b> Click the 🔒 or 🎤 icon next to the web address. Turn the microphone on. Then reload this page."
+          ? "<b>Microphone blocked.</b> Click the lock icon or the mic icon next to the web address. Turn the microphone on. Then reload this page."
           : "<b>No microphone found.</b> Plug in the headset, then reload this page.";
         $("meterMsg").textContent = "";
         // Don't dead-end the student — the game shows its own mic message too.
@@ -918,8 +917,7 @@ window.BlendGame = (function(){
         $("uiStreak").textContent = streak;
         renderCombo();
         if(milestone){
-          prog.celebrate();
-          Core.popup($("popup"), "🔥 " + streak + " in a row!", "#ffc94d", true);
+          Core.popup($("popup"), streak + " in a row!", "#ffc94d", true);
           Core.confettiBurst($("wordCard"), 18);
           snd.combo();
         } else {
@@ -946,7 +944,6 @@ window.BlendGame = (function(){
       queue = shuffleOn ? shuffled(list) : list.slice();
       idx = 0; score = 0; streak = 0; best = 0; right = 0; missed = []; missKind = {}; mastered = []; tries = 0; busy = false;
       unheard = 0;
-      prog.reset();
       show("s-play");
       micOn = !SELF_CHECK && !!SR;   // mic is on for the whole game from here (never, in a self-check)
       // A fresh try: a mic still broken says so again. A connection that
@@ -987,11 +984,11 @@ window.BlendGame = (function(){
       $("uiFStreak").textContent = best;
       var pct = total ? Math.round(right/total*100) : 0;
       var perfect = total > 0 && right === total;
-      $("uiTitle").textContent = !total ? (SELF_CHECK ? "Good practice! 💪" : "Mic problem")
-                               : perfect ? "Perfect round! 🏆"
-                               : pct >= 90 ? "Great reading! 🏆"
-                               : pct >= 70 ? "Nice work! 🎉"
-                               : "Good practice! 💪";
+      $("uiTitle").textContent = !total ? (SELF_CHECK ? "Good practice!" : "Mic problem")
+                               : perfect ? "Perfect round!"
+                               : pct >= 90 ? "Great reading!"
+                               : pct >= 70 ? "Nice work!"
+                               : "Good practice!";
       $("uiSummary").textContent = [
         total ? (SELF_CHECK ? "You read " + right + " of " + total + " words right (" + pct + "%)."
                             : "You said " + right + " of " + total + " words correctly (" + pct + "%).") : "",
@@ -1026,7 +1023,9 @@ window.BlendGame = (function(){
         block.style.display = "none";
         $("btnRetryMissed").style.display = "none";
       }
-      if(pct >= 70) Core.confettiBurst($("s-end").querySelector(".card"), pct >= 90 ? 26 : 16);
+      // Confetti only for a perfect round: a good one is already marked by its stars.
+      if(perfect) Core.confettiBurst($("s-end").querySelector(".card"), 26);
+      $("btnHomeEnd").href = Core.homeHref();
       if(total) snd.win();
       if(onFinish && total){ try{ onFinish({ right: right, total: total }); }catch(e){} }
       $("btnAgain").focus();
@@ -1068,11 +1067,10 @@ window.BlendGame = (function(){
       $("uiStreak").textContent = streak;
       renderCombo();
       if(milestone){
-        // The full celebration: runner boost, big banner, confetti in the
+        // The full celebration: big banner, confetti in the
         // word card (it's already position:relative + overflow:hidden), and
         // a fanfare instead of the ordinary correct-beep.
-        prog.celebrate();
-        Core.popup($("popup"), "🔥 " + streak + " in a row!", "#ffc94d", true);
+        Core.popup($("popup"), streak + " in a row!", "#ffc94d", true);
         Core.confettiBurst($("wordCard"), 18);
         snd.combo();
       } else {
