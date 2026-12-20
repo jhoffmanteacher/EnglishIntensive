@@ -355,7 +355,7 @@ window.CardGame = (function(){
       <div class="decks" id="deckPicker"></div>` : ""}
       ${window.GameCore.readingViewButton()}
       <div class="row" style="margin-top:26px">
-        <button class="btn" id="btnStart">Start Game</button>
+        <button class="btn" id="btnStart">Start game</button>
         <button class="btn ghost" id="btnShuffle">Shuffle: <span id="shufLbl">On</span></button>
         <button class="btn ghost" id="btnListen" style="display:none">🎤 Listen: <span id="lisLbl">Off</span></button>
         <button class="btn ghost" id="btnComeback" style="display:none">🔁 Words you missed (<span id="cbCount">0</span>)</button>
@@ -424,7 +424,7 @@ window.CardGame = (function(){
         <div class="grid" id="uiMissed"></div>
       </div>
       <div class="row" style="margin-top:26px">
-        <button class="btn" id="btnAgain">Play Again</button>
+        <button class="btn" id="btnAgain">Play again</button>
         <button class="btn ghost" id="btnRetryMissed">Practice missed words</button>
         <button class="btn ghost" id="btnPick">Pick another list</button>
       </div>

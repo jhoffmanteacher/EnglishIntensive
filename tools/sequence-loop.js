@@ -565,7 +565,7 @@
     var said = names.length < 2 ? names.join("") : names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
     return "New: " + said + " for " + titleOf(ids[0]) + ".";
   }
-  // The dashboard's line on the Now row of a step with more than one way: "Open: Match It · Next: Say it, then Cards".
+  // The dashboard's line on the Now row of a step with more than one way: "Open: Match it · Next: Say it, then Cards".
   function openLineOf(step, open){
     var live = step.ids.filter(exists), shut = live.filter(function(id){ return open.indexOf(id) === -1; });
     return "Open: " + live.filter(function(id){ return open.indexOf(id) !== -1; }).map(modeTitle).join(", ") +

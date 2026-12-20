@@ -69,7 +69,7 @@
    section per family, because that is the only kind of entry the
    registry has:
      one list      a line of mode checkboxes — "Blend Words: 🎤 Say it ·
-                   🃏 Cards · 🎯 Match It".
+                   🃏 Cards · 🎯 Match it".
      many lists    a grid: one row per list with a few of its words as a
                    reminder, one column per mode, with row and column
                    "all" toggles, because "lists 1–4 as flash cards"
@@ -1498,7 +1498,7 @@
      column toggles, so "lists 1-4 as flash cards" is four clicks rather
      than eight. A family with ONE list has nothing to put in the rows,
      so it collapses to a line of mode checkboxes: "Blend Words:
-     🎤 Say it · 🃏 Cards · 🎯 Match It".
+     🎤 Say it · 🃏 Cards · 🎯 Match it".
 
      scopeId  "student" — stamped on every input so scopeSelection()
               reads this picker and no other
@@ -2634,7 +2634,7 @@
     return m ? m.title : String(id);
   }
   function stepWays(step){ return step.ids.map(modeTitleOf).join(" · "); }
-  /* The Now row's line about one way at a time: "Open: Match It, Say it ·
+  /* The Now row's line about one way at a time: "Open: Match it, Say it ·
      Next: Cards", or "… · Next: Say it, then Cards" when more are waiting;
      just "Open: …" once every way is open. Ids the library no longer has
      are left out. */

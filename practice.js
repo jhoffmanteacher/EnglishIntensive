@@ -61,7 +61,7 @@ window.EIPractice = (function(){
   /* ── which list does this page play? ──────────────────────────────
      A page that serves exactly one list names it outright:
      play("final-blends"). The two shared pages — cards-game.html and
-     match-game.html, which serve every family's cards and Match It modes
+     match-game.html, which serve every family's cards and Match it modes
      — call play() with no id, and the list comes from the query string:
      the home page links to "cards-game.html?list=red-3-cards".
      Landing on a shared page with no (or a stale) ?list= is not an error:
@@ -338,7 +338,7 @@ window.EIPractice = (function(){
      says only "New list: …". */
   var FINISHED_ALL = "You finished all your lists. Ask your teacher what comes next.";
   function seenKey(uid, k){ return (k ? "ei.plan.seen2:" : "ei.plan.seen:") + uid; }
-  // "Cards", "Cards and Say it", "Match It, Cards and Say it".
+  // "Cards", "Cards and Say it", "Match it, Cards and Say it".
   function andList(words){
     return words.length < 2 ? words.join("") : words.slice(0, -1).join(", ") + " and " + words[words.length - 1];
   }
@@ -504,8 +504,8 @@ window.EIPractice = (function(){
         : "Not started yet";
       row.innerHTML =
         '<span class="gIcon">' + esc(m.icon) + "</span>" +
-        '<span class="gMeta"><span class="gTitle">' + esc(m.title) +
-          (WordLists.needsOf(l.family, m.key) ? '<span class="gNeeds">' + esc(WordLists.needsOf(l.family, m.key)) + "</span>" : "") + "</span>" +
+        '<span class="gMeta"><span class="gTitle"><span class="gName">' + esc(m.title) + "</span>" +
+          (WordLists.needsOf(l.family, m.key) ? ' <span class="gNeeds">' + esc(WordLists.needsOf(l.family, m.key)) + "</span>" : "") + "</span>" +
         '<span class="gProg">' + prog + "</span></span>" +
         '<span class="play">Play ▸</span>';
       d.appendChild(row);

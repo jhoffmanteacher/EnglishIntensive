@@ -19,13 +19,13 @@
      🎤 say it     blend-game.js   read it aloud, the computer listens
      ⌨️ spell it   spell-game.js   the computer says it, you type it
      🃏 cards      card-game.js    read it, flip it, rate yourself
-     🎯 Match It   match-game.js   hear it, find it among look-alikes
+     🎯 Match it   match-game.js   hear it, find it among look-alikes
      ⏱ one minute  fluency-game.js read down the list for a minute
      🔊 Blend it   blend-it-game.js hear the sounds, blend them, say it
      ✂️ Split it   card-game.js    mark where a long word comes apart
 
    The red words worked this way first — the same "List 3" as flash cards
-   OR as Match It, because knowing `would` on sight and picking it out of
+   OR as Match it, because knowing `would` on sight and picking it out of
    six look-alikes are different skills, and a student can have one
    without the other. That is true of every list here, not just the red
    ones: reading `moist` off a card, spelling it, and picking it out of a
@@ -71,7 +71,7 @@
    · another mode on a list  one key in that family's `modes`, and in
                              its `order` (where a sequence opens it).
    · a whole new family      one entry in LIST_FAMILIES. Its cards and
-                             Match It modes need no new page — they share
+                             Match it modes need no new page — they share
                              cards-game.html and match-game.html, and Say
                              it and Spell it have say-game.html and
                              spell-game.html. A family names its own page
@@ -112,7 +112,7 @@ var MODES = {
     intro: "Read the word out loud.<br>Then flip the card to check."
   },
   match: {
-    key: "match", engine: "match", icon: "🎯", title: "Match It", needs: "headphones", page: "match-game.html",
+    key: "match", engine: "match", icon: "🎯", title: "Match it", needs: "headphones", page: "match-game.html",
     intro: "Listen to the word.<br>Then click it."
   },
   /* The fluency mode. Everything above asks whether a student knows a
@@ -189,7 +189,7 @@ var RED_LISTS = [
    "about","c{a}ll","f{a}ll","m{a}ll","{air}","know","large","barge","house","mouse"]
 ];
 
-// Words that sound alike are never put on screen together in Match It —
+// Words that sound alike are never put on screen together in Match it —
 // no amount of listening separates "to" from "two". Every pair is one
 // both of whose members are somewhere in the ten lists.
 var RED_HOMOPHONES = [
@@ -204,7 +204,7 @@ var RED_HOMOPHONES = [
 /* Sound-alikes that are NOT on the lists, for the two places a microphone
    judges a red word: Say it, and the cards with Listen on.
 
-   RED_HOMOPHONES above is for Match It, which is why it holds only pairs
+   RED_HOMOPHONES above is for Match it, which is why it holds only pairs
    with both words on a list. A recogniser has no such limit. Say "know"
    and it is at least as likely to write "no"; "eye" comes back as "I",
    "buy" as "by", "hour" as "our", "four" as "for". The student read the
@@ -219,7 +219,7 @@ var RED_HOMOPHONES = [
      · it counts only when it is the whole transcript (Core.soundsLike),
        because "no", "I", "so" and "for" are in everything a student says.
 
-   Kept apart from RED_HOMOPHONES on purpose: Match It must never see
+   Kept apart from RED_HOMOPHONES on purpose: Match it must never see
    these, or it would need a sentence for "nun". Add one when the
    dashboard's "most often heard as" shows a correct reading coming back
    as another spelling. Keys are the list word, lowercase. */
@@ -271,7 +271,7 @@ var RED_SOUNDALIKES = {
   "know":     ["no"]
 };
 
-// Spoken between two reads of the word in Match It, spelling-bee style,
+// Spoken between two reads of the word in Match it, spelling-bee style,
 // only for the words that genuinely need it: every member of a homophone
 // group, and heteronyms the synthesiser could read the wrong way cold.
 var RED_SENTENCES = {
@@ -301,7 +301,7 @@ var RED_SENTENCES = {
    only one spelling. RED_SENTENCES already covers the homophones; these
    cover the sound-alikes that had none. Each is short and plain, uses the
    word once, and fits only the list spelling. Spelling only: the cards
-   and Match It keep RED_SENTENCES as they were. tests.html checks that
+   and Match it keep RED_SENTENCES as they were. tests.html checks that
    every sound-alike key has one. */
 var RED_SPELL_SENTENCES = (function(){
   var out = {}, k;
@@ -376,7 +376,7 @@ var RED_NOTE_MATCH = `
    synthesised word is easy to mishear, and the sentence is what makes it
    unmistakable. Each uses the word exactly once and never contains
    another word from the list, so it can't answer the question for you.
-   Shared by Spell It and Match It — both play the word and ask which one
+   Shared by Spell It and Match it — both play the word and ask which one
    it was. */
 var OI_OY_WORDS = [
   "annoy","appoint","avoid","boyish","broil","choice","cloying","coil","coin",
@@ -538,7 +538,7 @@ window.LIST_FAMILIES = [
        /m/ first) and a minute is lapped twice, so the rate is mostly
        noise. Both stay on Nonsense Words, where they are the point. */
     retired: ["blendit", "fluency"],
-    // Hear it (Match It), read it aloud and checked, then read it alone;
+    // Hear it (Match it), read it aloud and checked, then read it alone;
     // spelling after reading.
     order: ["match", "say", "cards", "spell"],
     pages: { say: "initial-blends-game.html" },
@@ -585,7 +585,7 @@ window.LIST_FAMILIES = [
     section: "decode",
     note: "Made-up three-letter words (consonant-vowel-consonant) like vab and taf. There is no meaning to guess from, so every word has to be sounded out.",
     description: "Made-up words like vab and taf. Sound out every letter.",
-    /* No Match It, deliberately. That game works by SAYING the word and
+    /* No Match it, deliberately. That game works by SAYING the word and
        asking the student to find it, and a synthesiser handed "vab" does
        not say "vab" — it guesses, and it guesses "verb" often enough that
        the answer key would be wrong. A list with no meanings can only be
@@ -633,7 +633,7 @@ window.LIST_FAMILIES = [
          It replaces phonetic: true on Say it and Blend it, which judged
          the transcript by sound and now judges nothing. (One minute keeps
          it, below: a student who holds that mode still gets it as it was.)
-         speak: false, for the reason Match It is missing: a synthesiser
+         speak: false, for the reason Match it is missing: a synthesiser
          handed "vab" guesses, so "Hear it", the spoken reveal and the
          tap-to-hear would read the student the wrong answer. The student
          reads; the computer only plays the sounds. */
@@ -788,7 +788,7 @@ window.LIST_FAMILIES = [
       // invented for — a vowel team is exactly where the number of
       // sounds and the number of letters come apart.
       spell: { rule: OI_OY_RULE, sentences: OI_OY_SENTENCES, boxes: true },
-      // The cards use them for something different from Match It: once a
+      // The cards use them for something different from Match it: once a
       // word is solid, one card in three shows it inside its sentence
       // instead of alone. See card-game.js.
       cards: { sentences: OI_OY_SENTENCES },
@@ -887,7 +887,7 @@ window.LIST_FAMILIES = [
     pattern: "irregular",
     icon: "🃏",
     section: "sight",
-    note: "Ten screener lists of twenty sight words. Each list can be assigned as Say It, flash cards, Match It, or any mix.",
+    note: "Ten screener lists of twenty sight words. Each list can be assigned as Say It, flash cards, Match it, or any mix.",
     description: "Words that break the rules — said, would, Wednesday. You learn these by sight.",
     /* irregular: nothing on these lists is to be SOUNDED OUT by the
        machine. phonemes() is a set of regular spelling rules, and these
@@ -916,10 +916,10 @@ window.LIST_FAMILIES = [
     // spelling after reading.
     order: ["match", "cards", "say", "spell"],
     /* Teacher-facing one-liners, shown as a tooltip on the mode wherever
-       the board or a picker names it. Match It stays here as the no-mic
+       the board or a picker names it. Match it stays here as the no-mic
        option, but it is not what red words are for: it gives the student
        the word by ear, and the goal is reading it on sight. */
-    hints: { match: "No-mic option. Red words are for reading on sight; Match It gives the word by ear." },
+    hints: { match: "No-mic option. Red words are for reading on sight; Match it gives the word by ear." },
     modeConfig: {
       say: {
         blend: "start", blendLength: 0, theme: "race",
@@ -927,7 +927,7 @@ window.LIST_FAMILIES = [
         intro: "Read each word out loud. The computer listens and tells you if you're right.<br>These are read by sight, so say the whole word."
       },
       spell: { rule: RED_SPELL_RULE, sentences: RED_SPELL_SENTENCES },
-      // The homophone groups are here for the same reason Match It has
+      // The homophone groups are here for the same reason Match it has
       // them: with the Listen toggle on, the cards judge a spoken answer,
       // and no recogniser separates "to" from "two".
       cards: { note: RED_NOTE_CARDS, homophones: RED_HOMOPHONES, soundalikes: RED_SOUNDALIKES, sentences: RED_SENTENCES },
@@ -942,7 +942,7 @@ window.LIST_FAMILIES = [
    One entry per (family, list, mode), generated. Nothing below this line
    is hand-written, which is the point: a family declares its words once
    and its modes once, and cannot end up with a cards entry whose word
-   list has drifted from its Match It entry.
+   list has drifted from its Match it entry.
    ══════════════════════════════════════════════════════════════════════ */
 window.WORD_LISTS = (function(){
   var out = [];

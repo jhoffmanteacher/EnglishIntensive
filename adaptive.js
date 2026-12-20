@@ -886,7 +886,7 @@ window.Adaptive = (function(){
       var late  = words > 0 && l.attempts >= Math.max(STUCK_ATTEMPTS, STUCK_LATE_PER_WORD * words) && l.accuracy < STUCK_LATE_ACC;
       if(!early && !late) continue;
       /* Inside a sequence the ways of a list open one at a time in the site's
-         order, so "try Say It" or "Match It first" is advice the teacher
+         order, so "try Say It" or "Match it first" is advice the teacher
          cannot take: the plain line only. */
       if(!info.plan && l.hasSay && l.sayId){
         return { rule: "stuck", listId: l.id, addId: l.sayId,
@@ -896,18 +896,18 @@ window.Adaptive = (function(){
       if(!info.plan && l.hasMatch && l.matchId){
         return { rule: "stuck", listId: l.id, addId: l.matchId,
           text: "Stuck on " + l.title + " — " + Math.round(l.share * 100) +
-                "% solid after " + l.attempts + " answers. Match It first might be kinder." };
+                "% solid after " + l.attempts + " answers. Match it first might be kinder." };
       }
       return { rule: "stuck", listId: l.id,
         text: "Stuck on " + l.title + " — " + Math.round(l.share * 100) +
               "% solid after " + l.attempts + " answers." };
     }
 
-    /* 2. Match It before the cards are solid. Picking a word out of six
+    /* 2. Match it before the cards are solid. Picking a word out of six
           look-alikes is harder than reading it, not easier, so a student
           failing at it on words they can't yet read has been given the
           two in the wrong order. Not inside a sequence: there the site
-          sets the order (WordLists `order`, Match It first on purpose) and
+          sets the order (WordLists `order`, Match it first on purpose) and
           the teacher cannot change it, so "Cards first" would be advice
           nobody can take. */
     for(i=0;i<lists.length && !info.plan;i++){
@@ -916,7 +916,7 @@ window.Adaptive = (function(){
       if(m.accuracy >= MATCH_ACC) continue;
       if(m.cardsShare == null || m.cardsShare >= CARDS_READY) continue;
       return { rule: "order", listId: m.id, addId: m.cardsId || null,
-        text: m.title + ": " + Math.round(m.accuracy * 100) + "% on Match It, but the cards are only " +
+        text: m.title + ": " + Math.round(m.accuracy * 100) + "% on Match it, but the cards are only " +
               Math.round(m.cardsShare * 100) + "% solid. Cards first." };
     }
 

@@ -318,7 +318,7 @@ come with it:
 | ✂️ | `split` | `card-game.js` | mark where a long word comes apart |
 
 The red words worked this way first: the same "List 3" as flash cards
-*or* as Match It, because knowing *would* on sight and picking it out of
+*or* as Match it, because knowing *would* on sight and picking it out of
 six look-alikes are different skills and a student can have one without
 the other. That holds for every list — reading *moist* cold, spelling it,
 and finding it among look-alikes are three separate things. So the
@@ -377,17 +377,17 @@ the family's `order` in `word-lists.js`:
 
 | family | a student meets its ways in this order |
 |---|---|
-| Starting Blends | 🎯 Match It → 🎤 Say it → 🃏 Cards → ⌨️ Spell it |
-| Blend Words | 🎯 Match It → 🎤 Say it → 🃏 Cards → ⌨️ Spell it |
+| Starting Blends | 🎯 Match it → 🎤 Say it → 🃏 Cards → ⌨️ Spell it |
+| Blend Words | 🎯 Match it → 🎤 Say it → 🃏 Cards → ⌨️ Spell it |
 | Nonsense Words | 🔊 Blend it → 🎤 Say it → 🃏 Cards |
-| sh / ch / th | 🎯 Match It → 🎤 Say it → 🃏 Cards → ⌨️ Spell it |
-| Silent e | 🎯 Match It → 🎤 Say it → 🃏 Cards → ⌨️ Spell it |
-| ar / or / er | 🎯 Match It → 🎤 Say it → 🃏 Cards → ⌨️ Spell it |
-| Vowel Teams | 🎯 Match It → 🎤 Say it → 🃏 Cards → ⌨️ Spell it |
-| oi / oy | 🎯 Match It → 🎤 Say it → 🃏 Cards → ⌨️ Spell it |
-| Endings | 🎯 Match It → 🎤 Say it → 🃏 Cards → ⌨️ Spell it |
-| Multisyllable | ✂️ Split it → 🎯 Match It → 🎤 Say it → 🃏 Cards → ⌨️ Spell it |
-| Red Words | 🎯 Match It → 🃏 Cards → 🎤 Say it → ⌨️ Spell it |
+| sh / ch / th | 🎯 Match it → 🎤 Say it → 🃏 Cards → ⌨️ Spell it |
+| Silent e | 🎯 Match it → 🎤 Say it → 🃏 Cards → ⌨️ Spell it |
+| ar / or / er | 🎯 Match it → 🎤 Say it → 🃏 Cards → ⌨️ Spell it |
+| Vowel Teams | 🎯 Match it → 🎤 Say it → 🃏 Cards → ⌨️ Spell it |
+| oi / oy | 🎯 Match it → 🎤 Say it → 🃏 Cards → ⌨️ Spell it |
+| Endings | 🎯 Match it → 🎤 Say it → 🃏 Cards → ⌨️ Spell it |
+| Multisyllable | ✂️ Split it → 🎯 Match it → 🎤 Say it → 🃏 Cards → ⌨️ Spell it |
+| Red Words | 🎯 Match it → 🃏 Cards → 🎤 Say it → ⌨️ Spell it |
 
 `order` names every mode the family offers, once, and no retired one (a test
 pins that). `WordLists.inTeachingOrder(ids)` sorts a list's ids by it — a mode it
@@ -405,7 +405,7 @@ real words or soundalikes (*ted*, *wat*, *lim*). On 3 December 2026 five
 were swapped for review reasons and put back the same day for that reason.
 Raise a doubtful word with the teacher instead.
 
-Some gaps are deliberate. **Nonsense words** have no Match It: that game
+Some gaps are deliberate. **Nonsense words** have no Match it: that game
 *says* a word and asks the student to find it, and a synthesiser handed
 "vab" guesses — often "verb", so the answer key would be wrong. A list with
 no meanings can only be read, not heard, and for the same reason it has
@@ -470,10 +470,10 @@ all. Reasons:
   ones, of 40 each, on the teacher's real takes; *The sound check*). A
   rate built on that is noise, so it is retired there too. The engine, its
   record and its sparkline stay for a student who still holds it.
-- **Red Words · Match It** is *not* retired. It is the only red-word
+- **Red Words · Match it** is *not* retired. It is the only red-word
   activity with no microphone and no self-report. It carries a teacher
   tooltip instead (`hints` on the family, shown by `hintOf`): red words
-  are for reading on sight, and Match It gives the word by ear.
+  are for reading on sight, and Match it gives the word by ear.
 
 What happens to a student who already has one:
 
@@ -566,13 +566,13 @@ breaks — `fan·tas·tic`. A display aid only: `GameCore.parseEntry` splits an
 entry into the plain word and its chunks, and the plain word is the only
 form that reaches phoneme matching, TTS, the comeback deck or a stat key.
 This used to live in `blend-game.js`, the only engine playing that list; now
-every list can be played as cards or Match It, so it belongs in the core.
+every list can be played as cards or Match it, so it belongs in the core.
 Cards shows the chunked form on the **back**, after the cold read of the
-front; Match It strips the dots, since a dotted tile would give the split
+front; Match it strips the dots, since a dotted tile would give the split
 away and mark itself out from its distractors.
 
 An engine has to keep the chunks for **every** entry it is handed, not just
-the first draw: Play Again brings a fresh draw, and the comeback deck brings
+the first draw: Play again brings a fresh draw, and the comeback deck brings
 plain words from earlier days. Say It and Cards read the chunks (and Cards
 the heart letters) off the whole list (`cfg.allWords`) at the start and off
 each new draw, so the syllable reveal and the back of the card survive both
@@ -881,7 +881,7 @@ both now fixed where they belong.
 **Homophones.** No amount of listening separates *to* from *two*, and a
 student who read the card correctly must not be marked wrong because the
 recogniser guessed the other spelling. A list may carry `homophones` groups
-(the red words pass the `RED_HOMOPHONES` Match It already used); any member
+(the red words pass the `RED_HOMOPHONES` Match it already used); any member
 of the target's group is accepted, checked *before* the level rules,
 including at Challenge, because a homophone is not a near miss the game is
 being generous about. The phonics lists deliberately have no groups: their
@@ -889,12 +889,12 @@ near-misses are minimal pairs (*sled* / *bled*), and telling those apart is
 the exercise.
 
 **Sound-alikes that aren't on a list.** `RED_HOMOPHONES` holds only pairs
-with both words on a list, which is what Match It needs. A recogniser has no
+with both words on a list, which is what Match it needs. A recogniser has no
 such limit: *know* is at least as likely to come back "no"; *eye* as "I",
 *buy* as "by", *hour* as "our". Those were misses, and the reveal then told
 the student they had dropped a sound. `RED_SOUNDALIKES` in `word-lists.js`
 is a second, say-only map — `{ know: ["no"], eye: ["i", "aye"], … }` —
-passed to Say It and the cards' Listen as `soundalikes`, never to Match It,
+passed to Say It and the cards' Listen as `soundalikes`, never to Match it,
 which would need a sentence for every entry. `GameCore.soundsLike` accepts
 one **only as the whole transcript** (fillers aside — "um, no" is "no"):
 "no", "I", "so" and "for" are in everything a student says, and "I don't
@@ -1033,7 +1033,7 @@ and that is the rule box (`RED_SPELL_RULE`). Two things are red-only:
 - every red word a listener could spell another way is said with a
   sentence — each member of `RED_HOMOPHONES` and each key of
   `RED_SOUNDALIKES`. The map is `RED_SPELL_SENTENCES`: `RED_SENTENCES` plus
-  a sentence for each sound-alike that had none. The cards and Match It
+  a sentence for each sound-alike that had none. The cards and Match it
   keep `RED_SENTENCES` unchanged. `tests.html` fails on a sound-alike key
   without one.
 - the reveal adds the word with its heart letters in red (`partsLine`),
@@ -1979,7 +1979,7 @@ their word for it. Mic-free, so it works in a loud room.
 <script src="match-game.js"></script>
 <script>
 MatchGame.start({
-  title: "Red Words: Match It 🎯",
+  title: "Red Words: Match it 🎯",
   intro: "…",
   note: "<p>…</p>",                      // optional micro-lesson, HTML ok
   choices: 6,                            // tiles per word (default 6)
@@ -2033,13 +2033,13 @@ Distractors normally come from the round's own list, so the wrong answers are
 words the student is working on. A round too short to fill its tiles (a
 three-word comeback deck) widens to the whole word list.
 
-`match-game.html` serves every family's Match It mode except the nonsense
+`match-game.html` serves every family's Match it mode except the nonsense
 words, which have none — the game works by *saying* the word, and there is
 no reliable way to say a word that isn't one. Syllable dots are stripped
 on the way in: a dotted tile would both give the split away and mark that
 tile out from its distractors.
 
-Cards and Match It on the same list keep **separate** ids, stats and
+Cards and Match it on the same list keep **separate** ids, stats and
 comeback decks, on purpose: knowing a word on sight and picking it out of
 five look-alikes are different days' work.
 
@@ -2315,7 +2315,7 @@ handed "vab" says "verb".
 
 Every pause after an answer is a timer (1.2 s after a right answer, the
 reveal after a second miss), and each one notes the **round** it was made
-in. End game then Play Again inside that pause used to let the old round's
+in. End game then Play again inside that pause used to let the old round's
 timer move the new round on a word, or put the old word's letters on the new
 card; `playingNow()` couldn't tell the two rounds apart, and the round number
 can (`blendit-again`, `blendit-again-reveal` in `tools/boot-check.html`, which
@@ -3297,7 +3297,7 @@ title), and under it, in `.seqDetail`, come the open line and the ways' progress
 **side by side** (`.seqWayGrid`, one column per way,
 `repeat(auto-fit, minmax(220px, 1fr))`, each the `wayLine` text with its meter
 under it). When it has more than one way, one line saying which are open to
-the student — *"Open: Match It, Say it · Next: Cards"* (*"· Next: Say it, then
+the student — *"Open: Match it, Say it · Next: Cards"* (*"· Next: Say it, then
 Cards"* when two are waiting; just *"Open: …"* once all are), from the same
 `Adaptive.openIds` the student's page runs — then a bar for each way of playing,
 in the teaching order, with a tick at the percent, and
@@ -3576,12 +3576,12 @@ section per family, because that is the only kind of entry the registry
 has:
 
 - **a family with one list** — a line of mode checkboxes, with *all* /
-  *none*: "Blend Words: 🎤 Say it · 🃏 Cards · 🎯 Match It", each labelled
+  *none*: "Blend Words: 🎤 Say it · 🃏 Cards · 🎯 Match it", each labelled
   with its word count and whether it needs a mic or headphones.
 - **a family with several** — a grid: one row per list (with four of its
   words as a reminder — *you, should, could, said…*), one column per
   mode, an **all** toggle on each row and each column. "Lists 1–4 as
-  flash cards" is four clicks; "everything as Match It" is one.
+  flash cards" is four clicks; "everything as Match it" is one.
 
 A live line under the picker — *"Ticked: Starting Blends: 🎤🃏 · Red
 Words: 1–3 🃏 · 1 🎯"* — says in words what the ticks add up to, and it is
@@ -3834,14 +3834,14 @@ next action.
    overall, see *Solid*): a student at 75 % rarely gets there, and five answers
    per word is when a perfect student would have. For a student who really is stuck, the answer is almost never
    more cards, so the line says to try Say It
-   on the same words (or Match It where the family has no Say It). Not inside a
+   on the same words (or Match it where the family has no Say It). Not inside a
    sequence: there the ways open one at a time in the site's order, so the line
    says only that they are stuck (*"Stuck on Red Words · List 1 — 20% solid after
    40 answers."*).
-2. **The two in the wrong order** — under 50 % on Match It for a list whose
+2. **The two in the wrong order** — under 50 % on Match it for a list whose
    cards are under 60 % solid. Picking a word out of six look-alikes is
    harder than reading it, not easier. Not for a student in a sequence: there
-   the site sets the order, with Match It first on purpose, and the teacher
+   the site sets the order, with Match it first on purpose, and the teacher
    cannot change it, so *"Cards first"* would be advice nobody can take.
 3. **Finished everything.** For a student in a sequence: the whole sequence is
    done — *"Finished every list. Add the next ones."* For a plain set (no

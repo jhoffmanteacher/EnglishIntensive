@@ -6,7 +6,7 @@ Source: SUHSD High-Frequency "Irregular/Red Word" Screener — Teacher Form
 Ten lists of 20 words, 200 words total, ordered roughly by difficulty (Lists
 1–4 are common sight words; Lists 9–10 lean into multisyllabic and Tier 2/3
 vocabulary). The site plays them from `RED_LISTS` in `word-lists.js`, which
-registers each list three times — as flash cards (`red-N-cards`), Match It
+registers each list three times — as flash cards (`red-N-cards`), Match it
 (`red-N-match`) and Say it (`red-N-say`) — so the teacher can assign any of
 them per list. This file is the source of record, so a correction here
 belongs in that array too.

@@ -849,7 +849,7 @@ window.GameCore = (function(){
 
      This used to live in blend-game.js alone, because it was the only
      engine playing the multisyllable list. Now that every list can be
-     played as cards or Match It, all three need the same answer to
+     played as cards or Match it, all three need the same answer to
      "what word is this really?" — so it lives here, with the rest of
      what the engines must agree about. */
   var CHUNK_SEP = "\u00b7";   // middle dot (·)
@@ -2395,6 +2395,7 @@ window.GameCore = (function(){
     el.textContent = txt;
     el.style.color = color;
     el.classList.toggle("big", !!big);
+    el.classList.toggle("miss", txt === "✗");   // a corner of the card, never over a button or the prompt
     el.classList.remove("go"); void el.offsetWidth; el.classList.add("go");
     /* Clears itself. The animation is what normally hides it, but under
        prefers-reduced-motion there is no animation and "go" would just
