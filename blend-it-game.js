@@ -178,7 +178,7 @@ window.BlendItGame = (function(){
         <div class="grid" id="uiMissed"></div>
       </div>
       <div class="row" style="margin-top:26px">
-        <button class="btn" id="btnAgain">Play Again</button>
+        <button class="btn" id="btnAgain">Play again</button>
         <a class="btn ghost" href="index.html">Home</a>
       </div>
     </div>
@@ -230,7 +230,7 @@ window.BlendItGame = (function(){
     var answered = false;   // this word already counted (right, or revealed): End game must keep it
     var checked = false;    // self-check: Check was pressed on the word now on screen
     /* Which round this is. Every pause after an answer is a timer, and
-       End game then Play Again inside that pause used to let the old
+       End game then Play again inside that pause used to let the old
        round's timer move the NEW round on a word (or say the old word
        over it). playingNow() can't tell the two rounds apart; this can.
        A callback notes the round it was made in and does nothing if a
@@ -288,7 +288,7 @@ window.BlendItGame = (function(){
       spans.forEach(function(s, k){
         Core.expandPhonemes([s.ph]).forEach(function(){ clipSpan.push(k); });
       });
-      // A run cut off by End game can still be playing when Play Again
+      // A run cut off by End game can still be playing when Play again
       // has drawn the next round's dots; it must not light them, or put
       // the old word's letters on a card that is meant to be blank.
       var r = round;

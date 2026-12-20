@@ -143,7 +143,7 @@
     });
   }
   /* Say it on the multisyllable list: End game on a one-word round, then
-     Play Again onto `again`, and two misses on it. The reveal has to
+     Play again onto `again`, and two misses on it. The reveal has to
      split the word into its syllables, whichever round it came from. */
   function sayAgainChunks(again, tweak){
     return { engine: "BlendGame", list: "multisyllable", fake: true,
@@ -162,7 +162,7 @@
           click(q("#btnQuit"));
           click(q("#btnAgain"));
           return until(function(){ var r = window.FakeSR.last; return r && r !== first && r.onresult; },
-                       1500, "Play Again never listened");
+                       1500, "Play again never listened");
         }).then(function(){
           var rec = window.FakeSR.last;
           rec.emit(0, "fan", true);
@@ -177,7 +177,7 @@
   }
   /* Blend it with sounds that finish at once, so a round's pauses are its
      own timers and nothing else. `play` is one game's moves on a one-word
-     round (w); it ends with End game and Play Again onto two words, and
+     round (w); it ends with End game and Play again onto two words, and
      whatever the first round left running must not move the second. */
   function blendItAgain(play){
     return { engine: "BlendItGame", list: "blends-start-1-blendit", fake: true,
@@ -215,7 +215,7 @@
         }).then(function(){
           must(q("#s-end").classList.contains("on"), "End game didn't end the round");
           click(q("#btnAgain"));
-          must(q("#uiCount").textContent === "1/2", "Play Again started at " + q("#uiCount").textContent);
+          must(q("#uiCount").textContent === "1/2", "Play again started at " + q("#uiCount").textContent);
           // Past the old round's last timer: 1.2 s after a right answer,
           // 0.9 s after the reveal's sounds.
           return wait(1300);
@@ -1351,7 +1351,7 @@
           mustNotListen("Blend it on the nonsense words");
         });
       } },
-    // …and End game inside the reveal, then Play Again: the old round's
+    // …and End game inside the reveal, then Play again: the old round's
     // pauses must not move the new one (the round guard, as in the listening game).
     "blendit-nonsense-again": { engine: "BlendItGame", list: "nonsense-1-blendit", fake: true,
       cfg: function(c){
@@ -1369,7 +1369,7 @@
           click(q("#btnQuit"));         // inside the reveal's sounds
           must(q("#s-end").classList.contains("on"), "End game didn't end the round");
           click(q("#btnAgain"));
-          must(q("#uiCount").textContent === "1/2", "Play Again started at " + q("#uiCount").textContent);
+          must(q("#uiCount").textContent === "1/2", "Play again started at " + q("#uiCount").textContent);
           return wait(400);
         }).then(function(){
           must(q("#uiCount").textContent === "1/2", "the old round's timer moved the new one: " + q("#uiCount").textContent);
@@ -1489,7 +1489,7 @@
         });
       } },
 
-    /* Say it, Play Again: a word that was not in the first draw keeps its
+    /* Say it, Play again: a word that was not in the first draw keeps its
        syllables. Once through the new draw itself (no whole list given),
        and once through the whole list with the draw as plain words, the
        way the comeback deck hands them over. */

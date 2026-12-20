@@ -215,7 +215,7 @@ window.BlendGame = (function(){
      chunks array. Entries with no dot get chunks:null and behave exactly
      as before; nothing downstream has to know the difference.
 
-     Both functions moved to game-core.js when the cards and Match It
+     Both functions moved to game-core.js when the cards and Match it
      engines started playing the same dotted lists: three engines needing
      the same answer to "what word is this really?" is exactly what the
      core is for. They stay exported from _internals here because that is
@@ -245,9 +245,9 @@ window.BlendGame = (function(){
       </ol>
       ${window.GameCore.readingViewButton()}
       <div class="row" style="margin-top:26px">
-        <button class="btn" id="btnStart">Start Game</button>
+        <button class="btn" id="btnStart">Start game</button>
         <!-- Only rendered once there's actually a deck to practise — see
-             renderComeback(). Sits next to Start Game because it's another
+             renderComeback(). Sits next to Start game because it's another
              way to start a round, not a setting. -->
         <button class="btn ghost" id="btnComeback" style="display:none">🔁 Words you missed (<span id="cbCount">0</span>)</button>
         <button class="btn ghost" id="btnShuffle">Shuffle: <span id="shufLbl">On</span></button>
@@ -320,7 +320,7 @@ window.BlendGame = (function(){
         <div class="grid" id="uiMissed"></div>
       </div>
       <div class="row" style="margin-top:26px">
-        <button class="btn" id="btnAgain">Play Again</button>
+        <button class="btn" id="btnAgain">Play again</button>
         <button class="btn ghost" id="btnRetryMissed">Practice missed words</button>
       </div>
     </div>
@@ -335,7 +335,7 @@ window.BlendGame = (function(){
     // sees the plain word; no dot leaks past this point.
     //
     // The chunks are kept for every entry the game is handed, not just
-    // the first draw: Play Again brings a fresh draw and the comeback deck
+    // the first draw: Play again brings a fresh draw and the comeback deck
     // brings words from earlier days, and a word missing here loses its
     // syllable reveal. So the whole list (cfg.allWords) goes in at the
     // start, and every new draw goes through plainWords() as well.

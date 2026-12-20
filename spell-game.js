@@ -212,7 +212,7 @@ window.SpellGame = (function(){
       </ol>
       ${window.GameCore.readingViewButton()}
       <div class="row" style="margin-top:26px">
-        <button class="btn" id="btnStart">Start Game</button>
+        <button class="btn" id="btnStart">Start game</button>
         <button class="btn ghost" id="btnShuffle">Shuffle: <span id="shufLbl">On</span></button>
       </div>
     </div>
@@ -266,7 +266,7 @@ window.SpellGame = (function(){
         <div class="grid" id="uiMissed"></div>
       </div>
       <div class="row" style="margin-top:26px">
-        <button class="btn" id="btnAgain">Play Again</button>
+        <button class="btn" id="btnAgain">Play again</button>
         <button class="btn ghost" id="btnRetryMissed">Practice missed words</button>
       </div>
     </div>

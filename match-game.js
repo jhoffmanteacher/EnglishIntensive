@@ -9,7 +9,7 @@
  * room.
  *
  *   MatchGame.start({
- *     title: "Red Words: Match It 🎯",
+ *     title: "Red Words: Match it 🎯",
  *     intro: "…",
  *     note:  "<p>…</p>",                          // optional micro-lesson
  *     choices: 6,                                 // tiles per word (default 6)
@@ -305,7 +305,7 @@ window.MatchGame = (function(){
       <div class="decks" id="deckPicker"></div>` : ""}
       ${window.GameCore.readingViewButton()}
       <div class="row" style="margin-top:26px">
-        <button class="btn" id="btnStart">Start Game</button>
+        <button class="btn" id="btnStart">Start game</button>
         <button class="btn ghost" id="btnShuffle">Shuffle: <span id="shufLbl">On</span></button>
         <button class="btn ghost" id="btnComeback" style="display:none">🔁 Words you missed (<span id="cbCount">0</span>)</button>
       </div>
@@ -351,7 +351,7 @@ window.MatchGame = (function(){
         <div class="grid" id="uiMissed"></div>
       </div>
       <div class="row" style="margin-top:26px">
-        <button class="btn" id="btnAgain">Play Again</button>
+        <button class="btn" id="btnAgain">Play again</button>
         <button class="btn ghost" id="btnRetryMissed">Practice missed words</button>
         <button class="btn ghost" id="btnPick">Pick another list</button>
       </div>
@@ -362,7 +362,7 @@ window.MatchGame = (function(){
 
   function start(cfg){
     /* Syllable-dotted entries ("fan·tas·tic") lose their dots on the way
-       in and never get them back. Match It is a reading check: the tiles
+       in and never get them back. Match it is a reading check: the tiles
        have to show the word the way a book would, and a dot down the
        middle of one tile would both give the split away and mark that
        tile out from its distractors. The plain word is also the form

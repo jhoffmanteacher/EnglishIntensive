@@ -226,7 +226,10 @@ html.ei-locked{overflow:hidden}
 .ei-chip-out{
   background:transparent;color:var(--muted);font-size:13px;font-weight:700;
   border:1px solid var(--line);border-radius:999px;padding:5px 11px;
+  position:relative;
 }
+/* Looks 28px tall; a touch lands anywhere in a 44px-tall box around it. */
+.ei-chip-out::before{content:"";position:absolute;left:-4px;right:-4px;top:50%;height:44px;transform:translateY(-50%)}
 .ei-chip-out:hover{border-color:var(--accent);color:var(--ink)}
 @media(max-width:560px){
   .ei-chip-name{display:none}

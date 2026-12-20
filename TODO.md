@@ -271,7 +271,7 @@ survives the commit that made them.
 
 ## Considered and not doing
 
-- **Homophone groups and read-aloud sentences for the new Match It lists.**
+- **Homophone groups and read-aloud sentences for the new Match it lists.**
   The red words need `RED_HOMOPHONES` because no amount of listening
   separates *to* from *two*, and `RED_SENTENCES` because a synthesiser reads
   *does*, *live*, *minute* and *wind* wrong cold. The other families have
@@ -279,7 +279,7 @@ survives the commit that made them.
   *inhabit*, *maximum* / *minimum*) are minimal pairs that a clear read does
   separate, and telling them apart by ear is the skill those lists are for.
   Adding groups there would remove the exercise.
-- **Match It for the nonsense words.** The game *says* a word and asks the
+- **Match it for the nonsense words.** The game *says* a word and asks the
   student to find it. A synthesiser handed "vab" guesses, and often enough
   guesses "verb" that the answer key would be wrong. A list with no meanings
   can only be read, not heard. Same reason their cards mode runs with
