@@ -3,3 +3,4 @@ Claude outputs/
 .claude/*
 !.claude/settings.json
 !.claude/hooks/
+!.claude/skills/
