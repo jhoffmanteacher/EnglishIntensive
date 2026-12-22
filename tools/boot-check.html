@@ -918,8 +918,10 @@
                         must(window.__results[1][0] === "sug" && window.__results[1][1] === false && window.__results[1][2] === 0,
                           "Not yet reported " + JSON.stringify(window.__results));
                         mustNotListen("the nonsense cards");
-                        return wait(1800);
+                        // Not yet waits for Next (past its double-press guard).
+                        return wait(600);
                       }).then(function(){
+                        click(q("#btnNext"));
                         must(q("#s-end").classList.contains("on"), "the round didn't end");
                         // Nobody knows a made-up word "on sight".
                         must(q("#uiSummary").textContent === "You read 1 of 2 made-up words right (50%).", "the summary is " + q("#uiSummary").textContent);
@@ -941,10 +943,13 @@
        than the 1.6 s beat before the next card, and the next card opens
        the mic. With Listen on the card waits for the voice to stop. The
        stand-in voice speaks for 2.5 s: at 2 s the first card must still be
-       up, and by 3 s the next. */
+       up, and by 3 s the next. In the speed round, the one place a miss
+       still moves on by itself; elsewhere it waits for Next. */
     "cards-red-spell": { engine: "CardGame", list: "red-1-cards", fake: true,
                     cfg: function(c){
-                      c.words = ["said", "what"];
+                      // Eight solid words, "said" first: enough for a speed round.
+                      c.allWords = c.mastered = ["s{ai}d"].concat(c.allWords.filter(function(w){
+                        return window.GameCore.parseEntry(w).word !== "said"; }).slice(0, 7));
                       watchMic(); recordTimed(c);
                       try{ localStorage.setItem("cardListen", "1"); }catch(e){}
                       var until_ = 0;
@@ -954,16 +959,16 @@
                     },
                     drive: function(q, click, wait){
                       if(q("#shufLbl").textContent !== "Off") click(q("#btnShuffle"));
-                      click(q("#btnStart"));
+                      click(q("#btnSpeed"));
                       must(q("#uiWord").textContent === "said", "the first card is " + q("#uiWord").textContent);
                       click(q("#btnFlip"));
                       click(q("#btnMiss"));
                       must(/s\. a\. i\. d/i.test(window.__said.join(" ")), "the word wasn't spelled out: " + window.__said.join(" | "));
                       return wait(2000).then(function(){
-                        must(q("#uiCount").textContent === "1/2", "the next card came up while the spelling was still playing: " + q("#uiCount").textContent);
+                        must(q("#uiCount").textContent === "1/8", "the next card came up while the spelling was still playing: " + q("#uiCount").textContent);
                         return wait(1000);
                       }).then(function(){
-                        must(q("#uiCount").textContent === "2/2", "the next card never came up after the spelling: " + q("#uiCount").textContent);
+                        must(q("#uiCount").textContent === "2/8", "the next card never came up after the spelling: " + q("#uiCount").textContent);
                       });
                     } },
     /* Got it sits one key away from the flip. After a flip the focus

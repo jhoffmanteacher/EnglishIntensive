@@ -9292,6 +9292,284 @@
     }catch(e){ results.push({ pass:false, desc: "phoneme-check.js — threw", detail: String(e && e.stack || e) }); }
   })();
 
+  /* ---- a missed word is fixed before the game moves on ----
+     Spell it, Match it and the cards, each started for real in a mounted
+     div: copy the word, click the gold tile, press Next. The fix is
+     practice, so every case checks it reports nothing and scores nothing.
+     Timers are a fake clock moved by hand, which makes "no timer moves on"
+     a thing that can be checked, and keeps all of this synchronous: the
+     runner reads the page as soon as it has loaded. */
+  (function(){
+    var C = window.GameCore;
+    function engineTest(name, engine, cfg, body){
+      var clock = 0, queue = [], ids = 0;
+      var realSet = window.setTimeout, realClear = window.clearTimeout, realPhonemes = C.phonemeAudio;
+      var realAdd = document.addEventListener, listeners = [];
+      var synth = window.speechSynthesis, stored = {};
+      Object.keys(localStorage).forEach(function(k){ stored[k] = localStorage.getItem(k); });
+      var t = { said: [], cancels: 0, results: [], finished: null };
+      var mount = document.createElement("div");
+      mount.id = "engineTest";
+      document.body.appendChild(mount);
+      window.setTimeout = function(fn, ms){ queue.push({ id: ++ids, at: clock + (ms || 0), fn: fn }); return ids; };
+      window.clearTimeout = function(id){ queue = queue.filter(function(x){ return x.id !== id; }); };
+      window.performance.now = function(){ return 1000 + clock; };
+      // No clips: and the real loader must not be asked first by this.
+      C.phonemeAudio = function(){ return Promise.resolve(null); };
+      if(synth){
+        synth.speak = function(u){ t.said.push(String(u.text)); };
+        synth.cancel = function(){ t.cancels++; };
+      }
+      // The engines listen on document; these come off again with the test.
+      document.addEventListener = function(type, fn){
+        listeners.push([type, fn]);
+        return realAdd.apply(document, arguments);
+      };
+      t.tick = function(ms){
+        var end = clock + ms;
+        for(;;){
+          queue.sort(function(a, b){ return a.at - b.at || a.id - b.id; });
+          if(!queue.length || queue[0].at > end) break;
+          var x = queue.shift();
+          clock = x.at;
+          x.fn();
+        }
+        clock = end;
+      };
+      t.q = function(sel){
+        var el = mount.querySelector(sel);
+        if(!el) throw new Error("no " + sel);
+        return el;
+      };
+      t.text = function(sel){ return t.q(sel).textContent; };
+      t.click = function(sel){ t.q(sel).click(); };
+      t.shown = function(sel){ return t.q(sel).style.display !== "none"; };
+      // A key, wherever the focus is — as the keyboard sends it.
+      t.key = function(k, repeat){
+        (document.activeElement || document.body).dispatchEvent(
+          new KeyboardEvent("keydown", { key: k, repeat: !!repeat, bubbles: true, cancelable: true }));
+      };
+      t.eq = function(desc, actual, expected){ eq(name + ": " + desc, actual, expected); };
+      t.log = function(){ return t.results.join(" "); };
+      try{
+        localStorage.setItem("spellShuffle", "0");
+        localStorage.setItem("matchShuffle", "0");
+        localStorage.setItem("cardShuffle", "0");
+        localStorage.setItem("cardListen", "0");
+        cfg.mount = "engineTest";
+        cfg.title = "test";
+        cfg.listId = "test-fix-miss";
+        cfg.onResult = function(w, ok){ t.results.push(w + (ok ? "+" : "-")); };
+        cfg.onFinish = function(s){ t.finished = s.right + "/" + s.total; };
+        engine.start(cfg);
+        if(!cfg.noStart) t.click("#btnStart");
+        body(t);
+      }catch(e){
+        results.push({ pass: false, desc: name + " — threw", detail: String(e && e.stack || e) });
+      }finally{
+        window.setTimeout = realSet;
+        window.clearTimeout = realClear;
+        delete window.performance.now;
+        C.phonemeAudio = realPhonemes;
+        if(synth){ delete synth.speak; delete synth.cancel; }
+        delete document.addEventListener;
+        listeners.forEach(function(l){ document.removeEventListener(l[0], l[1]); });
+        mount.parentNode.removeChild(mount);
+        localStorage.clear();
+        Object.keys(stored).forEach(function(k){ localStorage.setItem(k, stored[k]); });
+      }
+    }
+
+    // ---- Spell it: copy the word ----
+    function type(t, value){ t.q("#uiInput").value = value; t.click("#btnCheck"); }
+    function missTwice(t){ type(t, "zz"); type(t, "zz"); }
+
+    engineTest("spell copy", window.SpellGame, { words: ["cat","dog","pig","sun"] }, function(t){
+      var input = t.q("#uiInput");
+      missTwice(t);
+      t.eq("the second miss reports once", t.log(), "cat-");
+      t.eq("the word is showing", t.text("#uiWord"), "cat");
+      t.eq("the box is empty and open", input.value + "|" + input.disabled, "|false");
+      t.eq("…and has the focus", document.activeElement === input, true);
+      t.eq("the student is told to type it", /Now you type it\./.test(t.text("#uiMsg")), true);
+      t.eq("the card isn't red over the box they type in", t.q("#wordCard").className, "wordcard");
+      t.tick(60000);
+      t.eq("no timer moves on", t.text("#uiCount"), "1/4");
+      var said = t.said.length;
+      type(t, "");
+      t.eq("an empty Check says the word again", t.said.length + " " + t.said[t.said.length - 1], (said + 1) + " cat");
+      t.click("#btnHear");
+      t.eq("Say it again still works", t.said.length, said + 2);
+      input.value = "co";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      t.eq("typing doesn't write over the word to copy", t.text("#uiWord"), "cat");
+      type(t, "cot");
+      t.eq("a wrong copy asks again", t.text("#uiMsg"), "Not quite. Look at the word and type it.");
+      t.eq("…with the box empty and the word still up", input.value + "|" + t.text("#uiWord"), "|cat");
+      t.eq("…and says the word again", t.said.length, said + 3);
+      type(t, "cot"); type(t, "cot");
+      t.eq("as many tries as it takes, still on the word", t.text("#uiCount"), "1/4");
+      type(t, "cat");
+      t.eq("a right copy", t.text("#uiMsg"), "Good. That's the word.");
+      t.eq("nothing more is reported", t.log(), "cat-");
+      t.eq("no score, no streak", t.text("#uiScore") + " " + t.text("#uiStreak"), "0 0");
+      t.tick(899);
+      t.eq("it holds a moment", t.text("#uiCount"), "1/4");
+      t.tick(1);
+      t.eq("then moves on", t.text("#uiCount"), "2/4");
+
+      missTwice(t);
+      t.click("#btnSkip");
+      t.eq("Skip during the copy moves on", t.text("#uiCount"), "3/4");
+      t.eq("…without reporting again", t.log(), "cat- dog-");
+
+      type(t, "pig");
+      t.eq("the next right word scores as usual", t.text("#uiScore") + " " + t.log(), "10 cat- dog- pig+");
+      t.tick(1100);
+      missTwice(t);
+      t.click("#btnQuit");
+      t.eq("End game during the copy counts the word", t.text("#uiSummary"), "You spelled 1 of 4 words correctly (25%).");
+      t.eq("…and saves that total", t.finished, "1/4");
+      t.eq("…with each miss listed once", t.q("#uiMissed").children.length, 3);
+      t.eq("…and reported once", t.log(), "cat- dog- pig+ sun-");
+
+      t.click("#btnAgain");
+      type(t, "zz");
+      t.eq("Play again starts clean: a first miss is a first miss", t.text("#uiMsg"), "Not quite — listen again.");
+    });
+
+    engineTest("spell copy, Enter", window.SpellGame, { words: ["cat"] }, function(t){
+      missTwice(t);
+      t.q("#uiInput").value = "cat";
+      document.activeElement.blur();
+      t.key("Enter");
+      t.eq("Enter with the focus adrift checks the copy", t.text("#uiMsg"), "Good. That's the word.");
+      t.key("Enter");
+      t.eq("…and a second Enter goes on, once", t.q("#s-end").classList.contains("on") + " " + t.finished, "true 0/1");
+    });
+
+    engineTest("spell copy, sound boxes", window.SpellGame, { words: ["coin","boy"], boxes: true }, function(t){
+      function boxes(){ return Array.prototype.slice.call(t.q("#uiBoxes").querySelectorAll(".sbox")); }
+      function fill(v){ boxes().forEach(function(b, i){ b.value = v[i] || ""; }); t.click("#btnCheck"); }
+      fill(["c","o","n"]); fill(["c","o","n"]);
+      t.eq("every box is empty, open and uncoloured", boxes().map(function(b){ return b.value + ":" + b.disabled + ":" + b.className; }).join(" "),
+        ":false:sbox :false:sbox :false:sbox");
+      t.eq("…the first has the focus", document.activeElement === boxes()[0], true);
+      t.eq("…the word is above them", t.text("#uiWord"), "coin");
+      t.eq("…and nothing points at a gold box", /gold box/.test(t.text("#uiMsg")), false);
+      fill(["c","o","n"]);
+      t.eq("a wrong copy empties them again", boxes().map(function(b){ return b.value; }).join(""), "");
+      fill(["c","oi","n"]);
+      t.eq("a right copy", t.text("#uiMsg"), "Good. That's the word.");
+      t.tick(900);
+      t.eq("then the next word, reported once", t.text("#uiCount") + " " + t.log(), "2/2 coin-");
+    });
+
+    // ---- Match it: click the gold word ----
+    var WORDS = ["cat","cot","cut","can","cap","cab","car"];
+    engineTest("match fix", window.MatchGame, { words: WORDS }, function(t){
+      function tiles(){ return Array.prototype.slice.call(t.q("#uiTiles").querySelectorAll(".tile")); }
+      function missTwice(target){
+        var wrong = tiles().filter(function(b){ return b.dataset.word !== target; });
+        wrong[0].click(); wrong[1].click();
+      }
+      function open(){ return tiles().filter(function(b){ return !b.disabled; }); }
+      missTwice("cat");
+      t.eq("only the gold tile can be clicked", open().map(function(b){ return b.dataset.word + " " + b.classList.contains("reveal"); }).join(), "cat true");
+      t.eq("the student is told to click it", t.text("#uiMsg"), "The word was cat. Click the gold word.");
+      t.tick(60000);
+      t.eq("no timer moves on", t.text("#uiCount") + " " + t.log(), "1/7 cat-");
+      var other = tiles().map(function(b){ return b.dataset.word; }).indexOf("cat") === 0 ? "2" : "1";
+      t.key(other);
+      t.eq("another tile's number does nothing", t.text("#uiCount") + " " + t.log(), "1/7 cat-");
+      var said = t.said.length;
+      t.key("h");
+      t.eq("H still says the word", t.said.length, said + 1);
+      open()[0].click();
+      t.eq("the click on the gold word", t.text("#uiMsg"), "Good. That's the word.");
+      t.eq("…reports and scores nothing", t.log() + " " + t.text("#uiScore") + " " + t.text("#uiStreak"), "cat- 0 0");
+      t.tick(800);
+      t.eq("then moves on", t.text("#uiCount"), "2/7");
+
+      missTwice("cot");
+      t.key(String(tiles().map(function(b){ return b.dataset.word; }).indexOf("cot") + 1));
+      t.eq("its number key does the same", t.text("#uiMsg"), "Good. That's the word.");
+      t.tick(800);
+      t.eq("…and moves on, reported once", t.text("#uiCount") + " " + t.log(), "3/7 cat- cot-");
+
+      missTwice("cut");
+      t.said.length = 0;
+      t.click("#btnSkip");
+      t.tick(600);
+      t.eq("Skip moves on without a second report", t.text("#uiCount") + " " + t.log(), "4/7 cat- cot- cut-");
+      t.eq("…and the old word isn't said over the new one", t.said.join(" "), "can");
+
+      tiles().filter(function(b){ return b.dataset.word === "can"; })[0].click();
+      t.eq("the next right word scores as usual", t.text("#uiScore"), "10");
+      t.tick(1000);
+      missTwice("cap");
+      t.click("#btnQuit");
+      t.eq("End game while waiting counts the word", t.text("#uiSummary"), "You matched 1 of 5 words (20%).");
+      t.eq("…and saves that total", t.finished, "1/5");
+      t.eq("…with each word reported once", t.log(), "cat- cot- cut- can+ cap-");
+    });
+
+    // ---- cards: Not yet waits for Next ----
+    engineTest("cards Next", window.CardGame, { words: ["cat","dog","pig","sun","bed","hat"] }, function(t){
+      function miss(){ t.click("#btnFlip"); t.click("#btnMiss"); }
+      miss();
+      t.eq("Next takes the rating buttons' place", [t.shown("#btnNext"), t.shown("#btnGot"), t.shown("#btnMiss")].join(), "true,false,false");
+      t.eq("the card says so", t.text("#uiBackHint"), "That one comes back. Say it once more. Then press Next.");
+      t.eq("the focus isn't on Next", document.activeElement === t.q("#btnNext"), false);
+      t.key(" "); t.key("Enter"); t.click("#btnNext");
+      t.eq("a double press from rating doesn't skip the card", t.text("#uiCount"), "1/6");
+      t.tick(60000);
+      t.eq("no timer moves on", t.text("#uiCount"), "1/6");
+      t.key(" ", true); t.key("Enter", true);
+      t.eq("a held key doesn't go on", t.text("#uiCount"), "1/6");
+      t.key("1"); t.key("2");
+      t.eq("1 and 2 rate nothing now", t.log() + " " + t.text("#uiScore"), "cat- 0");
+      var said = t.said.length;
+      t.key("h"); t.click("#btnHear");
+      t.eq("H and Hear it again still work", t.said.length, said + 2);
+      var cancels = t.cancels;
+      t.key(" ");
+      t.eq("Space goes on", t.text("#uiCount") + " " + t.text("#uiWord"), "2/6 dog");
+      t.eq("…stopping the voice first", t.cancels > cancels, true);
+      t.eq("…with the new card face down", [t.shown("#btnNext"), t.shown("#btnFlip")].join(), "false,true");
+
+      miss(); t.tick(600); t.key("Enter");
+      t.eq("Enter goes on", t.text("#uiCount"), "3/6");
+      miss(); t.tick(600); t.click("#btnNext");
+      t.eq("a click goes on", t.text("#uiCount"), "4/6");
+      miss(); t.click("#btnSkip");
+      t.eq("Skip goes on without a second report", t.text("#uiCount") + " " + t.log(), "5/6 cat- dog- pig- sun-");
+
+      t.click("#btnFlip"); t.click("#btnGot");
+      t.tick(900);
+      t.eq("Got it still moves on by itself", t.text("#uiCount") + " " + t.text("#uiScore"), "6/6 10");
+      miss();
+      t.click("#btnQuit");
+      t.eq("End game while waiting counts the card", t.text("#uiSummary"), "You knew 1 of 6 words on sight (17%).");
+      t.eq("…and saves that total", t.finished, "1/6");
+      t.eq("…with each card reported once", t.log(), "cat- dog- pig- sun- bed+ hat-");
+
+      t.click("#btnAgain");
+      t.eq("Play again starts with no Next", t.shown("#btnNext"), false);
+      miss();
+      t.eq("…and waits again on a miss", t.shown("#btnNext"), true);
+    });
+
+    var EIGHT = ["cat","dog","pig","sun","bed","hat","cup","fox"];
+    engineTest("cards speed round", window.CardGame, { words: EIGHT, mastered: EIGHT, noStart: true }, function(t){
+      t.click("#btnSpeed");
+      t.click("#btnFlip"); t.click("#btnMiss");
+      t.eq("a miss shows no Next", t.shown("#btnNext") + " " + t.text("#uiBackHint"), "false That one comes back. Say it once more.");
+      t.tick(1600);
+      t.eq("…and moves on by itself, as before", t.text("#uiCount"), "2/8");
+    });
+  })();
+
   // ---- render ----
   function renderResults(){
   var rows = document.getElementById("rows");
