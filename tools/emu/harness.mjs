@@ -265,15 +265,16 @@ export async function launchBrowser() {
   };
 }
 
-/* One computer: its own storage, so its own sign-in. */
-export async function computer(browser, base, name) {
-  const { browserContextId } = await browser.send("Target.createBrowserContext");
+/* One computer: its own storage, so its own sign-in. `first` makes it a second tab of that computer instead:
+   the same storage and sign-in, and one log between them. */
+export async function computer(browser, base, name, first) {
+  const browserContextId = first ? first.context : (await browser.send("Target.createBrowserContext")).browserContextId;
   const downloadDir = fs.mkdtempSync(path.join(os.tmpdir(), "ei-dl-"));
-  await browser.send("Browser.setDownloadBehavior", { behavior: "allowAndName", browserContextId, downloadPath: downloadDir, eventsEnabled: true });
+  if (!first) await browser.send("Browser.setDownloadBehavior", { behavior: "allowAndName", browserContextId, downloadPath: downloadDir, eventsEnabled: true });
   const { targetId } = await browser.send("Target.createTarget", { url: "about:blank", browserContextId });
   const { sessionId } = await browser.send("Target.attachToTarget", { targetId, flatten: true });
   const send = (method, params) => browser.send(method, params, sessionId);
-  const log = [], forbidden = [], dialogs = [];
+  const { log, forbidden, dialogs } = first || { log: [], forbidden: [], dialogs: [] };
   browser.listeners.set(sessionId, (method, p) => {
     if (method === "Runtime.consoleAPICalled" && (p.type === "error" || p.type === "warning")) {
       log.push(`console.${p.type}: ` + p.args.map((a) => a.value ?? a.description ?? "").join(" ").slice(0, 300));
@@ -295,7 +296,8 @@ export async function computer(browser, base, name) {
   await send("Network.enable");
 
   const c = {
-    name, log, forbidden, dialogs,
+    name, log, forbidden, dialogs, context: browserContextId,
+    newTab() { return computer(browser, base, `${name}, second tab`, c); },
     async eval(expr) {
       const r = await send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true });
       if (r.exceptionDetails) throw new Error(`${name}: ${(r.exceptionDetails.exception?.description || r.exceptionDetails.text).slice(0, 400)}`);

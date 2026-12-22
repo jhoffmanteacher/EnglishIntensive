@@ -10773,6 +10773,139 @@
     });
   })();
 
+  /* ══════════════════════════════════════════════════════════════════
+     The device's copy: what never reached Firestore is sent later
+
+     A page can die before its last write leaves it, and a sign-out on a
+     dead network leaves answers behind. The mirror marks those words
+     `unsent` and the next good load sends them. Pinned: the merge (it
+     may not count an answer twice, or lay a brand-new-looking stat over a
+     long history), the mirror's shape and what is read off it, a deleted
+     record staying deleted, and when a word stops being unsent. Last in
+     the file: the writes are promises, and they swap EIAuth.db.
+     ══════════════════════════════════════════════════════════════════ */
+  (function(){
+    var I = window.EIStore._internals, A = window.Adaptive;
+    function st(n, r, last){ return A.sanitizeStats({ k: { n:n, r:r, last:last } }).k; }
+    function keys(m){ return Object.keys(m).sort().join(","); }
+    function tally(m){ return keys(m.keys.reduce(function(o, k){ o[k] = 1; return o; }, {})) + " +" + m.n + "/" + m.r; }
+    try{
+      // ---- the merge ----
+      var server = { "l|more": st(2, 2, 100), "l|same": st(3, 3, 100), "l|later": st(2, 2, 900), "l|fewer": st(9, 9, 100), "l|other": st(1, 1, 1) };
+      var local = { "l|new": st(2, 1, 200), "l|more": st(4, 3, 200), "l|same": st(3, 3, 100), "l|later": st(3, 3, 200),
+                    "l|fewer": st(2, 1, 200), "l|other": st(5, 5, 500) };
+      var mine = { "l|new": 1, "l|more": 1, "l|same": 1, "l|later": 1, "l|fewer": 1, "l|gone": 1 };
+      var m = I.mergeUnsent(server, local, mine);
+      eq("mergeUnsent takes a word the server lacks, and one with more answers and no older a last one", tally(m), "l|more,l|new +4/2");
+      eq("…at the device's values", m.stats["l|new"].n + "/" + m.stats["l|more"].n, "2/4");
+      eq("…and drops the rest: already there, answered later elsewhere, or more on the server",
+         [m.stats["l|same"].n, m.stats["l|later"].last, m.stats["l|fewer"].n].join("/"), "3/900/9");
+      eq("…a word not marked unsent is never merged back up", m.stats["l|other"].n, 1);
+      eq("…without changing what it was given", server["l|more"].n + " " + keys(server).indexOf("l|new"), "2 -1");
+      eq("run again on its own result it takes nothing, so no answer counts twice", tally(I.mergeUnsent(m.stats, local, mine)), " +0/0");
+      eq("fewer right answers than the server's never take any away", I.mergeUnsent({ k: st(1, 1, 1) }, { k: st(3, 0, 2) }, { k:1 }).r, 0);
+
+      // ---- reading the mirror ----
+      function parsed(x){ var p = I.parseMirror(typeof x === "string" ? x : JSON.stringify(x)); return [keys(p.words), keys(p.unsent), String(p.had)].join(" ; "); }
+      eq("parseMirror reads words, unsent and had",
+         parsed({ words: { "l|a": st(1, 1, 1), "l|b": st(1, 0, 1) }, unsent: { "l|b": 1 }, had: true }), "l|a,l|b ; l|b ; true");
+      eq("an older mirror has no unsent, and had is unknown", parsed({ words: { "l|a": st(1, 1, 1) } }), "l|a ;  ; undefined");
+      eq("unsent keeps only keys that have a stat; had only true or false",
+         parsed({ words: { "l|a": {} }, unsent: { "l|a": 1, "l|zz": 1 }, had: "yes" }), "l|a ; l|a ; undefined");
+      ["", "not json", "null", "7", '"text"', "[1,2]", '{"words":3,"unsent":"abc"}'].forEach(function(junk){
+        eq("a junk mirror reads as empty: " + JSON.stringify(junk), parsed(String(junk)), " ;  ; undefined");
+      });
+      eq("…as does no mirror at all", (function(){ var p = I.parseMirror(null); return keys(p.words) + keys(p.unsent) + p.had; })(), "undefined");
+
+      // ---- what a good load holds ----
+      function mirror(had){ return { words: { "l|a": st(5, 4, 9), "l|b": st(1, 1, 9) }, unsent: { "l|a": 1 }, had: had }; }
+      function loaded(serverStats, had, saves){ var g = I.afterLoad(serverStats, mirror(had), saves !== false); return keys(g.stats) + " ; " + tally(g); }
+      eq("a deleted record (no document, the mirror had one) starts with nothing", loaded(null, true), " ;  +0/0");
+      eq("a first save that never landed is sent", loaded(null, false), "l|a,l|b ; l|a +5/4");
+      eq("an older mirror with no document: its words stand, as before",
+         (function(){ var g = I.afterLoad(null, I.parseMirror(JSON.stringify({ words: mirror().words })), true); return keys(g.stats) + " ; " + tally(g); })(), "l|a,l|b ;  +0/0");
+      eq("with a document, its stats and the unsent words", loaded({ "l|c": st(1, 1, 1) }, true), "l|a,l|c ; l|a +5/4");
+      eq("teacher view sends nothing", loaded({ "l|c": st(1, 1, 1) }, true, false), "l|c ;  +0/0");
+
+      // ---- what record() writes down ----
+      var MIRROR = "eiStats:mirror-uid", L = "red-1-say";
+      var held = function(){ var x = JSON.parse(localStorage.getItem(MIRROR)); return [keys(x.words), keys(x.unsent), String(x.had)].join(" ; "); };
+      I._feed({ uid: "mirror-uid" });
+      window.EIStore.record(L, "bat", true);
+      eq("an answer is written down as unsent", held(), L + "|bat ; " + L + "|bat ; false");
+      localStorage.setItem(MIRROR, JSON.stringify({ words: { "l|old": st(1, 1, 1) }, unsent: { "l|old": 1 }, had: true }));
+      I._feed({ uid: "mirror-uid", loadFailed: true, stats: { "l|old": st(1, 1, 1) } });
+      window.EIStore.record(L, "bat", true);
+      eq("a failed-load page adds nothing to unsent, and keeps what is there, and had", held(), "l|old," + L + "|bat ; l|old ; true");
+      localStorage.setItem(MIRROR, JSON.stringify({ words: {} }));
+      window.EIStore.record(L, "bat", true);
+      eq("…and leaves an older mirror's had unknown", held().split(" ; ")[2], "undefined");
+      localStorage.removeItem(MIRROR);
+
+      // ---- a recovered word: its days right come back with it, a teacher's mark never does ----
+      var K = L + "|bat", was = A.sanitizeStat({ n:2, r:2, box:2, last:100, d:1, dd:100 });
+      var back = I.parseMirror(JSON.stringify({ words: { "red-1-say|bat": { n:4, r:4, box:4, last:200, d:2, dd:200, ok:true } },
+        unsent: { "red-1-say|bat": 1 }, had: true }));
+      var server2 = {}; server2[K] = was;
+      var got = I.afterLoad(server2, back, true);
+      var days = function(s){ return [s.d, s.dd, "ok" in s].join(); };
+      eq("a recovered unsent word keeps its days right, and no ok", got.keys.join() + " " + days(got.stats[K]), K + " 2,200,false");
+      var dirtyK = {}, marks = {}; dirtyK[K] = true; marks[K] = 5;
+      I._feed({ uid: "mirror-uid", stats: got.stats, dirty: dirtyK, assignment: { readOk: marks } });
+      eq("…the teacher's mark is laid over it where it is read", window.EIStore.allStats()[K].ok, true);
+      eq("…what is sent for it has the days and not the mark", days(I.payload().words[K]), "2,200,false");
+      window.EIStore.record(L, "cat", true);
+      eq("…and so does the copy written down", days(JSON.parse(localStorage.getItem(MIRROR)).words[K]), "2,200,false");
+      localStorage.removeItem(MIRROR);
+    }catch(e){
+      results.push({ pass:false, desc: "the device's copy — threw", detail: String(e && e.stack || e) });
+    }finally{ I._feed({}); }
+
+    // ---- when a word stops being unsent ----
+    var MIRROR2 = "eiStats:ack-uid", L2 = "red-1-say";
+    window.__pendingTests = window.__pendingTests || [];
+    window.__pendingTests.push(Promise.all(window.__pendingTests.slice()).then(null, function(){}).then(function(){
+      var realDb = window.EIAuth.db, waiting = [];
+      window.EIAuth.db = function(){ return Promise.resolve({ collection: function(){ return { doc: function(){ return {
+        set: function(){ return new Promise(function(res, rej){ waiting.push({ ok: res, fail: rej }); }); } }; } }; } }); };
+      var unsentNow = function(){ var t = localStorage.getItem(MIRROR2); return t === null ? "no mirror" : Object.keys(JSON.parse(t).unsent).sort().join(",") + " " + JSON.parse(t).had; };
+      // One write, answered by the fake: `before` runs while it is on the wire.
+      // Waits on microtasks only: the runner reads the page soon after load.
+      function write(how, before){
+        var done = window.EIStore.flush();
+        function onWire(n){ return waiting.length || n > 50 ? null : Promise.resolve().then(function(){ return onWire(n + 1); }); }
+        return Promise.resolve(onWire(0)).then(function(){
+          if(before) before();
+          var w = waiting.shift();
+          if(how === "ok") w.ok(); else w.fail({ code: "permission-denied" });
+          return done;
+        });
+      }
+      I._feed({ uid: "ack-uid", user: { uid: "ack-uid" } });
+      window.EIStore.record(L2, "bat", true);
+      return write("ok").then(function(){
+        eq("an acknowledged write clears its words, and the mirror says had", unsentNow(), " true");
+        window.EIStore.record(L2, "bat", true);
+        return write("ok", function(){ window.EIStore.record(L2, "bat", false); });
+      }).then(function(){
+        eq("a word answered again while its write was on the wire stays unsent", unsentNow(), L2 + "|bat true");
+        return write("fail");
+      }).then(function(){
+        eq("a refused write leaves its words unsent", unsentNow(), L2 + "|bat true");
+        return write("ok", function(){ localStorage.removeItem(MIRROR2); });
+      }).then(function(){
+        eq("a mirror removed meanwhile (sign-out, reset) is not written back", unsentNow(), "no mirror");
+      }).then(null, function(e){
+        results.push({ pass:false, desc: "unsent words and writes — threw", detail: String(e && e.stack || e) });
+      }).then(function(){
+        window.EIAuth.db = realDb;
+        I._feed({});
+        window.EIStore.flush();       // a dev page again: only stops any timer left running
+        localStorage.removeItem(MIRROR2);
+      });
+    }));
+  })();
+
   // ---- render ----
   function renderResults(){
   var rows = document.getElementById("rows");

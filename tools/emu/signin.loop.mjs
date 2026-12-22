@@ -2,7 +2,7 @@
    button and, separately, straight to the database rules; both must give
    the right answer. */
 import { ADMIN, person, assert, same, sleep, until } from "./harness.mjs";
-import { ANA, BEN, TEACHER, seedTeachers, seedClass, openDashboard, noRefusals } from "./flows.mjs";
+import { ANA, BEN, TEACHER, seedTeachers, seedClass, openDashboard, noRefusals, signOut } from "./flows.mjs";
 
 const OUTSIDERS = [
   person("kid@gmail.com", "Personal Account"),
@@ -67,6 +67,35 @@ export const loops = [
       await sleep(2000);
       same(Object.keys(await t.backend.storedAll("students")), [], "records written");
       same(await c.eval(`document.querySelectorAll("#sections a[href*='list=']").length`), 0, "games offered");
+    },
+  },
+  {
+    name: "shared computer: a second tab follows who is signed in",
+    async run(t) {
+      await seedTeachers(t.backend, TEACHER);
+      const [ana, ben] = await seedClass(t.backend, "p3", [TEACHER], [ANA, BEN], ["red-1-cards"]);
+      /* Different games and a record of Ana's own, so whose page a tab shows can be told apart. */
+      await t.backend.seed(`assignments/${ben.uid}`, { lists: ["red-2-cards"], updatedAt: 1, classId: "p3", teachers: [TEACHER.email] });
+      await t.backend.seed(`students/${ana.uid}`, { email: ana.email, name: ana.name, classId: "p3", teachers: [TEACHER.email],
+        words: { "red-1-cards|you": { n: 3, r: 3, w: 0, s: 3, box: 3, last: 1, lat: 0 } } });
+      const one = await t.computer("shared chromebook");
+      await one.signIn(ANA);
+      await one.unlocked();
+      const two = await one.newTab();
+      await two.goto("/index.html");
+      await two.unlocked();
+      await one.eval("window.__anas = true");        // gone once the first tab has loaded afresh
+      await signOut(two);
+      await two.signIn(BEN);
+      await two.unlocked();
+      await one.wait(`!window.__anas && !document.documentElement.classList.contains("ei-locked")
+        && !!window.EIAuth && !!EIAuth.user && EIAuth.user.email === ${JSON.stringify(BEN.email)}
+        && !!document.querySelector("#sections a[href*='list=']")`, "the first tab to show the second student's page", 30000);
+      same(await one.eval(`Array.from(new Set(Array.from(document.querySelectorAll("#sections a[href*='list=']"))
+        .map(function(a){ return /[?&]list=([^&#]+)/.exec(a.getAttribute("href"))[1]; })))`), ["red-2-cards"], "the games on the first tab");
+      same(await one.eval(`Object.keys(EIStore.allStats())`), [], "the numbers the first tab holds");
+      const page = await one.eval(`document.body.textContent`);
+      assert(page.indexOf(ANA.name) === -1 && page.indexOf(ANA.email) === -1, "the first student is still named on the first tab");
     },
   },
   {
