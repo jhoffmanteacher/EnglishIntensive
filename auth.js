@@ -71,6 +71,7 @@ window.EIAuth = (function(){
   var DOMAIN  = (typeof ALLOWED_DOMAIN !== "undefined") ? ALLOWED_DOMAIN : null;
 
   var user = null;
+  var signedInAs = null;        // the uid this page load has been signed in as
   var teacherFlag = false;      // settled before readyResolve — see resolveTeacher
   var teacherUnsure = false;    // …and whether that "no" is only "couldn't check"
   var readyResolve = null;
@@ -457,6 +458,18 @@ window.EIAuth = (function(){
 
     auth.onAuthStateChanged(function(u){
       clearTimeout(revealTimer);
+      if(signedInAs && !signingOut && !isDev()){
+        if(u && u.uid === signedInAs) return;      // the same student again
+        /* Signed out, or someone else signed in, from another tab. This
+           page belongs to the student who was here (module state, the DOM,
+           a ready promise already settled), so the next one would sit on
+           "Loading your words…" for ever. Start again, as sign-out does,
+           with the wall up so the old page is not left on the screen. A
+           page that never had a student does not reload, so no loop. */
+        showWall();
+        location.reload();
+        return;
+      }
       if(!u){
         user = null;
         var chip = document.getElementById("ei-user-chip");
@@ -476,6 +489,7 @@ window.EIAuth = (function(){
         return;
       }
       user = u;
+      signedInAs = u.uid;
       /* They're in — but the page is still a Firestore round trip or two
          from ready. Take the sign-in button off the screen NOW, before any
          await, or the student spends that wait looking at a sign-in page

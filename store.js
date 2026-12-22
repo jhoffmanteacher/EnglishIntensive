@@ -23,6 +23,10 @@
                          before they ever signed in finds their lists
                          waiting on the first sign-in.
 
+   One more copy sits on the device (localStorage, see "local mirror"):
+   it keeps the answers that have not reached Firestore, and the next good
+   load sends them.
+
    ── Two rules that are easy to get wrong ──────────────────────────────
    1. A FAILED READ IS NOT AN EMPTY RECORD. If the progress read fails —
       blocked network, offline Chromebook — every local map is empty,
@@ -143,6 +147,9 @@ window.EIStore = (function(){
   var asTest = false;           // a teacher playing as their test student, this tab
   var loadFailed = false;
   var dirty = {};               // stat keys changed since the last write
+  var unsent = {};              // stat keys no acknowledged write has carried as they are now → the answer's number
+  var answers = 0;              // numbers the entries of `unsent`
+  var had = false;              // the student's document has been seen, or a write acknowledged
   var dirtyHeard = {};          // heard keys changed since the last write
   var dirtyFluency = {};        // fluency lists changed since the last write
   var dirtyMeta = false;
@@ -157,21 +164,85 @@ window.EIStore = (function(){
   function has(o, k){ return !!o && Object.prototype.hasOwnProperty.call(o, k); }
 
   /* ── local mirror ──────────────────────────────────────────────────
-     Firestore is the record of truth; this is a same-device copy so a
-     student whose network drops mid-period still sees sensible word
-     selection for the rest of the round. It is never merged back up (that
-     would need conflict resolution nobody asked for) and it is scoped by
-     uid so a shared Chromebook can't leak one student's deck into the
-     next student's session. */
-  function readLocal(){
-    try{
-      var raw = JSON.parse(localStorage.getItem(LOCAL_KEY + uid));
-      return raw && typeof raw === "object" ? Adaptive.sanitizeStats(raw.words) : {};
-    }catch(e){ return {}; }
+     Firestore is the record of truth; this is a same-device copy, scoped
+     by uid so a shared Chromebook can't leak one student's deck into the
+     next student's session. It does two jobs. A student whose network
+     drops mid-period still sees sensible word selection for the rest of
+     the round. And an answer that never reached Firestore is sent from
+     here by the next good load: a page can die before its last write
+     leaves (Home within a second of an answer lost it about 4 times in
+     10), and a sign-out on a dead network leaves answers behind.
+
+       { words: every stat, unsent: { "<key>": 1 }, had: true|false }
+
+     `unsent` are the words whose current value no acknowledged write has
+     carried. Only those are ever merged back up (mergeUnsent); the rest of
+     the mirror never is. `had` is whether the student's document has been
+     seen or a write acknowledged, so a missing document can be told apart:
+     deleted by the admin, or never saved at all. An older mirror has
+     `words` only.
+
+     A page whose load failed builds on this copy or on nothing, so a word
+     answered there can look brand new while the server holds a term of
+     history (rule 1). It never ADDS to `unsent`; it keeps what is already
+     there. There is one copy per student and two tabs overwrite each
+     other's, so only a single tab's answers are sure to be recovered.
+     What the mic heard, reading rates and finished rounds are not kept. */
+
+  // The mirror's text → { words, unsent, had }; nothing in it is trusted. Pure.
+  function parseMirror(text){
+    var raw = null;
+    try{ raw = JSON.parse(text); }catch(e){}
+    if(!raw || typeof raw !== "object") raw = {};
+    var words = Adaptive.sanitizeStats(raw.words), keys = {};
+    for(var k in raw.unsent){ if(has(raw.unsent, k) && has(words, k)) keys[k] = 1; }
+    return { words: words, unsent: keys, had: typeof raw.had === "boolean" ? raw.had : undefined };
   }
+  function localText(){
+    try{ return localStorage.getItem(LOCAL_KEY + uid); }catch(e){ return null; }
+  }
+  function readLocal(){ return parseMirror(localText()); }
   function writeLocal(){
     if(savesNothing()) return;
-    try{ localStorage.setItem(LOCAL_KEY + uid, JSON.stringify({ words: stats })); }catch(e){}
+    var kept = loadFailed ? readLocal() : null, flags = {};
+    for(var k in unsent){ if(has(unsent, k)) flags[k] = 1; }
+    try{
+      localStorage.setItem(LOCAL_KEY + uid, JSON.stringify({
+        words: stats, unsent: kept ? kept.unsent : flags, had: kept ? kept.had : had }));
+    }catch(e){}
+  }
+
+  /* Which of the mirror's unsent words the server does not have. Pure. A
+     word is taken when the server has none of it, or the mirror has more
+     answers AND its last one is no older: anything else means the write
+     did land, or another device has more since. Run again on its own
+     result it takes nothing, so it can't count an answer twice. `n` and
+     `r` are what the taken words add to the lifetime totals. */
+  function mergeUnsent(server, local, unsent){
+    var out = {}, keys = [], n = 0, r = 0, k;
+    for(k in server){ if(has(server, k)) out[k] = server[k]; }
+    for(k in unsent){
+      if(!has(unsent, k) || !has(local, k)) continue;
+      var L = local[k], S = has(server, k) ? server[k] : null;
+      if(S ? !(L.n > S.n && L.last >= S.last) : !(L.n > 0)) continue;
+      out[k] = L; keys.push(k);
+      n += L.n - (S ? S.n : 0);
+      r += Math.max(0, L.r - (S ? S.r : 0));
+    }
+    return { stats: out, keys: keys, n: n, r: r };
+  }
+
+  /* What a good load holds: mergeUnsent's answer for the server's stats
+     (null: the student has no document) and this device's mirror. Pure.
+     `saves` false (teacher view) takes nothing. No document but the mirror
+     `had` one: the admin deleted this student, and the mirror must not
+     bring the record back. No document and it never had one: a first save
+     that never landed (or an older mirror); the mirror's words stand. */
+  function afterLoad(server, mirror, saves){
+    var deleted = !server && mirror.had === true;
+    var got = mergeUnsent(server || {}, mirror.words, saves && !deleted ? mirror.unsent : {});
+    if(!server) got.stats = deleted ? {} : mirror.words;
+    return got;
   }
 
   /* ── which lists is this student supposed to be practicing? ────────
@@ -362,7 +433,7 @@ window.EIStore = (function(){
     var pv = previewParam(location.search);
     if(pv && !u._dev && EIAuth.isTeacher()) return loadPreview(pv);
     asTest = !u._dev && wantTest(location.search, EIAuth.isTeacher());
-    stats = readLocal();       // something sensible to work with either way
+    stats = readLocal().words; // something sensible to work with either way
 
     if(u._dev){                // dev bypass never authenticates — stay local
       readyResolve({ local:true });
@@ -390,8 +461,11 @@ window.EIStore = (function(){
               : Promise.resolve(null)
       ]).then(function(snaps){
         var d = snaps[0] && snaps[0].exists ? snaps[0].data() : null;
+        // Read again now: a slow get() leaves time for another tab to write it.
+        var got = afterLoad(d ? Adaptive.sanitizeStats(d.words) : null, readLocal(), !savesNothing());
+        stats = got.stats;
+        had = !!d;
         if(d){
-          stats  = Adaptive.sanitizeStats(d.words);
           heard  = Adaptive.sanitizeHeard(d.heard);
           fluency = Adaptive.sanitizeFluency(d.fluency);
           totals = { n: Math.max(0, d.totals && d.totals.n || 0), r: Math.max(0, d.totals && d.totals.r || 0) };
@@ -402,6 +476,9 @@ window.EIStore = (function(){
         seqs = marksOf(d);
         docClass = d ? { classId: d.classId, teachers: d.teachers } : null;
         dirtyClass = savesNothing() ? null : classToCopy(rosterRow, docClass);
+        // What an earlier page never got stored goes out with this load's save.
+        got.keys.forEach(function(k){ unsent[k] = ++answers; dirty[k] = true; });
+        totals.n += got.n; totals.r += got.r;
         writeLocal();
         settle();
         // Stamp identity on every sign-in: it is what turns an opaque uid
@@ -508,6 +585,10 @@ window.EIStore = (function(){
     var sending = dirty, sendingHeard = dirtyHeard, sendingFluency = dirtyFluency, sendingMeta = dirtyMeta;
     var sendingClass = dirtyClass, sendingSeqs = dirtySeqs.slice();
     var body = payload();
+    /* The unsent words this body carries, at their numbers now: one answered
+       again while it is on the wire gets a new number and stays unsent. */
+    var sent = {};
+    for(var key in sending){ if(has(unsent, key)) sent[key] = unsent[key]; }
     dirty = {}; dirtyHeard = {}; dirtyFluency = {}; dirtyMeta = false; dirtyClass = null; dirtySeqs = [false, false];
     /* Everything waiting is taken, so the max-wait clock starts again with
        the next change. A failed write below puts its keys back but NOT this
@@ -555,6 +636,12 @@ window.EIStore = (function(){
     handOver = handed.then(null, function(){});
     var me = handed.then(function(){ return write; }).then(function(){
       retryMs = 0;
+      had = true;
+      for(var k in sent){ if(has(sent, k) && unsent[k] === sent[k]) delete unsent[k]; }
+      /* Written down again, but only over a copy that is still there: one
+         that sign-out (this tab's or another's) or a reset removed stays
+         removed. */
+      if(localText() !== null) writeLocal();
       if(sendingClass) docClass = sendingClass;
     }, function(err){
       // Put the unsent keys back so the next save retries them rather than
@@ -632,6 +719,7 @@ window.EIStore = (function(){
     stats[key] = Adaptive.updateStat(stats[key], !!correct, Date.now(), ms, kind);
     totals.n += 1; if(correct) totals.r += 1;
     dirty[key] = true;
+    if(!loadFailed) unsent[key] = ++answers;   // rule 1: see "local mirror"
     writeLocal();
     scheduleSave();
   }
@@ -805,12 +893,16 @@ window.EIStore = (function(){
       // Firestore. Reads the module's live state, so a test drives it
       // through the same recordHeard() a game calls.
       payload: payload,
+      parseMirror: parseMirror,
+      mergeUnsent: mergeUnsent,
+      afterLoad: afterLoad,
       flushOnHide: flushOnHide,
       saveDelay: saveDelay,
       SAVE_DEBOUNCE_MS: SAVE_DEBOUNCE_MS,
       SAVE_MAX_WAIT_MS: SAVE_MAX_WAIT_MS,
       _feed: function(st){
-        uid = st.uid || "test"; user = { _dev:true };
+        uid = st.uid || "test"; user = st.user || { _dev:true };
+        unsent = st.unsent || {}; had = !!st.had;
         stats = st.stats || {}; heard = st.heard || {}; fluency = st.fluency || {};
         dirty = st.dirty || {}; dirtyHeard = st.dirtyHeard || {};
         dirtyFluency = st.dirtyFluency || {}; dirtyMeta = !!st.dirtyMeta;
