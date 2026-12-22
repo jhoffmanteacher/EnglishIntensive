@@ -416,6 +416,7 @@ window.MatchGame = (function(){
     /* ---------------- state ---------------- */
     var queue = [], idx = 0, score = 0, streak = 0, best = 0, right = 0;
     var missed = [], mastered = [], tries = 0, busy = false;
+    var fixing = false;    // second miss: waiting for a click on the gold word
     var repeats = 0;       // how many times this word has been replayed
         var pending = null;    // the timer that moves on to the next word
     var replay = null;     // the slow re-say after a first miss; a skip must cancel it
@@ -599,7 +600,7 @@ window.MatchGame = (function(){
       // confusable ones available, just drawn from a bigger bag.
       pool = queue.length >= TILES ? queue : ALL;
       idx = 0; score = 0; streak = 0; best = 0; right = 0;
-      missed = []; mastered = []; tries = 0; busy = false;
+      missed = []; mastered = []; tries = 0; busy = false; fixing = false;
       show("s-play");
       render();
     }
@@ -612,6 +613,7 @@ window.MatchGame = (function(){
     function next(){
       if(replay){ clearTimeout(replay); replay = null; }
       tries = 0;
+      fixing = false;
       idx++;
       if(idx >= queue.length){ finish(); return; }
       render();
@@ -620,7 +622,9 @@ window.MatchGame = (function(){
     function choose(word, tile){
       if(busy || !tile || tile.disabled) return;
       var target = queue[idx];
-      if(word === target) handleCorrect(tile);
+      // After the reveal the gold tile is the only one still enabled.
+      if(fixing) handleFixed(tile);
+      else if(word === target) handleCorrect(tile);
       else handleWrong(tile);
     }
 
@@ -684,23 +688,41 @@ window.MatchGame = (function(){
         return;
       }
 
-      // Second miss: show which one it was and say it, slowly.
-      busy = true;
+      // Second miss: show which one it was and say it, slowly. Then they
+      // click it before moving on — no timer, so the word is looked at
+      // rather than watched going past.
+      fixing = true;
       if(missed.indexOf(target) === -1) missed.push(target);
       report(target, false, tries);
       lockTiles();
       setTimeout(function(){ tile.classList.remove("wrong"); tile.classList.add("gone"); }, 420);
       var t = tileFor(target);
-      if(t){ t.classList.add("reveal"); t.classList.remove("gone"); }
-      $("uiMsg").innerHTML = "The word was <b>" + escapeHtml(target) + "</b> — the gold one.";
-      setTimeout(function(){ say(target, SLOW_RATE); }, 500);
-      scheduleNext(2800);
+      if(t){ t.classList.add("reveal"); t.classList.remove("gone"); t.disabled = false; }
+      $("uiMsg").innerHTML = "The word was <b>" + escapeHtml(target) + "</b>. <b>Click the gold word.</b>";
+      // Held in `replay` so a Skip or End game inside the wait cancels it:
+      // it would otherwise talk over the next word.
+      if(replay) clearTimeout(replay);
+      replay = setTimeout(function(){ replay = null; say(target, SLOW_RATE); }, 500);
+    }
+
+    /* The click on the gold word. Practice only, like Say it's say-back: the
+       miss is already reported, so no points, streak, right count or record. */
+    function handleFixed(tile){
+      fixing = false;
+      busy = true;
+      lockTiles();
+      tile.classList.remove("reveal");
+      tile.classList.add("right");
+      $("uiMsg").innerHTML = "<b>Good.</b> That's the word.";
+      snd.good();
+      scheduleNext(800);
     }
 
     function finish(){
       if(pending){ clearTimeout(pending); pending = null; }
       if(replay){ clearTimeout(replay); replay = null; }
       busy = false;
+      fixing = false;
       if(window.speechSynthesis){ try{ window.speechSynthesis.cancel(); }catch(e){} }
       persistComeback();
       if(onFinish && queue.length){ try{ onFinish({ right: right, total: queue.length }); }catch(e){} }
@@ -839,6 +861,8 @@ window.MatchGame = (function(){
     // the reason, so it belongs in the comeback deck.
     $("btnSkip").addEventListener("click", function(){
       if(busy) return;
+      // Skipping the click on the gold word: the miss is already reported.
+      if(fixing){ next(); return; }
       var t = queue[idx];
       if(missed.indexOf(t) === -1) missed.push(t);
       report(t, false, tries);
@@ -849,8 +873,9 @@ window.MatchGame = (function(){
       // Only the words actually seen count toward the round's total, so
       // ending early doesn't score as a pile of misses.
       // A word answered a moment ago (busy, waiting to advance) is already
-      // in right/score, so it stays in the total.
-      queue = queue.slice(0, busy ? idx + 1 : idx);
+      // in right/score, so it stays in the total. So does one missed twice
+      // that is waiting for its click.
+      queue = queue.slice(0, busy || fixing ? idx + 1 : idx);
       finish();
     });
     // With a scheduler attached, "Play again" asks it for a fresh set;

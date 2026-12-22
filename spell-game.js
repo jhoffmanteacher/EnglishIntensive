@@ -178,7 +178,6 @@ window.SpellGame = (function(){
   .sbox:disabled{opacity:.75}
   .sbox.ok{border-color:var(--good);color:var(--good)}
   .sbox.no{border-color:var(--bad);color:var(--bad);animation:sboxShake .34s}
-  .sbox.fix{border-color:var(--accent);background:rgba(255,201,77,.13);color:var(--accent)}
   @keyframes sboxShake{
     0%,100%{transform:translateX(0)}
     20%{transform:translateX(-7px)}40%{transform:translateX(7px)}
@@ -342,6 +341,7 @@ window.SpellGame = (function(){
     /* ---------------- state ---------------- */
     var queue = [], idx = 0, score = 0, streak = 0, best = 0, right = 0;
     var missed = [], tries = 0, busy = false;
+    var fixing = false;    // second miss: the word is showing and they copy it
     var replay = null;   // the slow re-read after a first miss; cleared by next() and finish()
     var repeats = 0;       // how many times this word has been replayed
     var pending = null;    // the timer that moves on to the next word
@@ -469,6 +469,8 @@ window.SpellGame = (function(){
     // readable from across the room — and so the reveal has somewhere to
     // land that isn't the box they are about to type in again.
     function renderTyped(){
+      // While they copy a missed word, the slot keeps the word itself.
+      if(fixing) return;
       var v = readAnswer();
       $("uiWord").innerHTML = v ? escapeHtml(v) : '<span class="ghost">' + Core.icon("volume-2", "ei-icon-solo") + '</span>';
     }
@@ -528,7 +530,7 @@ window.SpellGame = (function(){
       boxEls().forEach(function(b, i){
         b.addEventListener("input", function(){
           renderTyped();
-          b.classList.remove("no", "ok", "fix");
+          b.classList.remove("no", "ok");
           var want = graphemeAt(word, i).length;
           if(want && b.value.length >= want){
             var nextBox = $("sbox" + (i+1));
@@ -545,7 +547,7 @@ window.SpellGame = (function(){
     }
 
     // Which boxes are wrong. Pure enough to be worth its own name: the
-    // shake, the gold fill and the spoken hint all ask the same question.
+    // shake and the spoken hint both ask the same question.
     function wrongBoxes(word){
       var out = [];
       boxEls().forEach(function(b, i){
@@ -554,17 +556,11 @@ window.SpellGame = (function(){
       return out;
     }
 
-    function markBoxes(word, reveal){
+    function markBoxes(word){
       var bad = wrongBoxes(word);
       boxEls().forEach(function(b, i){
-        b.classList.remove("ok", "no", "fix");
-        if(bad.indexOf(i) === -1){ b.classList.add("ok"); return; }
-        if(reveal){
-          b.value = graphemeAt(word, i);
-          b.classList.add("fix");
-        } else {
-          b.classList.add("no");
-        }
+        b.classList.remove("ok", "no");
+        b.classList.add(bad.indexOf(i) === -1 ? "ok" : "no");
       });
       return bad;
     }
@@ -599,7 +595,7 @@ window.SpellGame = (function(){
     /* ---------------- game flow ---------------- */
     function startGame(list){
       queue = shuffleOn ? shuffled(list) : list.slice();
-      idx = 0; score = 0; streak = 0; best = 0; right = 0; missed = []; tries = 0; busy = false;
+      idx = 0; score = 0; streak = 0; best = 0; right = 0; missed = []; tries = 0; busy = false; fixing = false;
       show("s-play");
       render();
     }
@@ -619,6 +615,7 @@ window.SpellGame = (function(){
     function next(){
       if(replay){ clearTimeout(replay); replay = null; }
       tries = 0;
+      fixing = false;
       idx++;
       if(idx >= queue.length){ finish(); return; }
       render();
@@ -630,6 +627,7 @@ window.SpellGame = (function(){
       // would otherwise have it speak a card that is no longer there.
       if(replay){ clearTimeout(replay); replay = null; }
       busy = false;
+      fixing = false;
       if(window.speechSynthesis){ try{ window.speechSynthesis.cancel(); }catch(e){} }
       show("s-end");
       $("uiFScore").textContent = score;
@@ -680,7 +678,7 @@ window.SpellGame = (function(){
       var milestone = streak > 0 && streak % 5 === 0;
       score += pts;
       $("uiInput").disabled = true;
-      if(BOXES){ markBoxes(queue[idx], false); boxEls().forEach(function(b){ b.disabled = true; }); }
+      if(BOXES){ markBoxes(queue[idx]); boxEls().forEach(function(b){ b.disabled = true; }); }
       $("wordCard").className = "wordcard correct";
       $("uiHint").textContent = "Spelled it";
       $("uiMsg").innerHTML = "<b>Correct!</b> +" + pts + " points" +
@@ -717,7 +715,7 @@ window.SpellGame = (function(){
            advantage of splitting the word up, and it costs nothing: the
            letters are still the student's own, only the wrong ones are
            marked, and they type over them. */
-        var bad = BOXES ? markBoxes(target, false) : [];
+        var bad = BOXES ? markBoxes(target) : [];
         $("uiMsg").innerHTML = BOXES
           ? (bad.length === 1 ? "One sound is wrong — the red box." : "Some sounds are wrong — the red boxes.")
           : "Not quite — listen again.";
@@ -744,16 +742,15 @@ window.SpellGame = (function(){
 
       // Second miss: show the spelling, with the letters they didn't produce
       // gilded, and their own attempt underneath so they can see the
-      // difference rather than just being handed the answer.
-      busy = true;
-      $("uiInput").disabled = true;
+      // difference rather than just being handed the answer. Then they type
+      // it once with the word still up (checkCopy) before moving on: seeing
+      // a word go past is not the same as having written it.
+      if(replay){ clearTimeout(replay); replay = null; }
+      fixing = true;
       if(missed.indexOf(target) === -1) missed.push(target);
       report(target, false, tries);
-      /* The reveal fills the wrong boxes in gold and leaves the right ones
-         alone, so what the student sees is their own spelling with the
-         missing piece dropped in — not the answer handed over whole. */
-      var badBoxes = BOXES ? markBoxes(target, true) : [];
-      if(BOXES) boxEls().forEach(function(b){ b.disabled = true; });
+      // Read before clearAnswer() empties the boxes.
+      var badBoxes = BOXES ? wrongBoxes(target) : [];
       var diff = diffLetters(typedRaw, target), gilded = false;
       var parts = diff.map(function(p){
         if(p.ok) return escapeHtml(p.ch);
@@ -778,16 +775,55 @@ window.SpellGame = (function(){
         });
         if(dx) boxHint = dx.message;
       }
+      // The boxes are about to be emptied, so the gold to point at is in the
+      // word above them, boxes or not.
       $("uiMsg").innerHTML =
-        (BOXES ? (badBoxes.length === 1 ? "One sound — the gold box." : "Watch the gold boxes.")
-               : (gilded ? "Watch the gold letters." : "So close — count the letters again.")) +
+        (gilded ? "Watch the gold letters." : "So close — count the letters again.") +
+        " <b>Now you type it.</b>" +
         (typed ? '<br><span class="heard">You typed: ' + escapeHtml(typed) + "</span>" : "") +
         (boxHint ? '<br><span class="dxmsg">' + escapeHtml(boxHint) + "</span>" : "") +
         partsLine(target);
       // The word slowly, and then the one thing that went wrong.
       if(boxHint) sayParts([[target, SLOW_RATE], [boxHint.replace(/:\s*/, ", ") + ".", 0.95]]);
       else say(target, SLOW_RATE);
-      scheduleNext(boxHint ? 3500 : 2800);
+      // Plain, not "wrong": the red edge and red bold text would sit on the
+      // fresh box they are about to type in.
+      $("wordCard").className = "wordcard";
+      clearAnswer();
+    }
+
+    // An empty answer, ready for typing: the one box, or every sound box.
+    function clearAnswer(){
+      var input = $("uiInput");
+      input.value = "";
+      input.disabled = false;
+      boxEls().forEach(function(b){
+        b.value = "";
+        b.disabled = false;
+        b.classList.remove("ok", "no");
+      });
+      if(BOXES) focusFirstBox(); else focusInput();
+    }
+
+    /* The copy after the reveal. Practice only, like Say it's say-back: the
+       miss is already reported, so nothing here touches the score, the
+       streak, the right count, the missed list or the record. No limit on
+       tries and no timer; Skip is the way out. */
+    function checkCopy(ok){
+      if(!ok){
+        $("uiMsg").innerHTML = "Not quite. Look at the word and type it.";
+        clearAnswer();
+        speakWord(true);
+        return;
+      }
+      fixing = false;
+      busy = true;
+      $("uiInput").disabled = true;
+      boxEls().forEach(function(b){ b.disabled = true; b.classList.add("ok"); });
+      $("wordCard").className = "wordcard correct";
+      $("uiMsg").innerHTML = "<b>Good.</b> That's the word.";
+      snd.good();
+      scheduleNext(900);
     }
 
     function submit(){
@@ -806,7 +842,8 @@ window.SpellGame = (function(){
       var target = queue[idx];
       var ok = isCorrect(raw, target) &&
                (!BOXES || /'/.test(target) || wrongBoxes(target).length === 0);
-      if(ok) handleCorrect();
+      if(fixing) checkCopy(ok);
+      else if(ok) handleCorrect();
       else handleWrong(raw);
     }
 
@@ -861,6 +898,8 @@ window.SpellGame = (function(){
     });
     $("btnSkip").addEventListener("click", function(){
       if(busy) return;
+      // Skipping the copy: the miss is already on the record.
+      if(fixing){ next(); return; }
       var t = queue[idx];
       if(missed.indexOf(t) === -1) missed.push(t);
       report(t, false, tries);
@@ -869,8 +908,9 @@ window.SpellGame = (function(){
     });
     $("btnQuit").addEventListener("click", function(){
       // A word answered a moment ago (busy, waiting to advance) is already
-      // in right/score, so it stays in the total.
-      queue = queue.slice(0, busy ? idx + 1 : idx);
+      // in right/score, so it stays in the total. So does one missed twice
+      // that they are still copying.
+      queue = queue.slice(0, busy || fixing ? idx + 1 : idx);
       finish();
     });
     // With a scheduler attached, "Play again" asks it for a fresh set.

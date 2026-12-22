@@ -1075,7 +1075,8 @@ noisy room. A page passes `SpellGame.start({title, intro, rule, words})`;
 coin, moist). The word is spoken (auto, plus "Say it again", slower after a
 miss) but never printed before it's answered; a second miss reveals the
 spelling with the letters the student failed to produce in gold (a
-Levenshtein backtrace, `diffLetters()`), then moves on. Scoring, streaks,
+Levenshtein backtrace, `diffLetters()`), and then the student types it once
+(*Fixing a missed word*, below). Scoring, streaks,
 stars and the missed-words list match the blend games, and the pure helpers
 are covered by `tests.html`. Every button that hands typing back (Say it
 again) goes through `focusInput()`, which in sound-box mode focuses the first
@@ -1111,6 +1112,35 @@ and that is the rule box (`RED_SPELL_RULE`). Two things are red-only:
 - the reveal adds the word with its heart letters in red (`partsLine`),
   as on the card back. The cards' front-first rule doesn't apply: the
   student hasn't seen the word until the reveal.
+
+### Fixing a missed word
+
+After the second miss in Spell it, Match it or the cards, the student does
+one thing with the right word before the game goes on. A timer used to move
+on for them, so the answer went past whether they had looked or not.
+
+- **Spell it:** the word stays up and the boxes are emptied. They type it
+  once (`checkCopy()`). Wrong: "Not quite. Look at the word and type it.",
+  the word is said slowly, and they try again, with no limit. An empty Enter
+  says the word.
+- **Match it:** the gold tile is the only one left enabled. Clicking it, or
+  pressing its number, moves on (`handleFixed()`).
+- **Cards:** after **Not yet** a **Next** button takes the place of the
+  rating buttons (`waitForNext()`), so they can say the word again with it
+  in front of them. Click, Space or Enter. The speed round still moves on by
+  itself, because that round is about pace, and Split it is unchanged.
+
+It is practice only, the same rule as Say it's *Saying it back*: the miss
+was reported when the word was revealed (or rated), and nothing afterwards
+touches the score, the streak, the right count, the missed list, the
+comeback deck or `report()`. Skip is the way out and reports nothing more;
+End game counts the word as done, since its miss is already in the total.
+
+On the cards, Next is never given the focus, a held key is ignored, and a
+press within half a second of Not yet is ignored (`NEXT_GUARD_MS`): a
+double-pressed Space or a double click would otherwise go straight past the
+card it had just asked to stay. Next also stops any speech, so the next
+card's microphone (Listen) can't hear the computer.
 
 Answers are strict about letters and apostrophes (`aren't` needs its
 apostrophe; a curly one is fine) and fold accents (`resumé` takes
@@ -2015,14 +2045,18 @@ instead of telling the student to flip. A self-checked list (Nonsense Words)
 says *You read X of N made-up words right*: nobody knows a made-up word on
 sight.
 
+**Not yet waits.** The card stays until the student presses **Next**, except
+in the speed round (*Fixing a missed word*).
+
 **The spelling-out waits for the mic.** After Not yet on a red word the card
-spells it ("s. a. i. d. said", 4-6 s at the slow rate). With Listen on, the
-next card used to render 1.6 s later and open the mic about 400 ms after
-that, so the recogniser heard the computer's own voice. `scheduleNext()` now
-keeps its 1.6 s beat and, with Listen on, then waits until
-`speechSynthesis` is no longer speaking (checked every 120 ms) before moving
-on, for at most 9 s (`SPEECH_WAIT_MAX`) so a browser that leaves `speaking`
-stuck can't stall the round. The spelling is never cut off. It is the
+spells it ("s. a. i. d. said", 4-6 s at the slow rate). With Listen on, a
+card that moves on by itself (the speed round; Next cuts the voice off
+instead) used to render the next one 1.6 s later and open the mic about
+400 ms after that, so the recogniser heard the computer's own voice.
+`scheduleNext()` now keeps its 1.6 s beat and, with Listen on, then waits
+until `speechSynthesis` is no longer speaking (checked every 120 ms) before
+moving on, for at most 9 s (`SPEECH_WAIT_MAX`) so a browser that leaves `speaking`
+stuck can't stall the round. There the spelling is never cut off. It is the
 `cards-red-spell` case in `tools/boot-check.html`.
 
 Scoring, streaks, stars, the missed-word list and the comeback deck all match
@@ -2066,8 +2100,9 @@ Decks, the picker, Mixed/All words, the comeback deck and the scoring all
 work exactly as in `card-game.js` — both reach the same code in
 `game-core.js`. Two tries per word: a wrong tile greys out and stays on
 screen (so the retry narrows the field instead of being a coin flip), and a
-second miss gilds the right one and says it slowly. Only a first-try pick
-clears a word from the comeback deck.
+second miss gilds the right one, says it slowly, and waits for the student to
+click it (*Fixing a missed word*). Only a first-try pick clears a word from
+the comeback deck.
 
 ### Picking the wrong answers
 
@@ -2441,9 +2476,9 @@ sound it holds — that length is the scaffold, as the width of a drawn box is
 on paper — and Backspace out of an empty box goes back.
 
 The first miss marks the wrong boxes red and says how many; the student types
-over them. The second fills those boxes in gold and leaves the right ones
-alone, so they see their own spelling with the missing piece dropped in, not
-the answer handed over whole. When exactly **one** box is wrong there is a
+over them. The second shows the word above with the missed letters in gold
+and empties every box for them to type it (*Fixing a missed word*); the boxes
+keep no colour from the miss. When exactly **one** box is wrong there is a
 single thing to point at, so `diagnose()` says what it is and the voice reads
 it after the word; two or more and it says nothing rather than guess.
 

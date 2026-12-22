@@ -134,6 +134,7 @@ window.CardGame = (function(){
   }
 
   var SPEECH_SETTLE_MS = 400;   // let the speakers stop before listening again
+  var NEXT_GUARD_MS = 500;      // after Not yet, a second press this soon is not "Next"
 
   /* ---------------- judging a spoken answer (pure, testable) ----------------
      Deliberately generous, and deliberately not the score. This decides
@@ -397,6 +398,7 @@ window.CardGame = (function(){
       <button class="btn" id="btnFlip" type="button">${Core.icon("rotate-cw")}Flip the card</button>
       <button class="btn yes" id="btnGot" type="button" style="display:none">✓ Got it<span class="key">1</span></button>
       <button class="btn no" id="btnMiss" type="button" style="display:none">✗ Not yet<span class="key">2</span></button>
+      <button class="btn" id="btnNext" type="button" style="display:none">Next ▸<span class="key">Space</span></button>
     </div>
     <div class="keyhint" style="margin-top:14px" id="uiKeyhint">Press <kbd>Space</kbd> to flip the card.</div>
 
@@ -598,6 +600,10 @@ window.CardGame = (function(){
     /* ---------------- state ---------------- */
     var queue = [], idx = 0, score = 0, streak = 0, best = 0, right = 0;
     var missed = [], mastered = [], flipped = false, busy = false;
+    /* After Not yet the card stays until the student says go: that is when
+       they say the word again, and a timer took it away while they were
+       still looking. waitSince is for NEXT_GUARD_MS. */
+    var waiting = false, waitSince = 0;
     /* Time to flip. shownAt is set when a card lands on screen; flipMs is
        what that came to, and it rides along with the rating rather than
        being reported on its own — one answer, one report. */
@@ -795,10 +801,14 @@ window.CardGame = (function(){
         return;
       }
       $("btnFlip").style.display = flipped ? "none" : "";
-      $("btnGot").style.display  = flipped ? "" : "none";
-      $("btnMiss").style.display = flipped ? "" : "none";
+      $("btnGot").style.display  = flipped && !waiting ? "" : "none";
+      $("btnMiss").style.display = flipped && !waiting ? "" : "none";
+      $("btnNext").style.display = waiting ? "" : "none";
+      $("rateRow").setAttribute("aria-label", waiting ? "Next card" : "Rate yourself");
       $("btnHear").style.display = (flipped && SPEAK) ? "" : "none";
-      $("uiKeyhint").innerHTML = flipped
+      $("uiKeyhint").innerHTML = waiting
+        ? "Press <kbd>Space</kbd> for the next card."
+        : flipped
         ? "Press <kbd>1</kbd> if you got it, <kbd>2</kbd> if you didn't."
         : "Press <kbd>Space</kbd> to flip the card.";
     }
@@ -823,6 +833,7 @@ window.CardGame = (function(){
     function render(){
       var w = queue[idx];
       flipped = false;
+      waiting = false;
       // textContent, not innerHTML — these lists carry apostrophes and
       // periods (they'd, Mrs.) and nothing here needs markup.
       if(SPLIT){
@@ -922,7 +933,7 @@ window.CardGame = (function(){
       list = plainList(list);
       queue = shuffleOn ? shuffled(list) : list.slice();
       idx = 0; score = 0; streak = 0; best = 0; right = 0;
-      missed = []; mastered = []; busy = false;
+      missed = []; mastered = []; busy = false; waiting = false;
       fastCount = 0;
       ctxTick = 0;
       show("s-play");
@@ -1121,7 +1132,8 @@ window.CardGame = (function(){
         $("flipCard").className = "flip flipped rated-no";
         // No scolding, and no "wrong" — a card you didn't know yet is the
         // entire reason to be here, and it's coming back either way.
-        $("uiBackHint").textContent = "That one comes back. Say it once more.";
+        $("uiBackHint").textContent = "That one comes back. Say it once more." +
+          (speedRound ? "" : " Then press Next.");
         Core.popup($("popup"), "✗", "#ff6b6b");
         snd.bad();
         /* For a word with heart letters the slow read isn't the lesson —
@@ -1130,9 +1142,34 @@ window.CardGame = (function(){
         if(heartOf(word)) sayWord(Core.spellOut(word), SLOW_RATE);
         else sayWord(word, SLOW_RATE);
       }
-      // Long enough for the slow read on a miss to finish; the same beat
-      // either way so the game's rhythm doesn't tell on the student.
+      // A miss waits for Next. Not in the speed round, which is about pace.
+      if(!gotIt && !speedRound){ waitForNext(); return; }
+      // Long enough for the slow read on a miss to finish.
       scheduleNext(gotIt ? 900 : 1600);
+    }
+
+    function waitForNext(){
+      waiting = true;          // busy stays true: the card is rated
+      waitSince = now();
+      renderFace();
+      /* Focus on the row, never on Next, for the reason it isn't put on
+         "Got it" after a flip: a second Space would press it unread. */
+      $("rateRow").focus();
+    }
+
+    function goNext(){
+      if(!waiting) return;
+      waiting = false;
+      busy = false;
+      // The slow read may still be going, and the next card opens the mic.
+      if(window.speechSynthesis){ try{ window.speechSynthesis.cancel(); }catch(e){} }
+      next();
+    }
+
+    // Next from its button, Space or Enter. A double press or double click
+    // on "Not yet" must not carry on through the card it just asked to stay.
+    function pressNext(){
+      if(now() - waitSince >= NEXT_GUARD_MS) goNext();
     }
 
     function finish(){
@@ -1142,6 +1179,7 @@ window.CardGame = (function(){
       // end screen. It comes back with the next card.
       if(window.EIListen) window.EIListen.stop();
       busy = false;
+      waiting = false;
       if(window.speechSynthesis){ try{ window.speechSynthesis.cancel(); }catch(e){} }
       persistComeback();
       if(onFinish && queue.length){ try{ onFinish({ right: right, total: queue.length }); }catch(e){} }
@@ -1393,6 +1431,7 @@ window.CardGame = (function(){
     $("flipCard").addEventListener("click", function(){ if(!SPLIT && !flipped) flip(); });
     $("btnGot").addEventListener("click", function(){ rate(true); });
     $("btnMiss").addEventListener("click", function(){ rate(false); });
+    $("btnNext").addEventListener("click", pressNext);
 
     $("btnHear").addEventListener("click", function(){
       if(!flipped) return;
@@ -1417,6 +1456,8 @@ window.CardGame = (function(){
     // A skipped card counts as missed: the student didn't know it, whatever
     // the reason, so it belongs in the comeback deck.
     $("btnSkip").addEventListener("click", function(){
+      // After Not yet the card is already rated, so Skip is just Next.
+      if(waiting){ goNext(); return; }
       if(busy) return;
       var t = queue[idx];
       if(missed.indexOf(t) === -1) missed.push(t);
@@ -1454,6 +1495,9 @@ window.CardGame = (function(){
       var onButton = e.target && e.target.tagName === "BUTTON";
       if(e.ctrlKey || e.metaKey || e.altKey) return;
       if(e.key === " " || e.key === "Enter"){
+        // A held key is one press: held from "Not yet" it must not press
+        // Next, or the next card's Flip.
+        if(e.repeat){ e.preventDefault(); return; }
         /* In Split it the gaps between the letters are buttons, and the
            one just clicked keeps the focus. Space toggles it, as a button
            should; Enter is "check the word", as the hint under the card
@@ -1462,6 +1506,7 @@ window.CardGame = (function(){
         if(onButton && !(onGap && e.key === "Enter")) return;
         e.preventDefault();
         if(SPLIT && flipped){ if(pending){ clearTimeout(pending); pending = null; busy = false; next(); } return; }
+        if(waiting){ pressNext(); return; }
         if(!flipped) flip();
         return;
       }
