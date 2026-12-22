@@ -489,6 +489,8 @@ table.t tbody tr.pending .who img{opacity:.6}
    Teacher-only by firestore.rules, and shown wherever a name is: a note
    you have to open a student to discover is a note nobody reads. */
 .noteBox{width:100%;resize:vertical;line-height:1.55;font-family:inherit;margin-bottom:12px}
+/* A co-teacher's note a save stopped on: their line breaks kept. */
+.noteTheirs{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;border-left:3px solid var(--bad);padding:2px 0 2px 12px;margin-bottom:12px}
 .noteDot{color:var(--sel-ink);font-size:12px;cursor:help;vertical-align:1px}
 .noteLine{
   color:var(--muted);font-size:11.5px;line-height:1.35;margin-top:2px;

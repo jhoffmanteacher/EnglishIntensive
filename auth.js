@@ -30,6 +30,8 @@
      EIAuth.isTeacher()  → true for the admin, or an account with a
                            teachers/{email} doc (resolved before ready())
      EIAuth.isAdmin()    → true if signed in as one of ADMIN_EMAILS
+     EIAuth.teacherUnknown() → true when the teacher list couldn't be read,
+                           so isTeacher()'s false is a guess
      EIAuth.db()         → Promise resolving to Firestore (SDK loaded on
                            demand — see ensureDb)
      EIAuth.signOut()
@@ -70,6 +72,7 @@ window.EIAuth = (function(){
 
   var user = null;
   var teacherFlag = false;      // settled before readyResolve — see resolveTeacher
+  var teacherUnsure = false;    // …and whether that "no" is only "couldn't check"
   var readyResolve = null;
   var readyPromise = new Promise(function(res){ readyResolve = res; });
 
@@ -108,17 +111,26 @@ window.EIAuth = (function(){
      Any failure means "not a teacher". That only ever costs a teacher
      their dashboard for one load; the other way round would show a
      student the teacher's view of the home page. And none of this is the
-     security — firestore.rules asks the same question for every read. */
+     security — firestore.rules asks the same question for every read.
+
+     But "couldn't check" is not "no", so it is remembered
+     (teacherUnknown()) and the dashboard says it couldn't reach the
+     database instead of "Not this account". A refusal from the rules is a
+     real no. `getDb` stands in for ensureDb in tests.html. */
   function emailOf(u){ return String((u && u.email) || "").toLowerCase(); }
   function adminEmail(u){ return ADMINS.indexOf(emailOf(u)) !== -1; }
-  function resolveTeacher(u){
+  function resolveTeacher(u, getDb){
+    teacherUnsure = false;
     if(adminEmail(u)){ teacherFlag = true; return Promise.resolve(true); }
     var email = emailOf(u);
     if(!email) return Promise.resolve(false);
-    return ensureDb().then(function(d){
-      if(!d) return false;
+    return (getDb || ensureDb)().then(function(d){
+      if(!d){ teacherUnsure = true; return false; }
       return d.collection("teachers").doc(email).get().then(function(snap){ return !!snap.exists; });
-    }).catch(function(){ return false; }).then(function(t){
+    }).catch(function(e){
+      if(!(e && e.code === "permission-denied")) teacherUnsure = true;
+      return false;
+    }).then(function(t){
       teacherFlag = !!t;
       return teacherFlag;
     });
@@ -493,6 +505,7 @@ window.EIAuth = (function(){
     uid: function(){ return user ? user.uid : null; },
     isTeacher: function(){ return !!(user && !user._dev && (teacherFlag || adminEmail(user))); },
     isAdmin: function(){ return !!(user && !user._dev && adminEmail(user)); },
+    teacherUnknown: function(){ return teacherUnsure; },
     isDev: isDev,
     db: ensureDb,
     signIn: signIn,
@@ -500,6 +513,6 @@ window.EIAuth = (function(){
     forgetDeviceData: forgetDeviceData,
     unlock: unlock,
     fail: function(title, body){ showSetupError(title, body); },
-    _internals: { wrongDomain: wrongDomain, firstName: firstName, settleWithin: settleWithin }
+    _internals: { wrongDomain: wrongDomain, firstName: firstName, settleWithin: settleWithin, resolveTeacher: resolveTeacher }
   };
 })();

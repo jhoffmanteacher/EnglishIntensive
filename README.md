@@ -81,7 +81,12 @@ Teachers) — no teacher address is hard-coded anywhere else. `auth.js` reads
 that one document at sign-in, before `EIAuth.ready()` resolves, so
 `EIAuth.isTeacher()` stays a plain synchronous call; any failure reads as
 "not a teacher", which at worst costs a teacher their dashboard for one
-load. `EIAuth.isAdmin()` is the config check alone.
+load. But "couldn't check" is not "no": when the read fails (or there is no
+database to ask) `EIAuth.teacherUnknown()` is true, and the dashboard shows
+*Couldn't load the class* instead of *Not this account*, which used to send a
+teacher off to switch accounts over a network drop. A refusal from the rules
+is a real no. Student pages ask only `isTeacher()`. `EIAuth.isAdmin()` is the
+config check alone.
 
 **A class replaced the period.** A class (`classes/{classId}`, auto id) is
 `{name, teachers: [emails], archived, createdAt, createdBy}` — "P3
@@ -158,6 +163,16 @@ class keeps a roster entry*, below). A teacher can remove themselves; the
 rules let someone who *was* on a doc restamp it to the same class's current
 list, never move it elsewhere.
 
+**Two teachers can each have a *Period 3*.** The admin can place a student
+in every class (`placeableClasses()`), so the admin's menus hold them all.
+The class menus and the import's *Class* column therefore name the teachers
+of a class the account does not teach, or of one whose name matches another
+in the same list, ignoring case: *Period 3 (Bea T)*, or *Period 3 (you)* for
+your own (`classLabel()`). A teacher with no look-alikes sees plain names.
+*Add by student ID* lists your own classes first with the first one picked;
+an admin who teaches none gets *a new class* picked. *Create class* refuses
+a name only when a class *you teach* has it.
+
 **Linked co-teachers** share the classes each of them *made*, not one at a
 time. A link is
 `links/{"<a> <b>"}` — the two addresses sorted and joined by a space, so a
@@ -204,9 +219,15 @@ change the rules let a student make to those fields), and from then on the
 class's list queries find them. The import asks which class: by default it
 matches the file's period column to a class name of the teacher's ("3" ↔
 *3*, *Period 3*, *P3*, *P3 Intensive*), creating *Period 3* if nothing
-matches. Or it puts everyone in one chosen class, or in a new one. With the
+matches. Only classes the importer **teaches** are matched, *No class yet*
+included: matching every class the admin can place into took the first
+*Period 3* of any teacher (`importTargets()`'s `mine`; choosing another
+teacher's class in the menu still works for the admin). When several of them
+match, the one the student is **already in** wins, so importing period 3
+does not empty *P3 Support* into *P3 Intensive*; the order of the steps does
+not change (an exact *1A* class before *Period 1*). Or it puts everyone in one chosen class, or in a new one. With the
 default, a row with no period stays in the class it is already in when that
-is one of the importer's, and otherwise goes to *No class yet*. (A file with
+is one the importer can place into, and otherwise goes to *No class yet*. (A file with
 no period column used to move a whole class out of its real one, and away
 from a co-teacher.) One student, one class: the import first `get()`s every address
 not already on the teacher's roster, and the rules answer a get of a row in
@@ -280,10 +301,11 @@ while they are the only teacher on a class.
 **The admin's migration** runs on every admin load and is a no-op once done
 (`migrationBody()`, pinned in `tests.html`): each distinct old period (the
 assignment's, else the roster row's — the old precedence) becomes a class
-`{name: <period>, teachers: [admin]}`, reusing a class of that name if one
-exists; every doc without a `classId` gets its student's class and its
-`period` field deleted; students with no period go to a class called *No
-class yet*; and when there are no classes at all, every period named in the
+`{name: <period>, teachers: [admin]}`, reusing a class of that name if the
+admin teaches one (another teacher's *3* or *No class yet* is theirs, and an
+unplaced student must not land in it); every doc without a `classId` gets its
+student's class and its `period` field deleted; students with no period go to
+a class called *No class yet*; and when there are no classes at all, every period named in the
 old `config/class` becomes a class too, even an empty one. The admin then
 redistributes by adding co-teachers or moving students. A student the
 migration places, who has no roster doc, also gets a class-only entry (above),
@@ -2831,6 +2853,31 @@ teacher can tell at a glance which side of the site they are on.
   page is open), then `index.html?preview=<uid | roster:email>` in a new
   tab — see *Previewing a student* below.
 
+**A dropped network must not look like an empty class.** With the database out
+of reach, the SDK's plain `.get()` on a collection or query does not fail: it
+answers, empty, from the local cache. Refresh then said *No students have
+signed in yet*, Backup saved a file with nothing in it and said *Downloaded*,
+and a roster import on top of that empty page moved everybody out of their real
+class. So every read in `loadAll()` and `fetchBackup()` asks the server
+(`{ source: "server" }`), which rejects instead: Refresh alerts and keeps the
+page as it was, the first load says *Couldn't load the class*, and Backup saves
+nothing. The optional reads (roster, teachers, config, the teacher's own
+record, links) forgive only a **refusal** by the rules (`ifRefused()`), the
+state the site is designed to survive; a dropped one fails the load, or it
+would read as "the roster rules aren't published", or an empty teachers list
+would let the upkeep treat teachers as students with no class.
+
+A write that worked, followed by a reload that didn't (import, add by ID, add
+the test student, a move or a removal on a student's page, taking yourself off
+a class), says it was saved and to press Refresh (`notReloaded()`). Saying
+*Nothing added*, or nothing, gets it all done a second time. An import's or
+quick add's note sits under the Students table, so when it is an error the page
+scrolls to it (`showQuickError()`).
+
+The reload after the upkeep's own writes (`maintain()`, `shareWithLinked()`)
+is different: the first read already worked, so a dropped reload there is
+warned in the console and the page is kept; the next load tries again.
+
 The views:
 
 - **Students** — one calm row per student (*The class page*, below): the
@@ -2915,11 +2962,36 @@ CLASS, shared by its co-teachers: `classes/{id}.archived` as
 page uses — the uid, or `roster:<email>` before they've signed in — and
 both keys are checked, so a student archived while pending stays archived
 once they sign in. Unarchive writes `false` (a set-merge can't delete a
-map key without `FieldValue`, and `false` reads the same). In `teacher.js`
+map key without `FieldValue`, and `false` reads the same).
+
+**Archive writes one class, Unarchive may write several.** `archivedMap()`
+reads every class's map, and a student can be moved or imported into another
+class after they were archived. So `setArchived(st, false)` writes `false`
+into every class on the page that holds `true` for either key, and into the
+current class; otherwise the old class would hide them with nothing on the
+dashboard able to undo it. It is one batch, and a failure puts every map back.
+A student in no class can still be unarchived (their page offers *Unarchive*
+whenever they are hidden). A class this teacher is not on is not on the page,
+so it neither hides the student from them nor gets written. In `teacher.js`
 `students` is the class with them taken out and `everyone` still has them,
 for the lookups a hidden row must not fool: whether an address has signed
 in, how big a class is (a class of archived students is not empty), a
 co-teacher rewrite.
+
+### Deleting a class
+
+Only an empty class offers *Delete*, but that was worked out from the page as
+loaded, which may be hours old, and a class deleted from under a student
+strands them. So after the confirm the handler runs `loadAll()` again and
+`inTheWay()` looks once more: anyone in `membersOf()` (archived and not yet
+signed in included), the teacher's own test student, and any other teacher's,
+which is on no list here and is found by its assignment (`test === true` with
+this `classId`). Another teacher's counts only while the class has a teacher
+besides the one deleting: one left behind by a teacher since taken off strands
+nobody, and would otherwise block the delete for good. Somebody there: nothing is deleted, the page is redrawn and
+says why (*"Not deleted. Period 3 has 2 students now."*). The class already
+gone: just the redraw. The reload failed: nothing is deleted. What is left is
+one round trip; the rules do not check that a class is empty.
 
 ### Delete a student
 
@@ -3816,7 +3888,15 @@ there is one, else to *Period 3* (see below). With no header row
 at all it reads the columns by shape — the all-digits column is the ID, the
 wordy one is the name, the one- or two-digit one is the period, except a
 column whose every value is 9 to 12, which is a grade (`09`, `10`) and is left
-alone rather than sending students to "Period 10" classes. The period
+alone rather than sending students to "Period 10" classes. A surname and a
+first name often sit in two columns (`500001,Ruiz,Ana,3`, which used to save
+*Ruiz* alone), so the column right after the name is read as the first name,
+and the pair as *last*, *first* (`firstNameBeside`), when all of these hold:
+it is words with no digits or `@`; it is filled on most rows; fewer than half
+of the name column's values have a space or comma (else they are full names
+already); and from three values up, more than half of its own are different (a
+teacher's name, *Spanish* or a grade word repeats). The preview then says the
+names were read as last name, then first name. The period
 only ever picks a class (see above) and is not stored. Any other column is
 ignored: which games a student gets is chosen on the dashboard, not in the
 export. An ID written with one leading `#` (`#828758`, `# 828758`) is read as the number after it, wherever an ID value is read or shape-tested (`stripHash`); a short `#3` still isn't an ID by shape, and a bare `#` *header* is read as the ID only when its values look like student IDs (4+ digits, all different), so a 1, 2, 3… row counter stays out. One leading 1–2 digit number and a space before a name (`09 Angulo`, a grade or seat number) is dropped (`stripLead`), including when picking the name column by shape.
@@ -3968,7 +4048,11 @@ a guessed ID is a student matched to somebody else's record.
 
 Nothing is written until the preview has been looked at: name, email, the
 period in the file, the class each row will go into, and a status of *new*,
-*update*, *already signed in* or *in another class — skipped*. Then any new
+*update*, *already signed in* or *in another class — skipped*. A row whose
+student will change class says *moves from …* instead, and the count line says
+how many do. A student who is **archived** says so too, with a line under the
+table: an import does not unarchive, so they stay hidden until brought back
+in Manage → Archived. Then any new
 classes, then one batch of set-merges (chunks of 400).
 
 Four rules do the rest of the work, all about not destroying anything:
@@ -4127,6 +4211,32 @@ redraws the panel. A write already on its way is not sent twice
 (`noteSaving`). Typed text that is not saved yet lives in `noteDrafts`, so a
 failed write leaves it in the box on the next redraw instead of the old note,
 and closing the tab asks first (`noteUnsaved()` in the `beforeunload` guard).
+
+**A co-teacher's newer note is not written over unseen.** `saveNote()` reads
+`notes/{uid}` again after `freshen()` (a read the rules refuse goes on as
+before; any other failure writes nothing). It stops when the stored text is
+not blank and is none of: the text being saved, the draft's base, and
+`noteWrote`. The page's own copy is not enough: a Refresh can bring a
+co-teacher's note into it while the box still shows an unsaved draft, which
+the teacher would then save over a note they never saw. So `noteBase` keeps
+the text each draft was started from, as the sequence editor's `d.sig` does.
+It is set by the first typing that makes a draft, moves to the saved text when
+a save lands with newer typing left, and to their note after a clash; a failed
+save leaves it. With no draft, the base is the page's copy as the save begins.
+`noteWrote` is the last text this page handed to `set()`, so two quick saves
+by one teacher do not stop each other. When it stops, the page's
+copy becomes their note, the typed text stays in the box, and the panel shows
+theirs with **Keep both** (theirs, a blank line, then the box) and **Use only
+mine**. Leaving the box writes nothing until one is pressed (`noteClash`);
+either one saves through `saveNote()` again, so a third change is caught too.
+A save that was already on its way when the clash appeared stops as well. The
+clash also ends when the box is typed back to their note.
+
+Nothing is cut to fit `NOTE_MAX` (1000): two joined notes can be longer, so the
+save is refused (*"Too long by N characters. Shorten it, then press Save
+note."*) with all of it left in the box. A save that finishes after the teacher
+has opened another student changes only the state; `showNote()` draws into the
+panel only when it is that student's.
 
 ### Export
 
