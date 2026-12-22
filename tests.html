@@ -9273,7 +9273,7 @@
     function q(id){ return body.querySelector("#" + id); }
     function type(v){ var b = q("tNote"); b.focus(); b.value = v; b.dispatchEvent(new Event("input")); b.dispatchEvent(new Event("change")); }
     function noteWrites(db){ return db.log.filter(function(w){ return w.col === "notes"; }).map(function(w){ return w.data.text; }); }
-    function shown(){ return [q("tNoteSave").hidden, q("tNoteBoth").hidden, q("tNoteMine").hidden, q("tNoteTheirs").hidden].join(" "); }
+    function shown(){ return [q("tNoteSave").hidden, q("tNoteBoth").hidden, q("tNoteMine").hidden, q("tNoteTheirsBox").hidden].join(" "); }
     var ASKING = "true false false false", PLAIN = "false true true true";
     var THEIRS = "<b>Theirs.</b>\nSecond line";
 
@@ -9285,6 +9285,7 @@
         eq("it says why", q("tNoteNote").textContent + " / " + q("tNoteNote").className, CLASH + " / saveNote err");
         eq("…and shows their note, as text, line breaks kept", q("tNoteTheirs").textContent, THEIRS);
         eq("…with no tags made from it", q("tNoteTheirs").children.length, 0);
+        eq("…labelled as theirs, only while it shows", q("tNoteTheirsBox").firstChild.textContent + " " + (q("tNoteTheirs").offsetParent !== null), "Their note: true");
         eq("Keep both and Use only mine stand in for Save note", shown(), ASKING);
         eq("…real buttons", q("tNoteBoth").tagName + " " + q("tNoteBoth").textContent + " / " + q("tNoteMine").textContent, "BUTTON Keep both / Use only mine");
         eq("the box keeps what was typed, and its focus", q("tNote").value + " " + (document.activeElement === q("tNote")), "Mine. true");
@@ -9486,6 +9487,7 @@
         return wait();
       }).then(function(){
         eq("one write, of mine", noteWrites(db).join("|") + " " + shown(), "Mine. " + PLAIN);
+        eq("…and the label has gone with their note", q("tNoteTheirsBox").hidden && q("tNoteTheirsBox").offsetHeight, 0);
       });
     });
     guardA("words typed during a save go on from what it saved", function(){
