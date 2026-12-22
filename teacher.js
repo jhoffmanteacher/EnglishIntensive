@@ -3831,10 +3831,11 @@
     if(detailUid !== uid || !note) return;
     var clash = noteClashing(uid), at = document.activeElement;
     var save = $("tNoteSave"), both = $("tNoteBoth"), mine = $("tNoteMine"), theirs = $("tNoteTheirs");
+    var theirBox = $("tNoteTheirsBox");   // their note and whose it is, hidden as one
     note.className = "saveNote" + (clash ? " err" : cls ? " " + cls : "");
     note.textContent = clash ? NOTE_CLASH_TEXT : text;
     theirs.textContent = clash ? noteOf(uid) : "";
-    theirs.hidden = both.hidden = mine.hidden = !clash;
+    theirBox.hidden = both.hidden = mine.hidden = !clash;
     save.hidden = clash;
     // A keyboard user on a button that has just gone is put on the one in its place. Focus anywhere else stays.
     if(clash && at === save) both.focus();
@@ -3922,7 +3923,9 @@
       '<textarea class="txt noteBox" id="tNote" rows="4" maxlength="' + NOTE_MAX +
         '" placeholder="e.g. Reads well, freezes when timed. Sounds words out under his breath — let him.">' +
         esc(text) + "</textarea>" +
-      '<div class="noteTheirs" id="tNoteTheirs"' + off + ">" + (clash ? esc(noteOf(uid)) : "") + "</div>" +
+      // Labelled, so their words aren't taken for one's own. The label stays outside #tNoteTheirs.
+      '<div id="tNoteTheirsBox"' + off + '><div class="muted tiny">Their note:</div>' +
+        '<div class="noteTheirs" id="tNoteTheirs">' + (clash ? esc(noteOf(uid)) : "") + "</div></div>" +
       '<div class="rowActions">' +
         '<button type="button" class="btn sm" id="tNoteSave"' + (clash ? " hidden" : "") + ">Save note</button>" +
         '<button type="button" class="btn sm" id="tNoteBoth"' + off + ">Keep both</button>" +
