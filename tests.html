@@ -8841,6 +8841,263 @@
   })();
 
 
+  /* ══════════════════════════════════════════════════════════════════
+     Moving on, and words that come back (the teacher, 2026-12-22)
+     ══════════════════════════════════════════════════════════════════ */
+  (function(){
+    var A = window.Adaptive, W = window.WordLists, S = window.EIStore, I = S._internals, P = window.EIPractice, PI = P._internals;
+    var K = A._constants;
+    function guard(name, fn){
+      try{ fn(); }catch(e){ results.push({ pass:false, desc: name + " — threw", detail: String(e && e.stack || e) }); }
+    }
+    // Local times, so the day boundaries are the machine's own midnights.
+    function at(day, h, m){ return new Date(2026, 10, day, h, m || 0).getTime(); }
+    function solidStat(more){ var s = { n:5, r:5, w:0, s:5, box:5, last: at(2, 9), lat:0 }, k; for(k in more) s[k] = more[k]; return s; }
+    function hardStat(n){ return { n:n, r:0, w:n, s:0, box:0, last: at(2, 9), lat:0 }; }
+    // Words [from, from+count) of a list, each with a stat.
+    function seed(st, id, from, count, make){
+      W.wordsOf(id).slice(from, from + count).forEach(function(w){ st[id + "|" + w] = make(); });
+      return st;
+    }
+    function merge(){ var out = {}, i, k; for(i=0;i<arguments.length;i++) for(k in arguments[i]) out[k] = arguments[i][k]; return out; }
+    var tot = I.totalOf;
+
+    guard("days right", function(){
+      eq("a new stat has no days", A.emptyStat().d + "/" + A.emptyStat().dd, "0/0");
+      var s = A.updateStat(A.emptyStat(), true, at(2, 9));
+      eq("one right is one day", s.d + "/" + (s.dd === at(2, 9)), "1/true");
+      s = A.updateStat(s, true, at(2, 9, 5));
+      eq("a second right the same day counts once", s.d + "/" + (s.dd === at(2, 9)), "1/true");
+      s = A.updateStat(s, true, at(2, 23, 59));
+      eq("…still the same day one minute before local midnight", s.d, 1);
+      s = A.updateStat(s, true, at(3, 0, 1));
+      eq("…and a new day two minutes later", s.d, 2);
+      s = A.updateStat(s, true, at(4, 9));
+      eq("three days is kept", s.d + "/" + A.isKept(s), "3/true");
+      s = A.updateStat(s, true, at(5, 9));
+      eq("days stop at three", s.d, K.KEPT_DAYS);
+      var day5 = s.dd;
+      s = A.updateStat(s, false, at(6, 9));
+      eq("a miss takes one day back and leaves the date", s.d + "/" + (s.dd === day5) + "/" + A.isKept(s), "2/true/false");
+      s = A.updateStat(s, false, at(5, 10));
+      s = A.updateStat(s, true, at(5, 11));
+      eq("after a miss, right again on a day already counted adds nothing", s.d, 1);
+      s = A.updateStat(s, true, at(7, 9));
+      eq("…another day makes it up", s.d, 2);
+      var none = A.updateStat(A.emptyStat(), false, at(2, 9));
+      eq("a miss on a new word stays at no days", none.d + "/" + none.dd, "0/0");
+
+      var old = A.sanitizeStat({ n:9, r:9, w:0, s:9, box:5, last: at(2, 9) });
+      eq("a record from before days were counted reads none", old.d + "/" + old.dd + "/" + A.isKept(old) + "/" + A.isMastered(old), "0/0/false/true");
+      eq("days are held to three and to the rights",
+         [A.sanitizeStat({ n:9, r:9, d:7, dd:5 }).d, A.sanitizeStat({ n:9, r:2, d:3, dd:5 }).d, A.sanitizeStat({ n:9, r:9, d:-1, dd:5 }).d, A.sanitizeStat({ n:9, r:9, d:3 }).d].join(","),
+         "3,2,0,0");
+    });
+
+    guard("hard words and the bar", function(){
+      eq("eight tries and not solid is hard; seven is not", [A.isHard(hardStat(7)), A.isHard(hardStat(8))].join(","), "false,true");
+      eq("a solid word is never hard", A.isHard(solidStat({ n:20, r:20, s:20 })), false);
+      // red-1-cards: 20 words, 90 % asks for 18, and at most 5 are set aside.
+      var id = "red-1-cards";
+      function state(solidN, hardN, tries){
+        return seed(seed({}, id, 0, solidN, function(){ return solidStat(); }), id, solidN, hardN, function(){ return hardStat(tries || 8); });
+      }
+      function reached(st){ return A.wayReached(st, id, 0.9, tot); }
+      eq("18 solid reaches the bar, 17 does not", [reached(state(18, 0)), reached(state(17, 0))].join(","), "true,false");
+      eq("13 solid and 5 hard reaches it", reached(state(13, 5)), true);
+      eq("…but not while one of the five has had only 7 tries", reached(merge(state(13, 4), seed({}, id, 17, 1, function(){ return hardStat(7); }))), false);
+      eq("…and 13 solid and 4 hard does not", reached(state(13, 4)), false);
+      eq("12 solid and 8 hard does not: only 5 are set aside", reached(state(12, 8)), false);
+      eq("12 solid and 6 hard does not either", reached(state(12, 6)), false);
+      eq("a slow card word answered 8 times can be set aside too",
+         reached(seed(state(17, 0), id, 17, 1, function(){ return solidStat({ n:8, r:8, s:8, lat:4000 }); })), true);
+      eq("…not before 8", reached(seed(state(17, 0), id, 17, 1, function(){ return solidStat({ n:7, r:7, s:7, lat:4000 }); })), false);
+      eq("the dashboard's share still counts solid words only", A.listShare(state(13, 5), id, tot), 13 / 20);
+      eq("with a bare size, hard words count over every word under the id",
+         A.wayReached(state(13, 5), id, 0.9, function(){ return 20; }), true);
+      eq("a list the library does not have is not waited on", A.wayReached({}, "gone-list", 0.9, tot), true);
+
+      var step = { ids: [id, "red-1-say"] }, plan = { steps: [step, { ids: ["red-2-cards"] }], bar: 0.9, at: 0, hold: false, setAt: 1 };
+      var half = state(13, 5);
+      eq("openIds opens the next way when the hard words make the bar", A.openIds(step, 0.9, half, tot).join(","), id + ",red-1-say");
+      eq("…and not one word earlier", A.openIds(step, 0.9, state(12, 8), tot).join(","), id);
+      eq("…with that way not reached, the step is not finished", A.planState(plan, half, tot, null).index, 0);
+      var both = merge(half, seed(seed({}, "red-1-say", 0, 13, function(){ return solidStat(); }), "red-1-say", 13, 5, function(){ return hardStat(8); }));
+      eq("…and with every way reached it moves on, exactly as openIds says", A.planState(plan, both, tot, null).index, 1);
+    });
+
+    guard("the teacher's marks", function(){
+      var st = { "a|x": hardStat(9), "a|y": solidStat({ ok: true }), "a|z": hardStat(9) };
+      var m = A.withMarks(st, { "a|x": 5, "a|z": 0, "a|none": 7 });
+      eq("a marked word is ok; a zero mark is not a mark; a forged ok is dropped",
+         [m["a|x"].ok === true, "ok" in m["a|y"], "ok" in m["a|z"], "a|none" in m].join(","), "true,false,false,false");
+      eq("…and the stats given in are not changed", ("ok" in st["a|x"]) + "," + st["a|y"].ok, "false,true");
+      eq("a marked word is solid, not hard, kept, and drawn rarely",
+         [A.isMastered(m["a|x"]), A.isHard(m["a|x"]), A.isKept(m["a|x"]), A.weight(m["a|x"], at(3, 9))].join(","), "true,false,true,0.05");
+      eq("a marked word that was slow counts toward the list", A.listSolid({ "a|x": solidStat({ lat:5000, ok:true }) }, "a", ["x"]), 1);
+      eq("sanitizeStat keeps ok only when it is true",
+         [A.sanitizeStat({ n:1, ok:true }).ok, "ok" in A.sanitizeStat({ n:1, ok:1 }), "ok" in A.sanitizeStat({ n:1, ok:false })].join(","), "true,false,false");
+      eq("what updateStat makes never carries ok", "ok" in A.updateStat({ n:1, r:1, ok:true }, true, at(3, 9)), false);
+      eq("sanitizeMarks keeps positive numbers only",
+         Object.keys(A.sanitizeMarks({ "a|x": 1, "a|y": -1, "a|z": "2", "": 3 })).join(","), "a|x");
+      var many = {}, i; for(i=0;i<600;i++) many["a|" + i] = 1;
+      eq("…at most 500", Object.keys(A.sanitizeMarks(many)).length, K.MARKS_CAP);
+
+      var id = "red-1-cards", w = W.wordsOf(id);
+      var stats = seed(seed({}, id, 0, 17, function(){ return solidStat(); }), id, 17, 1, function(){ return hardStat(3); });
+      var asg = { plan: { steps: [{ ids: [id] }, { ids: ["red-2-cards"] }], bar: 0.9, at: 0, hold: false, setAt: 9 }, readOk: {} };
+      asg.readOk[id + "|" + w[17]] = 123;
+      I._feed({ stats: stats, assignment: asg }); I.settle();
+      eq("a mark counts toward the list and moves the student on", S.plan().sequences[0].index, 1);
+      eq("…statsFor and allStats read it", S.statsFor(id)[w[17]].ok + "," + S.allStats()[id + "|" + w[17]].ok, "true,true");
+      S.record(id, w[17], true);
+      var sent = I.payload().words[id + "|" + w[17]];
+      eq("…and it is never written to the student's record", !!sent && !("ok" in sent), true);
+      eq("…nor to the device's copy", String(localStorage.getItem("eiStats:test")).indexOf('"ok"'), -1);
+      localStorage.removeItem("eiStats:test");
+      I._feed({});
+    });
+
+    guard("pickReview", function(){
+      var now = at(10, 9), zero = function(){ return 0; };
+      function c(list, word, more){ var s = { n:1, r:1, last: at(5, 9) }, k; for(k in more) s[k] = more[k]; return { listId: list, word: word, stat: s }; }
+      function names(a){ return a.map(function(x){ return x.listId + ":" + x.word; }).join(" "); }
+      var cands = [c("a", "new", { n:0, r:0, last:0 }), c("a", "kept", { n:3, r:3, d:3, dd: at(5, 9) }), c("a", "ok", { ok:true }),
+                   c("a", "today", { last: at(10, 0, 1) }), c("a", "yest", { last: at(9, 23, 59) }), c("a", "old", { last: at(1, 9) }),
+                   c("b", "mid", { last: at(4, 9) }), c("b", "old", { last: at(2, 9) })];
+      eq("oldest first; never played, kept, marked and answered today are out; one word once",
+         names(A.pickReview(cands, 9, now, zero)), "a:old b:mid a:yest");
+      eq("at most cap", names(A.pickReview(cands, 2, now, zero)), "a:old b:mid");
+      eq("cap 0 gives none", A.pickReview(cands, 0, now, zero).length, 0);
+      var tied = [c("a", "p"), c("a", "q")], seq = [0.9, 0.1], i = 0;
+      eq("a tie is broken by rnd", names(A.pickReview(tied, 1, now, function(){ return seq[i++]; })), "a:q");
+      eq("no candidates, no random draws", A.pickReview([], 4, now, function(){ throw new Error("drawn"); }).length, 0);
+    });
+
+    guard("canShare", function(){
+      var yes = [["red-2-say","red-1-say"], ["red-2-cards","red-1-cards"], ["red-2-match","red-1-match"], ["red-2-spell","red-1-spell"],
+                 ["digraphs-1-say","initial-blends"], ["digraphs-1-say","silent-e-1-say"], ["digraphs-1-say","oi-oy-read"],
+                 ["digraphs-1-spell","r-vowels-1-spell"], ["silent-e-1-spell","digraphs-1-spell"], ["silent-e-1-spell","endings-1-spell"],
+                 [W.idFor("blends-start", 1, "cards"), W.idFor("multi", 1, "cards")], [W.idFor("digraphs", 1, "cards"), W.idFor("multi", 1, "cards")],
+                 [W.idFor("blends-start", 1, "match"), W.idFor("oi-oy", 1, "match")]];
+      var no = [["red-1-say","red-1-say"], ["red-1-say","red-1-cards"], ["digraphs-1-say","red-1-say"], ["red-1-cards","digraphs-1-cards"],
+                ["initial-blends","digraphs-1-say"], ["oi-oy-read","digraphs-1-say"], ["multisyllable","digraphs-1-say"], ["digraphs-1-say","multisyllable"],
+                ["digraphs-1-spell","silent-e-1-spell"], ["oi-oy-spell","initial-blends-spell"], ["digraphs-1-cards","nonsense-1-cards"],
+                ["nonsense-1-cards","initial-blends-cards"], ["multi-1-split","multi-1-cards"], ["digraphs-1-say","nope"]];
+      function bad(pairs, want){
+        return pairs.filter(function(p){ return W.canShare(p[0], p[1]) !== want || (want && !(W.exists(p[0]) && W.exists(p[1]))); })
+          .map(function(p){ return p.join("<-"); }).join(" ");
+      }
+      eq("lists that may share words do", bad(yes, true), "");
+      eq("…and the others do not", bad(no, false), "");
+      eq("no retired-only mode ever shares",
+         W.all.filter(function(h){ return /fluency|blendit|split/.test(h.mode) && W.all.some(function(d){ return W.canShare(h.id, d.id); }); }).length, 0);
+    });
+
+    guard("a round with words coming back", function(){
+      var HOST = "red-2-cards", DONOR = "red-1-cards";
+      var host = W.byId(HOST), donorWords = W.wordsOf(DONOR), hostWords = W.wordsOf(HOST);
+      var plan = { steps: [{ ids: [DONOR] }, { ids: [HOST] }], bar: 0.9, at: 1, hold: false, setAt: 3 };
+      function back(entries){ return entries.map(W.plain).filter(function(w){ return hostWords.indexOf(w) === -1; }); }
+      // Everything on the finished list was played days ago; six are not kept, the rest are.
+      var stats = seed(seed({}, DONOR, 0, 6, function(){ return solidStat(); }), DONOR, 6, 14, function(){ return solidStat({ d:3, dd: at(2, 9) }); });
+
+      I._feed({ assignment: { plan: plan }, stats: stats }); I.settle();
+      eq("the finished list is the sequence's", S.reviewLists(HOST).join(","), DONOR);
+      var from = {}, round = P.drawRound(host, from);
+      eq("a round is the same size", round.length, Math.min(P.SESSION_SIZE, hostWords.length));
+      eq("…with four words coming back", back(round).length, P.REVIEW_CAP);
+      eq("…only ones not kept", back(round).every(function(w){ return donorWords.indexOf(w) < 6; }), true);
+      eq("…each remembered with its list", back(round).every(function(w){ return from["w:" + w] === DONOR; }), true);
+      eq("…with their heart letters", round.filter(function(e){ return back([e]).length; }).every(function(e){ return e === W.entryMap(DONOR)[W.plain(e)]; }), true);
+      var spots = round.map(function(e, i){ return back([e]).length ? i : -1; }).filter(function(i){ return i >= 0; });
+      eq("…spread through the round, not all first", spots[0] > 0 && spots.every(function(p, i){ return !i || p - spots[i-1] > 1; }), true, spots.join(","));
+
+      eq("an answer goes to the list the word is from",
+         [PI.listFor(HOST, hostWords[0], from), PI.listFor(HOST, back(round)[0], from), PI.listFor(HOST, donorWords[19], {}), String(PI.listFor(HOST, "zzz", from))].join(","),
+         [HOST, DONOR, DONOR, "null"].join(","));
+      var cfg = { sentences: {} };
+      PI.addReviewWords(cfg, host);
+      eq("the engine is given every word that could come back, and no host word",
+         cfg.reviewWords.length === donorWords.filter(function(w){ return hostWords.indexOf(w) === -1; }).length && back(cfg.reviewWords).length === cfg.reviewWords.length, true);
+      // A host with no sentences of its own gets the donor's, on a copy.
+      var donorS = W.byId(DONOR).config.sentences || {}, empty = {}, cfg2 = { sentences: empty };
+      PI.addReviewWords(cfg2, host);
+      eq("a donor word brings its sentence, and nothing it was given is changed",
+         cfg2.reviewWords.map(W.plain).every(function(w){ return !donorS[w] || cfg2.sentences[w] === donorS[w]; }) && Object.keys(empty).length === 0, true);
+
+      // Answered today: not again today.
+      S.record(DONOR, donorWords[0], true);
+      eq("a word answered today does not come back again today",
+         A.pickReview(S.reviewFor(HOST), 9, Date.now()).map(function(c){ return c.word; }).indexOf(donorWords[0]), -1);
+      localStorage.removeItem("eiStats:test");
+
+      // No finished list: the draw is exactly the weighted draw.
+      var plain = { plan: merge(plan, { at: 0 }) };
+      I._feed({ assignment: plain, stats: {} }); I.settle();
+      var rnd = Math.random, n = 0, one, two;
+      Math.random = function(){ n = (n + 0.37) % 1; return n; };
+      try{
+        n = 0; one = P.drawRound(W.byId(DONOR)).map(W.plain).join(",");
+        n = 0; two = A.pickSession(donorWords, {}, 18, Date.now()).join(",");
+      } finally { Math.random = rnd; }
+      eq("with nothing finished, a round is drawn exactly as before", one, two);
+
+      // No sequence: a held list that has reached the usual bar is finished.
+      var done = seed(seed({}, DONOR, 0, 17, function(){ return solidStat(); }), DONOR, 17, 1, function(){ return solidStat(); });
+      I._feed({ assignment: { lists: [DONOR, HOST] }, stats: done });
+      eq("with no sequence, a list at the bar is finished", S.reviewLists(HOST).join(","), DONOR);
+      eq("…and one below it is not", S.reviewLists(DONOR).join(","), "");
+      eq("…its words come back", back(P.drawRound(host)).length, P.REVIEW_CAP);
+
+      var realT = window.EIAuth.isTeacher;
+      window.EIAuth.isTeacher = function(){ return true; };
+      try{
+        eq("teacher view gets none", S.reviewFor(HOST).length + "/" + back(P.drawRound(host)).length, "0/0");
+        I._feed({ assignment: { lists: [DONOR, HOST] }, stats: done, asTest: true });
+        eq("the test student gets them like any student", back(P.drawRound(host)).length, P.REVIEW_CAP);
+      } finally { window.EIAuth.isTeacher = realT; }
+      I._feed({ assignment: { lists: [DONOR, HOST] }, stats: done, preview: { id:"u", name:"Ana", failed:false } });
+      eq("a preview gets none", S.reviewFor(HOST).length, 0);
+      I._feed({});
+    });
+
+    /* play() end to end, with the engine stubbed: what a game reports for a
+       word that came back is stored under the list it came from. Run after
+       the other async tests, which also feed the store. */
+    window.__afterTests = window.__afterTests || [];
+    window.__afterTests.push(function(){
+      var HOST = "red-2-cards", DONOR = "red-1-cards";
+      var realReady = S.ready, realAuth = window.EIAuth.ready, realUnlock = window.EIAuth.unlock, realStart = window.CardGame.start, cfg = null;
+      var stats = seed({}, DONOR, 0, 20, function(){ return solidStat(); });
+      function restore(){
+        S.ready = realReady; window.EIAuth.ready = realAuth; window.EIAuth.unlock = realUnlock; window.CardGame.start = realStart;
+        localStorage.removeItem("eiStats:test"); I._feed({});
+      }
+      S.ready = function(){ I._feed({ assignment: { lists: [DONOR, HOST] }, stats: stats }); return Promise.resolve(); };
+      // The real one waits for DOMContentLoaded, later than this page's results.
+      window.EIAuth.ready = function(){ return Promise.resolve(null); };
+      window.EIAuth.unlock = function(){};
+      window.CardGame.start = function(c){ cfg = c; };
+      P.play(HOST);
+      var p = Promise.resolve(), i; for(i=0;i<50;i++) p = p.then(function(){});
+      return p.then(function(){
+        eq("play() started the engine", !!cfg, true);
+        var mine = W.wordsOf(HOST), theirs = cfg.words.map(W.plain).filter(function(w){ return mine.indexOf(w) === -1; });
+        eq("…with words coming back in the round, not in the guard list",
+           theirs.length + "/" + theirs.filter(function(w){ return cfg.allWords.indexOf(w) !== -1; }).length + "/" + cfg.reviewWords.length, "4/0/" + W.wordsOf(DONOR).length);
+        cfg.onResult(theirs[0], false, 0);
+        cfg.onHeard(theirs[0], "nope");
+        cfg.onResult(mine[0], true, 0);
+        cfg.onResult("zzz", true, 0);
+        var sent = I.payload();
+        eq("…a word that came back is recorded on its own list, the host's words on the host, a stray nowhere",
+           Object.keys(sent.words).sort().join(" "), [DONOR + "|" + theirs[0], HOST + "|" + mine[0]].sort().join(" "));
+        eq("…and so is what the mic heard", Object.keys(sent.heard).join(" "), DONOR + "|" + theirs[0]);
+      }).then(restore, function(e){ restore(); results.push({ pass:false, desc: "play() with words coming back — threw", detail: String(e && e.stack || e) }); });
+    });
+  })();
+
   /* ---- phoneme-check.js — judging a made-up word by sound ----
      The pure half of sound-check.html: spelling → phones, the forced-choice
      competitors, the CTC forward score, the verdict, and the audio

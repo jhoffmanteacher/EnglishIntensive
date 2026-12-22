@@ -27,6 +27,9 @@ window.EIPractice = (function(){
   // that a student finishes one inside a station rotation — and short
   // enough, relative to a 30-40 word list, for the weighting to bite.
   var SESSION_SIZE = 18;
+  // The most of those that may be words coming back from finished lists,
+  // so the list the student is on is always most of the round.
+  var REVIEW_CAP = 4;
 
   var ENGINES = { blend: "BlendGame", spell: "SpellGame", card: "CardGame", match: "MatchGame",
                   fluency: "FluencyGame", blendit: "BlendItGame" };
@@ -37,14 +40,70 @@ window.EIPractice = (function(){
   /* Pick this round's words, then map them back to the list's original
      entries — the multisyllable list writes its words dotted
      ("fan·tas·tic") and the engine needs that form to scaffold its reveal,
-     while everything on the storage side only ever sees the plain word. */
-  function drawRound(list){
+     while everything on the storage side only ever sees the plain word.
+
+     Up to REVIEW_CAP of the round's places go to words from finished lists
+     that aren't kept yet (EIStore.reviewFor, Adaptive.pickReview); the
+     round is no longer for them. `from`, when given, is told which list
+     each of those belongs to, so the answer is recorded there. */
+  function drawRound(list, from){
     var plainWords = WordLists.wordsOf(list.id);
     var stats = EIStore.statsFor(list.id);
     var size = Math.min(list.sessionSize || SESSION_SIZE, plainWords.length);
-    var picked = Adaptive.pickSession(plainWords, stats, size, Date.now());
+    var back = Adaptive.pickReview(EIStore.reviewFor(list.id), Math.min(REVIEW_CAP, size), Date.now());
+    var picked = Adaptive.pickSession(plainWords, stats, size - back.length, Date.now());
     var entries = WordLists.entryMap(list.id);
-    return picked.map(function(w){ return entries[w] || w; });
+    var out = picked.map(function(w){ return entries[w] || w; });
+    /* Spread evenly through the round, not all first: with Shuffle off the
+       engines play in this order. */
+    back.forEach(function(c, i){
+      if(from) from["w:" + c.word] = c.listId;
+      var entry = WordLists.entryMap(c.listId)[c.word] || c.word;
+      out.splice(Math.floor((i + 1) * size / (back.length + 1)), 0, entry);
+    });
+    return out;
+  }
+
+  /* The list an answer for `word` belongs to. The host's own words are the
+     host's. A word coming back belongs to the list it was drawn from
+     (`from`), or, when it arrives some other way (the missed-words pile on
+     a later day), to the finished list that has it. null for a word that
+     is none of those: it is not recorded anywhere. */
+  function listFor(hostId, word, from){
+    var w = WordLists.plain(word);
+    function onList(id){ return WordLists.wordsOf(id).indexOf(w) !== -1; }
+    if(onList(hostId)) return hostId;
+    if(from && Object.prototype.hasOwnProperty.call(from, "w:" + w)) return from["w:" + w];
+    return EIStore.reviewLists(hostId).filter(onList)[0] || null;
+  }
+
+  /* Every entry that could come back into this list's rounds, handed to the
+     engine up front (cfg.reviewWords) so it knows their syllable dots and
+     heart letters however a word arrives. NOT added to cfg.allWords, which
+     is Say it's "another word on this list" guard and Spell it's sentence
+     count. The donor's sentence comes with a word the host has none for
+     (Match it needs it to tell sound-alikes apart). Copies, never the
+     library's own config. */
+  function addReviewWords(cfg, list){
+    var onHost = {}, words = [], sentences = null;
+    WordLists.wordsOf(list.id).forEach(function(w){ onHost["w:" + w] = true; });
+    EIStore.reviewLists(list.id).forEach(function(id){
+      var donor = WordLists.byId(id), entries = WordLists.entryMap(id);
+      var theirs = donor.config.sentences || {};
+      WordLists.wordsOf(id).forEach(function(w){
+        if(onHost["w:" + w]) return;
+        words.push(entries[w] || w);
+        if(!Object.prototype.hasOwnProperty.call(theirs, w)) return;
+        if(Object.prototype.hasOwnProperty.call(sentences || cfg.sentences || {}, w)) return;
+        if(!sentences){
+          sentences = {};
+          for(var k in cfg.sentences) sentences[k] = cfg.sentences[k];
+        }
+        sentences[w] = theirs[w];
+      });
+    });
+    cfg.reviewWords = words;
+    if(sentences) cfg.sentences = sentences;
   }
 
   /* Every word on the list the scheduler counts as solid. The flash cards
@@ -141,6 +200,7 @@ window.EIPractice = (function(){
       }
       var cfg = { listId: list.id };
       for(var k in list.config){ if(Object.prototype.hasOwnProperty.call(list.config, k)) cfg[k] = list.config[k]; }
+      var from = {};   // which list each word that came back belongs to
       /* Every engine but one gets a weighted DRAW of the list. The
          fluency engine gets the whole thing: its one-minute deck cycles,
          and a fast reader who ran out of words would be scored on the
@@ -151,7 +211,8 @@ window.EIPractice = (function(){
         if(fl){ cfg.best = fl.best; cfg.last = fl.latest; }
         cfg.onFluency = function(run){ EIStore.recordFluency(list.id, run); };
       } else {
-        cfg.words = drawRound(list);
+        cfg.words = drawRound(list, from);
+        addReviewWords(cfg, list);
       }
       cfg.mastered = masteredOf(list);
       /* The whole list, beside the round. Say it's by-sound judging (the
@@ -164,15 +225,17 @@ window.EIPractice = (function(){
          it, Say It puts the kind of error in it, and the engines that
          have neither call onResult with three arguments and never know. */
       cfg.onResult = function(word, firstTryCorrect, tries, opts){
-        EIStore.record(list.id, word, firstTryCorrect, opts && opts.ms, opts && opts.kind);
+        var id = listFor(list.id, word, from);
+        if(id) EIStore.record(id, word, firstTryCorrect, opts && opts.ms, opts && opts.kind);
       };
       cfg.onHeard = function(word, text){
-        EIStore.recordHeard(list.id, word, text);
+        var id = listFor(list.id, word, from);
+        if(id) EIStore.recordHeard(id, word, text);
       };
       cfg.onFinish = function(sum){
         EIStore.finishRound(list.id, sum.right, sum.total);
       };
-      cfg.nextRound = function(){ return drawRound(list); };
+      cfg.nextRound = function(){ return drawRound(list, from); };
 
       EIAuth.unlock();
       engine.start(cfg);
@@ -578,6 +641,8 @@ window.EIPractice = (function(){
   EIAuth.ready().then(function(){ return EIStore.ready(); }).then(testBar);
 
   return { play: play, renderHome: renderHome, drawRound: drawRound, SESSION_SIZE: SESSION_SIZE,
+           REVIEW_CAP: REVIEW_CAP,
            _internals: { queryList: queryList, pageName: pageName, previewText: previewText,
-                         planNotice: planNotice, seenKey: seenKey, appendSections: appendSections, familyTile: familyTile, testBar: testBar } };
+                         planNotice: planNotice, seenKey: seenKey, appendSections: appendSections, familyTile: familyTile, testBar: testBar,
+                         listFor: listFor, addReviewWords: addReviewWords } };
 })();

@@ -1100,7 +1100,39 @@ window.WordLists = (function(){
     return all.filter(function(l){ return l.family === familyKey && l.listNum === listNum && !l.retired; })
               .map(function(l){ return l.id; });
   }
+  /* May words from `donorId` (a list this student has finished) be mixed
+     into a round of `hostId`? (practice.js's review words.) A round has one
+     engine and one set of start-screen words and rules, the host's, so the
+     donor's words have to be true under them:
+
+       · the same mode, and one that plays a list word by word (Say it,
+         Spell it, Cards, Match it);
+       · irregular, selfCheck, phonetic and speak equal: a red word must not
+         be sounded out by rule, a made-up word must not be said by the
+         computer;
+       · within a family that is all there is to check;
+       · across families, Say it's host must give no sound-specific help
+         (its coaching would name the host's blend or vowel on a donor
+         word), and neither side may join a split transcript (`join`); and
+         a host with sound boxes only takes words from a list that has them
+         (those are checked to box sensibly).
+
+     Pure. */
+  var REVIEW_MODES = ["say", "spell", "cards", "match"];
+  function canShare(hostId, donorId){
+    var h = index[hostId], d = index[donorId];
+    if(!h || !d || h === d || h.mode !== d.mode || REVIEW_MODES.indexOf(h.mode) === -1) return false;
+    var a = h.config, b = d.config;
+    if(!a.irregular !== !b.irregular || !a.selfCheck !== !b.selfCheck || !a.phonetic !== !b.phonetic ||
+       (a.speak === false) !== (b.speak === false)) return false;
+    if(h.family === d.family) return true;
+    if(h.mode === "say") return a.blend === "start" && a.blendLength === 0 && !a.sound && !a.join && !b.join;
+    if(h.mode === "spell") return !a.boxes || !!b.boxes;
+    return true;
+  }
+
   return {
+    canShare: canShare,
     all: all,
     ids: all.map(function(l){ return l.id; }),
     byId: function(id){ return index[id] || null; },

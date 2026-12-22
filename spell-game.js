@@ -291,6 +291,7 @@ window.SpellGame = (function(){
       });
     }
     var WORDS = plainList(cfg.words);
+    plainList(cfg.reviewWords);   // words from finished lists (practice.js)
     var highlightRe = cfg.highlight || null;
     /* Sound boxes: one input per SOUND rather than one for the whole
        word. The teaching point is the mismatch — "coin" is three sounds

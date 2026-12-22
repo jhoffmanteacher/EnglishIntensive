@@ -10,7 +10,7 @@
    ── The model ─────────────────────────────────────────────────────────
    One stat record per word, per list:
 
-     { n, r, w, s, box, last, lat }
+     { n, r, w, s, box, last, lat, k, d, dd }
        n     times the word has come up
        r     times it came back RIGHT ON THE FIRST TRY
        w     times it didn't
@@ -19,6 +19,9 @@
        last  epoch ms of the last time it came up
        lat   running average of how long a CORRECT answer took, in ms;
              0 where nothing has timed it (most modes can't)
+     k     misses counted by kind (only Say It can tell)
+     d     different days it was right on the first try, 0-3 (see Kept)
+     dd    epoch ms of the last day counted in d
 
    Only first-try answers count as right. Getting a word after being told
    it isn't knowing it, and the whole point of the deck is to be honest
@@ -49,6 +52,28 @@
    first try it has had. Old misses are forgiven by a fresh run of three;
    the next miss takes the word out of the top box again.
 
+   ── Kept ──────────────────────────────────────────────────────────────
+   Solid can be earned in one sitting, so it says little about next week.
+   A word is kept (isKept) once it has been right on the first try on
+   KEPT_DAYS different days (local calendar days). A miss takes one day
+   back, so it takes another day to make up. Until then a word from a
+   finished list comes back now and then (pickReview). That is the other
+   half of letting a student move on with words still shaky (the teacher,
+   2026-12-22: "Make it possible to move on but students come back too").
+
+   ── Moving on ─────────────────────────────────────────────────────────
+   A way of a list reaches the bar when its solid words, plus its hard
+   words (HARD_TRIES answers and still not solid and at pace) up to
+   HARD_SHARE of the list, make the number the bar asks for. Without the
+   second half a few words a student cannot get, or the mic cannot hear,
+   held a list up for good (wayReached).
+
+   ── The teacher's mark ────────────────────────────────────────────────
+   The teacher can say a student reads a word fine (a mic that mishears
+   it, say). The mark is stored on the assignment, never on the student's
+   own record; withMarks lays it over the stats as `ok` wherever they are
+   read to decide something. A marked word is solid, at pace and kept.
+
    ── Speed ─────────────────────────────────────────────────────────────
    A word decoded in three seconds is not a sight word. Where a mode can
    time an answer (the flash cards can; the mic and typing modes can't),
@@ -78,6 +103,14 @@ window.Adaptive = (function(){
   // First-try rights in a row that make a top-box word solid whatever its
   // old misses were. See isMastered().
   var MASTERED_RUN  = 3;
+  // Different days right on the first try before a word stops coming back.
+  var KEPT_DAYS     = 3;
+  /* Moving on (wayReached). Eight answers is two or three rounds of real
+     trying; a quarter of the list is the most that can be set aside, so a
+     student who is missing most of a list still stays on it. */
+  var HARD_TRIES    = 8;
+  var HARD_SHARE    = 0.25;
+  var MARKS_CAP     = 500;  // teacher marks kept per student
   /* How long a word may take before it stops counting as read and starts
      counting as worked out. 2.5 s is generous for a one-syllable word on a
      flash card and still well short of what sounding out takes. A slow
@@ -100,7 +133,10 @@ window.Adaptive = (function(){
   function clamp(v, lo, hi){ return v < lo ? lo : v > hi ? hi : v; }
   function num(v, dflt){ return (typeof v === "number" && isFinite(v)) ? v : dflt; }
 
-  function emptyStat(){ return { n:0, r:0, w:0, s:0, box:0, last:0, lat:0, k:{} }; }
+  function emptyStat(){ return { n:0, r:0, w:0, s:0, box:0, last:0, lat:0, k:{}, d:0, dd:0 }; }
+
+  // The same LOCAL calendar day: a student's "today", not UTC's.
+  function sameDay(a, b){ return new Date(a).toDateString() === new Date(b).toDateString(); }
 
   /* localStorage and Firestore are both hand-editable and outlive any
      change to this file, so nothing read back is trusted: a record is
@@ -111,7 +147,8 @@ window.Adaptive = (function(){
     var n = Math.max(0, Math.floor(num(raw.n, 0)));
     var r = clamp(Math.floor(num(raw.r, 0)), 0, n);
     var w = clamp(Math.floor(num(raw.w, 0)), 0, n);
-    return {
+    var dd = Math.max(0, Math.floor(num(raw.dd, 0)));
+    var out = {
       n: n, r: r, w: w,
       // The current run is part of r, so it can't be longer than r. It
       // decides solid (isMastered), so a hand-edited run is held to that.
@@ -124,8 +161,17 @@ window.Adaptive = (function(){
       lat: clamp(Math.floor(num(raw.lat, 0)), 0, MAX_LAT_MS),
       // What kind of wrong, counted. Only Say It can say, and only on the
       // reveal; everything else leaves this empty.
-      k: sanitizeKinds(raw.k)
+      k: sanitizeKinds(raw.k),
+      // A day counted is a first-try right, so never more than r, and
+      // none without the date of the last one. A record from before days
+      // were counted reads 0, so its word simply comes back.
+      d: dd ? clamp(Math.floor(num(raw.d, 0)), 0, Math.min(KEPT_DAYS, r)) : 0,
+      dd: dd
     };
+    // Only ever set by withMarks. No key at all otherwise, so it can't
+    // end up stored as false.
+    if(raw.ok === true) out.ok = true;
+    return out;
   }
 
   function sanitizeKinds(raw){
@@ -159,6 +205,8 @@ window.Adaptive = (function(){
      punishment. One box back means it comes around soon, not constantly. */
   function updateStat(stat, correct, now, ms, kind){
     var s = sanitizeStat(stat);
+    // The result is what gets stored, and the teacher's mark never is.
+    delete s.ok;
     s.n += 1;
     /* One vote per miss for what kind of wrong it was. Only Say It knows
        — it is the only mode that hears what the student actually said —
@@ -173,6 +221,11 @@ window.Adaptive = (function(){
       s.r += 1;
       s.s += 1;
       s.box = Math.min(MAX_BOX, s.box + 1);
+      // One day counts once, however often the word is right on it.
+      if(s.last && (!s.dd || !sameDay(s.dd, s.last))){
+        s.d = Math.min(KEPT_DAYS, s.d + 1);
+        s.dd = s.last;
+      }
       /* Only correct answers are timed. A wrong answer's clock is
          measuring how long the student stared at a word they didn't
          know, which is a different thing and would drag the average
@@ -188,6 +241,8 @@ window.Adaptive = (function(){
       s.w += 1;
       s.s = 0;
       s.box = Math.max(0, s.box - 1);
+      // dd stays: a day already counted can't be counted again today.
+      s.d = Math.max(0, s.d - 1);
     }
     return s;
   }
@@ -227,6 +282,7 @@ window.Adaptive = (function(){
      "12 of 20 solid" drops the day the rule changed. */
   function isMastered(stat){
     var s = sanitizeStat(stat);
+    if(s.ok) return true;
     if(s.box < MAX_BOX || !s.n) return false;
     return s.s >= MASTERED_RUN || rawAccuracy(s) >= MASTERED_ACC;
   }
@@ -236,9 +292,52 @@ window.Adaptive = (function(){
      speed measurement arriving should never make that number go down —
      nothing about their reading changed the day the cards learned to use
      a stopwatch. Speed is the scheduler's business and the teacher's. */
+  // A word the teacher marked is not slow either: the mark has to count
+  // it toward the list (listSolid), whatever the stopwatch said before.
   function isSlow(stat){
     var s = sanitizeStat(stat);
-    return s.lat > SLOW_MS;
+    return !s.ok && s.lat > SLOW_MS;
+  }
+
+  function isKept(stat){
+    var s = sanitizeStat(stat);
+    return !!s.ok || s.d >= KEPT_DAYS;
+  }
+
+  // Tried plenty and still not solid. (A marked word is solid, so never.)
+  function isHard(stat){
+    var s = sanitizeStat(stat);
+    return s.n >= HARD_TRIES && !isMastered(s);
+  }
+
+  /* ── the teacher's marks ─────────────────────────────────────────── */
+  // { "<listId>|<word>": ms } off a document the teacher wrote.
+  function sanitizeMarks(raw){
+    var out = {}, count = 0;
+    if(!raw || typeof raw !== "object") return out;
+    for(var k in raw){
+      if(!has(raw, k) || typeof k !== "string" || !k) continue;
+      var v = num(raw[k], 0);
+      if(v <= 0) continue;
+      out[k] = v;
+      if(++count >= MARKS_CAP) break;
+    }
+    return out;
+  }
+
+  /* A copy of the stats with `ok` on the marked words and on nothing else:
+     an `ok` found on a stat (a student can write their own record) is
+     dropped. A mark for a word never played has nothing to sit on. Pure. */
+  function withMarks(stats, marks){
+    var out = {};
+    for(var k in stats){
+      if(!has(stats, k)) continue;
+      var from = stats[k], s = {};
+      for(var f in from) if(has(from, f) && f !== "ok") s[f] = from[f];
+      if(has(marks, k) && num(marks[k], 0) > 0) s.ok = true;
+      out[k] = s;
+    }
+    return out;
   }
 
   function dueFactor(stat, now){
@@ -255,6 +354,7 @@ window.Adaptive = (function(){
   function weight(stat, now){
     if(!stat || !stat.n) return NEW_WEIGHT;
     var s = sanitizeStat(stat);
+    if(s.ok) return MIN_WEIGHT;   // the teacher says they read it
     var missWeight = 1 + 5 * (1 - accuracy(s));
     var wgt = missWeight * dueFactor(s, now);
     if(isMastered(s)) wgt *= MASTERED_DAMP;
@@ -292,6 +392,32 @@ window.Adaptive = (function(){
       out.push(pool[chosen]);
       pool.splice(chosen, 1);
       weights.splice(chosen, 1);
+    }
+    return out;
+  }
+
+  /* Which words from finished lists come back this round. `cands` is
+     [{ listId, word, stat }]; the answer is at most `cap` of them: played
+     before, not yet kept, not already answered today, never one word
+     twice. OLDEST FIRST, and that is the fairness: a word a student cannot
+     get goes to the back of the line each time it is tried, so it can't
+     hold the few slots. `rnd` only breaks ties. */
+  function pickReview(cands, cap, now, rnd){
+    var random = rnd || Math.random, today = num(now, 0);
+    var rows = [];
+    (cands || []).forEach(function(c){
+      var s = sanitizeStat(c && c.stat);
+      if(!s.n || isKept(s)) return;
+      if(s.last && sameDay(s.last, today)) return;
+      rows.push({ c: c, last: s.last, tie: random() });
+    });
+    rows.sort(function(a, b){ return a.last !== b.last ? a.last - b.last : a.tie - b.tie; });
+    var out = [], seen = {};
+    for(var i=0;i<rows.length && out.length < cap;i++){
+      var w = "w:" + rows[i].c.word;
+      if(seen[w]) continue;
+      seen[w] = true;
+      out.push(rows[i].c);
     }
     return out;
   }
@@ -542,6 +668,38 @@ window.Adaptive = (function(){
     return solid;
   }
 
+  /* How many of a list's words count as hard when moving on: HARD_TRIES
+     answers and still not both solid and at pace — so a flash card that is
+     always right but always slow can be set aside too. Over the same words
+     listSolid counts, so the two never overlap. */
+  function listHard(stats, listId, words){
+    var keys = [], k, i, hard = 0;
+    stats = stats || {};
+    if(Array.isArray(words)){
+      for(i=0;i<words.length;i++) keys.push(keyFor(listId, words[i]));
+    } else {
+      for(k in stats) if(k.indexOf(listId + "|") === 0) keys.push(k);
+    }
+    for(i=0;i<keys.length;i++){
+      if(!has(stats, keys[i])) continue;
+      var s = sanitizeStat(stats[keys[i]]);
+      if(s.n >= HARD_TRIES && !(isMastered(s) && !isSlow(s))) hard++;
+    }
+    return hard;
+  }
+
+  /* Has one way of playing a list reached the bar? Its solid words plus
+     its hard ones, the hard ones capped at HARD_SHARE of the list. The one
+     place this is decided: stepFinished and openIds both ask here, so they
+     cannot disagree. A list with no words (gone from the library) has
+     nothing to wait for. */
+  function wayReached(stats, listId, bar, totalOf){
+    var m = listMeasure(totalOf, listId);
+    if(m.total <= 0) return true;
+    var aside = Math.min(listHard(stats, listId, m.words), Math.floor(HARD_SHARE * m.total));
+    return listSolid(stats, listId, m.words) + aside >= stepNeed(bar, m.total);
+  }
+
   /* ── a sequence: one student's lists, in order ─────────────────────
      A teacher gives a student a PLAN instead of a set: steps, in order, and
      the student moves to the next step when they have finished this one.
@@ -638,9 +796,7 @@ window.Adaptive = (function(){
      step whose ids are ALL gone is therefore skipped whole. */
   function stepFinished(step, bar, stats, totalOf){
     for(var i=0;i<step.ids.length;i++){
-      var m = listMeasure(totalOf, step.ids[i]);
-      if(m.total <= 0) continue;
-      if(listSolid(stats, step.ids[i], m.words) < stepNeed(bar, m.total)) return false;
+      if(!wayReached(stats, step.ids[i], bar, totalOf)) return false;
     }
     return true;
   }
@@ -676,17 +832,15 @@ window.Adaptive = (function(){
 
        · the first is always open;
        · each next one opens when every one before it has reached the bar:
-         the same whole-word measure as stepFinished (listSolid against
-         stepNeed, solid AND at pace), and an id the library no longer has
-         (total 0) is skipped, not waited on, as there;
+         wayReached, as for stepFinished, so an id the library no longer
+         has (total 0) is skipped, not waited on;
        · and an id the student has already played (any stat for it) is
          open whatever the ones before it say, so a way they have played
          never disappears again when a word drops out of the top box.
 
      Nothing is stored: it is worked out from the stats on every load, like
-     the position. So the step is still finished exactly when every way
-     reaches the bar (stepFinished is unchanged), and the last way to open
-     is the last to finish. Without `totalOf` there is no evidence: only the
+     the position. So the step is finished exactly when every way reaches
+     the bar, and the last way to open is the last to finish. Without `totalOf` there is no evidence: only the
      first, and what they have played, is open. Pure. */
   function playedAny(stats, listId){
     var prefix = listId + "|";
@@ -699,8 +853,7 @@ window.Adaptive = (function(){
     for(i=0;i<ids.length;i++){
       var id = ids[i];
       if(reached || playedAny(stats, id)) out.push(id);
-      var m = typeof totalOf === "function" ? listMeasure(totalOf, id) : null;
-      if(!m || (m.total > 0 && listSolid(stats, id, m.words) < stepNeed(bar, m.total))) reached = false;
+      if(typeof totalOf !== "function" || !wayReached(stats, id, bar, totalOf)) reached = false;
     }
     return out;
   }
@@ -1009,6 +1162,12 @@ window.Adaptive = (function(){
     rawAccuracy: rawAccuracy,
     isMastered: isMastered,
     isSlow: isSlow,
+    isKept: isKept,
+    isHard: isHard,
+    sanitizeMarks: sanitizeMarks,
+    withMarks: withMarks,
+    pickReview: pickReview,
+    wayReached: wayReached,
     listShare: listShare,
     listSolid: listSolid,
     defaultBar: DEFAULT_BAR,
@@ -1038,6 +1197,7 @@ window.Adaptive = (function(){
       NEW_WEIGHT: NEW_WEIGHT, MAX_BOX: MAX_BOX, BOX_DAYS: BOX_DAYS,
       REST_FLOOR: REST_FLOOR, MASTERED_DAMP: MASTERED_DAMP,
       MASTERED_ACC: MASTERED_ACC, MASTERED_RUN: MASTERED_RUN, DAY: DAY,
+      KEPT_DAYS: KEPT_DAYS, HARD_TRIES: HARD_TRIES, HARD_SHARE: HARD_SHARE, MARKS_CAP: MARKS_CAP,
       SLOW_MS: SLOW_MS, SLOW_BOOST: SLOW_BOOST, LAT_ALPHA: LAT_ALPHA, MAX_LAT_MS: MAX_LAT_MS,
       STUCK_ATTEMPTS: STUCK_ATTEMPTS, STUCK_PER_WORD: STUCK_PER_WORD, STUCK_SHARE: STUCK_SHARE, STUCK_ACC: STUCK_ACC,
       STUCK_LATE_PER_WORD: STUCK_LATE_PER_WORD, STUCK_LATE_ACC: STUCK_LATE_ACC,

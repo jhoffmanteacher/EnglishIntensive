@@ -1359,7 +1359,7 @@ that what *Sequences*, *A student's page*, *The class page* and *Saved
 sequences* say? Node 22 and a Chrome (`CHROME=…`, as for the other scripts),
 no dependencies, no server of your own: it serves the site itself on a free
 port and runs headless Chrome under a virtual clock, so store.js's debounce
-costs nothing. About 90 s for the default 56 cases on two cores.
+costs nothing. About 100 s for the default 64 cases on two cores.
 
 **What is real:** the pages. `teacher.html` and `index.html` are served as
 they are on disk except that their two gstatic Firebase tags become one
@@ -1383,7 +1383,8 @@ The fake checks itself before every batch (T1–T10), and
 
 The **answer key** is the README written again — it never calls
 `adaptive.js`: a ledger of every answer (a word is solid in the top box with
-its last three right or 90 % right, see *Solid*), whole-word bars, the walk, the high-water mark, one way at a time
+its last three right or 90 % right, see *Solid*; hard at 8 answers and not
+solid, counted up to a quarter of the list), whole-word bars, the walk, the high-water mark, one way at a time
 and the teaching order (the table under *Families and modes*, typed in again),
 and each dashboard control as this README words it. After every step, for every
 student:
@@ -1448,10 +1449,13 @@ student:
   without the slip back, so the way is at the bar and the opening still tests
   S10. And *ghost* (words that are not on a list made solid under its id,
   enough to reach the bar if they counted; they must count nowhere), which the
-  one-sequence opening also plays first half the time.
+  one-sequence opening also plays first half the time. Two more make words
+  hard (8 answers or more): *set-aside*, up to a quarter of the list hard and
+  just enough solid, so the student moves on; and *too-hard*, more than a
+  quarter hard and one solid word too few, so they stay.
 
-Seven families (`--list`) play seeded schedules: one-sequence, two-sequences,
-teacher-steps-in, re-plan, bulk, roster-first and stop. A student given Other
+Eight families (`--list`) play seeded schedules: one-sequence, two-sequences,
+teacher-steps-in, re-plan, bulk, roster-first, stop and hard-words. A student given Other
 lists alone holds `plan2` and no `plan`; that comes about on its own. Every failing line names
 the seed, case, step, expected and got, and ends with its replay command:
 `node tools/sequence-loop.mjs --seed=1 --case=16 --verbose` prints that case's
@@ -1489,11 +1493,12 @@ and requires the loop that should notice to go red; GitHub runs it beside the
 loops. `--list` (no emulator needed) checks that each planted line still
 exists. Where self-heal would quietly repair a single planted fault (Remove
 that deletes the roster row, a migration that skips the class-only entry),
-the plant removes heal's create line too, so the loop has to notice. A new loop should come with a planted mistake. Four of them are the
+the plant removes heal's create line too, so the loop has to notice. A new loop should come with a planted mistake. Five of them are the
 sequence loop's (S10: a played way closing again, and steps written out of
-teaching order; *Solid* that never forgives an old miss; and words taken off a
-list still counting toward it); they need only a Chrome, so
-`node tools/plant-faults.mjs --only=played-way-closes,ways-out-of-order,solid-never-forgives,removed-words-count`
+teaching order; *Solid* that never forgives an old miss; words taken off a
+list still counting toward it; and hard words set aside without the quarter
+cap); they need only a Chrome, so
+`node tools/plant-faults.mjs --only=played-way-closes,ways-out-of-order,solid-never-forgives,removed-words-count,hard-words-uncapped`
 runs them anywhere.
 
 `node tools/live-check.mjs` compares every published file with the repo.
@@ -2481,7 +2486,8 @@ and where there is no permission the button never appears.
 ## Adaptive practice
 
 A round is no longer the whole word list. `EIPractice.play()` draws
-**18 words** out of the list, weighted by how that student is actually
+**18 words** out of the list (up to 4 of them given instead to words coming
+back from finished lists, see *Kept*), weighted by how that student is actually
 doing — the scheduling rules are in `adaptive.js`, which is pure (no DOM,
 no storage, no clock or randomness of its own) and covered end to end by
 `tests.html`.
@@ -2511,7 +2517,8 @@ A word is **solid** (`Adaptive.isMastered`) when it is in the top box (5)
 `s`, the current run) **or** it is right on 90 % of every first try it has ever
 had. Solid is what the student's tile counts ("12 of 20 solid"), what damps a
 word in the draw, what unlocks the speed round, and, with *at pace*, what a
-sequence's bar counts (`listSolid`).
+sequence's bar counts (`listSolid`). A word the teacher has marked is solid too
+(*The teacher's mark*, below).
 
 Until 2026-12-03 it was the top box and 90 % lifetime, with no run. Lifetime
 accuracy never forgets: a word missed once needs nine rights to pay it off, so
@@ -2535,6 +2542,69 @@ word that was solid stops being solid, and nobody's count went down the day it
 changed (a test in `tests.html` checks this over thousands of random histories).
 `sanitizeStat` holds `s` to at most `r`, since a run is made of rights and it
 now decides solid.
+
+### Kept: words that come back
+
+Solid can be earned in one sitting, and since a student may now leave a list
+with words still shaky (*What "finished" means*, under *Sequences*), something
+has to bring those words back. The teacher, 2026-12-22: *"Make it possible to
+move on but students come back too."*
+
+A stat counts `d`, the different **local calendar days** the word was right on
+the first try (0 to 3), and `dd`, the time of the last day counted. A second
+right on the same day adds nothing. A miss takes one day back and leaves `dd`,
+so it takes another day to make up. A word is **kept** (`Adaptive.isKept`) at
+three days. A record written before days were counted reads none, so its words
+simply come back.
+
+Every word on a **finished** list that has been played and isn't kept can come
+back in a round of another list. `practice.js` (`drawRound`) gives up to **4**
+of the round's 18 places to them (`REVIEW_CAP`), spread through the round, so
+the list the student is on is always most of it. `Adaptive.pickReview` chooses:
+no word already answered today, never one word twice, **oldest first**. Oldest
+first is the fairness: a word a student cannot get goes to the back of the line
+each time it is tried, so it can't hold the four places.
+
+- **Finished** is the sequence's finished lists. A student with a plain set of
+  lists has no sequence, so there it is a list of theirs that has reached the
+  usual bar (90 %).
+- **Which lists can share** (`WordLists.canShare`): the same mode, and only
+  Say it, Spell it, Cards and Match it (one minute, Blend it and Split it never
+  get review words); `irregular`, `selfCheck`, `phonetic` and `speak` equal, so
+  Red Words share only with Red Words and Nonsense Words with nothing else.
+  Within a family that is enough. Across families, Say it's host must give no
+  sound-specific help (not Starting Blends, Blend Words or oi / oy, whose
+  coaching would name their own sound on someone else's word) and neither side
+  may be Multisyllable (`join`); and a Spell it list with sound boxes takes
+  words only from another with sound boxes.
+- A word the two lists both hold stays the host's.
+- **The answer is recorded on the list the word came from.** A word that turns
+  up some other way (the *Words you missed* pile on a later day) goes to the
+  finished list that has it; if none does, it isn't recorded. The round itself
+  (`finishRound`) stays the host's.
+- The engines get every word that could come back as `cfg.reviewWords`, only to
+  know its syllable dots and heart letters. It is not in `cfg.allWords`, which
+  is Say it's "another word on this list" guard and Spell it's sentence count.
+  A donor word's sentence comes with it.
+- Nothing comes back in teacher view or a preview.
+
+The student reads nothing new about any of this.
+
+### The teacher's mark
+
+The teacher can say a student reads a word fine, a mic that keeps mishearing it
+being the usual reason. The marks are on the **assignment**, which the teacher
+writes and the student can only read, so no rules change:
+
+    assignments/{uid}.readOk = { "<listId>|<word>": <ms> }   // at most 500
+
+`Adaptive.withMarks(stats, marks)` lays them over the stats as `ok: true`
+wherever stats are read to decide something (`store.js`: `resolve`, `statsFor`,
+`allStats`, review words, the preview). A marked word is solid, not slow, not
+hard and kept, and is drawn rarely. A mark for a word never played does
+nothing. `ok` is **never written** to `students/{uid}` or the device's copy: an
+`ok` found on a stored stat is dropped, so a student cannot mark their own
+words.
 
 ### Speed
 
@@ -2570,7 +2640,8 @@ stopwatch — nothing about their reading changed. Speed is the scheduler's
 business and the teacher's: the dashboard's per-list breakdown reads "12 / 20
 (4 slow)", and a sequence counts a word as finished only when it is solid *and*
 at pace (`Adaptive.listSolid`), so nobody advances on thirty words they can
-decode but not read.
+decode but not read. A slow word can still be set aside as a hard one, up to a
+quarter of the list (*What "finished" means*).
 
 On the card, a flip under 1.5 s earns a "fast" pill and the end screen
 counts them. There is deliberately no slow pill: "you were quick" is worth
@@ -2591,7 +2662,9 @@ picks.
 
 Stats are stored per **list and word** (`"<listId>|<word>"`), not per word:
 "coin" in the reading game and "coin" in the spelling game are different
-skills, and a student can be fluent at one while failing the other.
+skills, and a student can be fluent at one while failing the other. One record
+is `{ n, r, w, s, box, last, lat, k, d, dd }` (`adaptive.js`'s header says what
+each is).
 
 ## Per-student tracking
 
@@ -3171,14 +3244,30 @@ need the read and so would leave that student stuck.
   written (a write would bring the row back with no name): Save and Stop
   say so, and Give leaves them out.
 
-**What "finished" means.** A step is finished when, for **every** id in it,
-the number of words that are solid and at pace (`Adaptive.listSolid`, the
-count behind `listShare`) is at least `Adaptive.stepNeed(bar, total)` — `ceil(bar ×
-total)`, in whole words. So 20 words at 90 % is 18 and 28 words is 26. Whole
-words, never two fractions compared, so the number a teacher is shown ("18 of
-20") is the number that was measured, and a float cannot decide it. "Every
-way the teacher ticked" means a student ticked for Say it *and* Cards has to
-get both to the bar. An id the library no longer has is skipped, not waited on.
+**What "finished" means.** A step is finished when **every** id in it has
+reached the bar (`Adaptive.wayReached`):
+
+    solid and at pace  +  min(hard words, floor(total / 4))  >=  ceil(bar × total)
+
+*Solid and at pace* is `Adaptive.listSolid`, the count behind `listShare`. A
+**hard** word is one answered 8 times or more that still isn't solid and at
+pace. So 20 words at 90 % need 18, and up to 5 of those can be hard words: 13
+solid and 5 hard will do, 12 solid and 8 hard will not. 28 words need 26, with
+up to 7 hard. Whole words, never two fractions compared, and a float cannot
+decide it. The share and count a teacher is shown stay **solid words only**, so
+a student can have moved on at "13 of 20". "Every way the teacher ticked" means
+a student ticked for Say it *and* Cards has to get both there. An id the library
+no longer has is skipped, not waited on. `stepFinished` and `openIds` both ask
+`wayReached`, so they cannot disagree.
+
+Why hard words count (the teacher, 2026-12-22): with solid words alone, a
+student reading 80 % right, or one with a few words the mic always mishears,
+never left a list. Simulated on the real code, 20 words, 2 rounds a day, median
+rounds to finish, before → after: 85 % right 88 → 9; 80 % never → 12; 70 %
+never → 65; 60 % and below still never (the dashboard says stuck); 3 to 6
+always-misheard words never → 8 or 9. The cap is what keeps a student who is
+missing most of a list on it. The words set aside are not forgotten: they come
+back (*Kept*, under *Adaptive practice*).
 
 **Only words on the list now count** (2026-12-03). A word taken off a list keeps
 its stats under that list's id (nothing deletes a student's history), so
@@ -3236,10 +3325,10 @@ bar, stats, totalOf)` says which of the current step's ids are open, in the
 step's order:
 
 - the first is always open;
-- each next one opens when **every** one before it has reached the bar — the
-  same whole-word measure as *What "finished" means* (`listSolid` against
-  `stepNeed`, solid and at pace), so 18 of 20 opens the next and 17 does not;
-  an id the library no longer has is skipped, as `stepFinished` skips it;
+- each next one opens when **every** one before it has reached the bar —
+  `wayReached`, as in *What "finished" means*, hard words and all, so 18 of 20
+  solid opens the next, as do 13 solid and 5 hard, and 17 solid alone does not;
+  an id the library no longer has is skipped;
 - an id the student has **already played** (any stat under it) is open whatever
   the ones before it say. A word can drop out of the top box, and a way the
   student has played must never disappear again (no stored field needed: stats
@@ -3247,9 +3336,8 @@ step's order:
   before it are back at the bar.
 
 Without `totalOf`, only the first (and anything played) is open. It is pure and
-stores nothing, and the step is still finished exactly when every way reaches
-the bar, so `planState` and the walk are unchanged; the last way to open is the
-last to finish. `Adaptive.planPosition` returns it as `current` (the open ways:
+stores nothing, and the step is finished exactly when every way reaches the
+bar; the last way to open is the last to finish. `Adaptive.planPosition` returns it as `current` (the open ways:
 what the student can play now; `step` is all of the step's ids), so the home
 page, `EIStore.myLists()`, a game page's "is this assigned", the dashboard's
 `effectiveLists` and the flag line all see the same open ways. Like the

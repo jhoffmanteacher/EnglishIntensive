@@ -10,15 +10,15 @@
    "Saved sequences") give?
 
    WHEN TO RUN IT. After any change to teacher.js (the sequence editor, Save, Stop, Give a sequence, the Students
-   rows), to store.js (resolve, settle, the marks, plan()), to adaptive.js (planState, openIds, planPosition,
+   rows), to store.js (resolve, settle, the marks, plan()), to adaptive.js (wayReached, planState, openIds, planPosition,
    sanitizePlans, listSolid, stepNeed, isMastered), to word-lists.js (a family's `order`, withSay, inTeachingOrder),
    or to practice.js (the home page: renderHome, planNotice, the finished fold).
-   About 70-90 s for the default 56 cases on two cores. Needs Node 22 and a Chrome (CHROME=…, else chromium,
+   About 80-100 s for the default 64 cases on two cores. Needs Node 22 and a Chrome (CHROME=…, else chromium,
    google-chrome or chrome on the PATH); no dependencies, no network, no server of your own — it serves the site
    itself on a free localhost port.
 
    FLAGS (each --name=value; an unknown flag is exit 2)
-     --cases=N          how many cases (default 56); family round robin, each case its own seed
+     --cases=N          how many cases (default 64); family round robin, each case its own seed
      --seed=S           base seed (default 1); the same seed gives the same stdout byte for byte
      --case=I           run only case I (with --verbose: its whole timeline — every action, read and compare)
      --family=a,b       only these families (names: --list); the round robin is over these
@@ -70,7 +70,7 @@ import { fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // Kept in step with FAMILIES and FAKE_FAULTS in tools/sequence-loop.js (the self-test checks the names agree).
-const FAMILIES = ["one-sequence", "two-sequences", "teacher-steps-in", "re-plan", "bulk", "roster-first", "stop"];
+const FAMILIES = ["one-sequence", "two-sequences", "teacher-steps-in", "re-plan", "bulk", "roster-first", "stop", "hard-words"];
 const FAKE_FAULTS = {
   merge: "set(…, {merge:true}) replaces top-level maps instead of merging them (a save of one word wipes the rest)",
   delete: "FieldValue.delete() is ignored: the field stays (a stopped sequence is never removed)",
@@ -88,7 +88,7 @@ function usage(msg) {
   process.exit(2);
 }
 function parseArgs(argv) {
-  const o = { cases: 56, seed: 1, case: null, family: null, root: path.resolve(HERE, ".."), fakeFault: null,
+  const o = { cases: 64, seed: 1, case: null, family: null, root: path.resolve(HERE, ".."), fakeFault: null,
               json: null, verbose: false, list: false, rootGiven: false, jobs: Math.max(1, Math.min(4, os.cpus().length)) };
   const int = (k, v) => { if (!/^\d+$/.test(v || "")) usage(`--${k} needs a whole number`); return +v; };
   for (const a of argv) {

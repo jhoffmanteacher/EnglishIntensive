@@ -475,6 +475,7 @@ window.CardGame = (function(){
     // arrives plain (the comeback deck, from an earlier day) still has
     // its dots and heart letters for the back of the card.
     plainList(cfg.allWords);
+    plainList(cfg.reviewWords);   // words from finished lists (practice.js)
     function heartOf(w){ return Object.prototype.hasOwnProperty.call(HEART, w) ? HEART[w] : null; }
 
     // The word with a clickable gap between every pair of letters.
