@@ -1097,7 +1097,8 @@ noisy room. A page passes `SpellGame.start({title, intro, rule, words})`;
 coin, moist). The word is spoken (auto, plus "Say it again", slower after a
 miss) but never printed before it's answered; a second miss reveals the
 spelling with the letters the student failed to produce in gold (a
-Levenshtein backtrace, `diffLetters()`), then moves on. Scoring, streaks,
+Levenshtein backtrace, `diffLetters()`), and then the student types it once
+(*Fixing a missed word*, below). Scoring, streaks,
 stars and the missed-words list match the blend games, and the pure helpers
 are covered by `tests.html`. Every button that hands typing back (Say it
 again) goes through `focusInput()`, which in sound-box mode focuses the first
@@ -1133,6 +1134,35 @@ and that is the rule box (`RED_SPELL_RULE`). Two things are red-only:
 - the reveal adds the word with its heart letters in red (`partsLine`),
   as on the card back. The cards' front-first rule doesn't apply: the
   student hasn't seen the word until the reveal.
+
+### Fixing a missed word
+
+After the second miss in Spell it, Match it or the cards, the student does
+one thing with the right word before the game goes on. A timer used to move
+on for them, so the answer went past whether they had looked or not.
+
+- **Spell it:** the word stays up and the boxes are emptied. They type it
+  once (`checkCopy()`). Wrong: "Not quite. Look at the word and type it.",
+  the word is said slowly, and they try again, with no limit. An empty Enter
+  says the word.
+- **Match it:** the gold tile is the only one left enabled. Clicking it, or
+  pressing its number, moves on (`handleFixed()`).
+- **Cards:** after **Not yet** a **Next** button takes the place of the
+  rating buttons (`waitForNext()`), so they can say the word again with it
+  in front of them. Click, Space or Enter. The speed round still moves on by
+  itself, because that round is about pace, and Split it is unchanged.
+
+It is practice only, the same rule as Say it's *Saying it back*: the miss
+was reported when the word was revealed (or rated), and nothing afterwards
+touches the score, the streak, the right count, the missed list, the
+comeback deck or `report()`. Skip is the way out and reports nothing more;
+End game counts the word as done, since its miss is already in the total.
+
+On the cards, Next is never given the focus, a held key is ignored, and a
+press within half a second of Not yet is ignored (`NEXT_GUARD_MS`): a
+double-pressed Space or a double click would otherwise go straight past the
+card it had just asked to stay. Next also stops any speech, so the next
+card's microphone (Listen) can't hear the computer.
 
 Answers are strict about letters and apostrophes (`aren't` needs its
 apostrophe; a curly one is fine) and fold accents (`resumé` takes
@@ -1390,7 +1420,7 @@ that what *Sequences*, *A student's page*, *The class page* and *Saved
 sequences* say? Node 22 and a Chrome (`CHROME=…`, as for the other scripts),
 no dependencies, no server of your own: it serves the site itself on a free
 port and runs headless Chrome under a virtual clock, so store.js's debounce
-costs nothing. About 90 s for the default 56 cases on two cores.
+costs nothing. About 100 s for the default 64 cases on two cores.
 
 **What is real:** the pages. `teacher.html` and `index.html` are served as
 they are on disk except that their two gstatic Firebase tags become one
@@ -1414,7 +1444,8 @@ The fake checks itself before every batch (T1–T10), and
 
 The **answer key** is the README written again — it never calls
 `adaptive.js`: a ledger of every answer (a word is solid in the top box with
-its last three right or 90 % right, see *Solid*), whole-word bars, the walk, the high-water mark, one way at a time
+its last three right or 90 % right, see *Solid*; hard at 8 answers and not
+solid, counted up to a quarter of the list), whole-word bars, the walk, the high-water mark, one way at a time
 and the teaching order (the table under *Families and modes*, typed in again),
 and each dashboard control as this README words it. After every step, for every
 student:
@@ -1479,10 +1510,20 @@ student:
   without the slip back, so the way is at the bar and the opening still tests
   S10. And *ghost* (words that are not on a list made solid under its id,
   enough to reach the bar if they counted; they must count nowhere), which the
-  one-sequence opening also plays first half the time.
+  one-sequence opening also plays first half the time. Two more make words
+  hard (8 answers or more): *set-aside*, up to a quarter of the list hard and
+  just enough solid, so the student moves on; and *too-hard*, more than a
+  quarter hard and one solid word too few, so they stay. The teacher also marks every hard Say it
+  word through the panel's own button, or takes the marks off, and the key
+  counts a marked word as solid on both sides.
+- **S11 read it right** — the *Say it words to check* panel offers exactly the
+  words the key says are hard and lists what it says is marked, and after a
+  press the dashboard and the student's page still agree. The Now row's
+  progress lines and the Students row's count, set-aside words included, are
+  part of S1.
 
-Seven families (`--list`) play seeded schedules: one-sequence, two-sequences,
-teacher-steps-in, re-plan, bulk, roster-first and stop. A student given Other
+Eight families (`--list`) play seeded schedules: one-sequence, two-sequences,
+teacher-steps-in, re-plan, bulk, roster-first, stop and hard-words. A student given Other
 lists alone holds `plan2` and no `plan`; that comes about on its own. Every failing line names
 the seed, case, step, expected and got, and ends with its replay command:
 `node tools/sequence-loop.mjs --seed=1 --case=16 --verbose` prints that case's
@@ -1520,11 +1561,12 @@ and requires the loop that should notice to go red; GitHub runs it beside the
 loops. `--list` (no emulator needed) checks that each planted line still
 exists. Where self-heal would quietly repair a single planted fault (Remove
 that deletes the roster row, a migration that skips the class-only entry),
-the plant removes heal's create line too, so the loop has to notice. A new loop should come with a planted mistake. Four of them are the
+the plant removes heal's create line too, so the loop has to notice. A new loop should come with a planted mistake. Five of them are the
 sequence loop's (S10: a played way closing again, and steps written out of
-teaching order; *Solid* that never forgives an old miss; and words taken off a
-list still counting toward it); they need only a Chrome, so
-`node tools/plant-faults.mjs --only=played-way-closes,ways-out-of-order,solid-never-forgives,removed-words-count`
+teaching order; *Solid* that never forgives an old miss; words taken off a
+list still counting toward it; and hard words set aside without the quarter
+cap); they need only a Chrome, so
+`node tools/plant-faults.mjs --only=played-way-closes,ways-out-of-order,solid-never-forgives,removed-words-count,hard-words-uncapped`
 runs them anywhere.
 
 `node tools/live-check.mjs` compares every published file with the repo.
@@ -2046,14 +2088,18 @@ instead of telling the student to flip. A self-checked list (Nonsense Words)
 says *You read X of N made-up words right*: nobody knows a made-up word on
 sight.
 
+**Not yet waits.** The card stays until the student presses **Next**, except
+in the speed round (*Fixing a missed word*).
+
 **The spelling-out waits for the mic.** After Not yet on a red word the card
-spells it ("s. a. i. d. said", 4-6 s at the slow rate). With Listen on, the
-next card used to render 1.6 s later and open the mic about 400 ms after
-that, so the recogniser heard the computer's own voice. `scheduleNext()` now
-keeps its 1.6 s beat and, with Listen on, then waits until
-`speechSynthesis` is no longer speaking (checked every 120 ms) before moving
-on, for at most 9 s (`SPEECH_WAIT_MAX`) so a browser that leaves `speaking`
-stuck can't stall the round. The spelling is never cut off. It is the
+spells it ("s. a. i. d. said", 4-6 s at the slow rate). With Listen on, a
+card that moves on by itself (the speed round; Next cuts the voice off
+instead) used to render the next one 1.6 s later and open the mic about
+400 ms after that, so the recogniser heard the computer's own voice.
+`scheduleNext()` now keeps its 1.6 s beat and, with Listen on, then waits
+until `speechSynthesis` is no longer speaking (checked every 120 ms) before
+moving on, for at most 9 s (`SPEECH_WAIT_MAX`) so a browser that leaves `speaking`
+stuck can't stall the round. There the spelling is never cut off. It is the
 `cards-red-spell` case in `tools/boot-check.html`.
 
 Scoring, streaks, stars, the missed-word list and the comeback deck all match
@@ -2097,8 +2143,9 @@ Decks, the picker, Mixed/All words, the comeback deck and the scoring all
 work exactly as in `card-game.js` — both reach the same code in
 `game-core.js`. Two tries per word: a wrong tile greys out and stays on
 screen (so the retry narrows the field instead of being a coin flip), and a
-second miss gilds the right one and says it slowly. Only a first-try pick
-clears a word from the comeback deck.
+second miss gilds the right one, says it slowly, and waits for the student to
+click it (*Fixing a missed word*). Only a first-try pick clears a word from
+the comeback deck.
 
 ### Picking the wrong answers
 
@@ -2438,7 +2485,9 @@ retired list a student still holds, it listens as above.
 The back of a flash card and Say It's reveal are pressable where the clips
 exist: each syllable on a dotted word, each sound on a one-syllable one.
 Press one and it plays itself, then the whole word — a part is only useful
-next to the thing it is part of.
+next to the thing it is part of. On a card the word follows only if that card
+is still up and face up when the clip ends: rating it in the meantime moved the
+round on, and the last card's word was read over the new one.
 
 A student who has been told a word twice and still can't read it usually
 can't hear *which part* is going wrong. Pressing "tas" and hearing /t/ /a/
@@ -2472,9 +2521,9 @@ sound it holds — that length is the scaffold, as the width of a drawn box is
 on paper — and Backspace out of an empty box goes back.
 
 The first miss marks the wrong boxes red and says how many; the student types
-over them. The second fills those boxes in gold and leaves the right ones
-alone, so they see their own spelling with the missing piece dropped in, not
-the answer handed over whole. When exactly **one** box is wrong there is a
+over them. The second shows the word above with the missed letters in gold
+and empties every box for them to type it (*Fixing a missed word*); the boxes
+keep no colour from the miss. When exactly **one** box is wrong there is a
 single thing to point at, so `diagnose()` says what it is and the voice reads
 it after the word; two or more and it says nothing rather than guess.
 
@@ -2512,7 +2561,8 @@ and where there is no permission the button never appears.
 ## Adaptive practice
 
 A round is no longer the whole word list. `EIPractice.play()` draws
-**18 words** out of the list, weighted by how that student is actually
+**18 words** out of the list (up to 4 of them given instead to words coming
+back from finished lists, see *Kept*), weighted by how that student is actually
 doing — the scheduling rules are in `adaptive.js`, which is pure (no DOM,
 no storage, no clock or randomness of its own) and covered end to end by
 `tests.html`.
@@ -2542,7 +2592,8 @@ A word is **solid** (`Adaptive.isMastered`) when it is in the top box (5)
 `s`, the current run) **or** it is right on 90 % of every first try it has ever
 had. Solid is what the student's tile counts ("12 of 20 solid"), what damps a
 word in the draw, what unlocks the speed round, and, with *at pace*, what a
-sequence's bar counts (`listSolid`).
+sequence's bar counts (`listSolid`). A word the teacher has marked is solid too
+(*The teacher's mark*, below).
 
 Until 2026-12-03 it was the top box and 90 % lifetime, with no run. Lifetime
 accuracy never forgets: a word missed once needs nine rights to pay it off, so
@@ -2566,6 +2617,99 @@ word that was solid stops being solid, and nobody's count went down the day it
 changed (a test in `tests.html` checks this over thousands of random histories).
 `sanitizeStat` holds `s` to at most `r`, since a run is made of rights and it
 now decides solid.
+
+### Kept: words that come back
+
+Solid can be earned in one sitting, and since a student may now leave a list
+with words still shaky (*What "finished" means*, under *Sequences*), something
+has to bring those words back. The teacher, 2026-12-22: *"Make it possible to
+move on but students come back too."*
+
+A stat counts `d`, the different **local calendar days** the word was right on
+the first try (0 to 3), and `dd`, the time of the last day counted. A second
+right on the same day adds nothing. A miss takes one day back and leaves `dd`,
+so it takes another day to make up. A word is **kept** (`Adaptive.isKept`) at
+three days. A record written before days were counted reads none, so its words
+simply come back.
+
+Every word on a **finished** list that has been played and isn't kept can come
+back in a round of another list. `practice.js` (`drawRound`) gives up to **4**
+of the round's 18 places to them (`REVIEW_CAP`), spread through the round, so
+the list the student is on is always most of it. `Adaptive.pickReview` chooses:
+no word already answered today, never one word twice, **oldest first**. Oldest
+first is the fairness: a word a student cannot get goes to the back of the line
+each time it is tried, so it can't hold the four places.
+
+- **Finished** is the sequence's finished lists. A student with a plain set of
+  lists has no sequence, so there it is a list of theirs that has been
+  practiced: 90 % of its words answered 5 times or more, right or wrong
+  (`Adaptive.wayPractised`). It was the bar itself (`wayReached`), worked out
+  again on every load, and that could go back down: miss a borrowed word and its
+  list was no longer finished, so its words stopped coming back and answers from
+  the *Words you missed* pile were dropped. Answers only go up, and every list
+  that has reached the bar passes. So a list still being learned can lend words
+  too, once nearly all of it has been tried 5 times.
+- **Which lists can share** (`WordLists.canShare`): the same mode, and only
+  Say it, Spell it, Cards and Match it (one minute, Blend it and Split it never
+  get review words); `irregular`, `selfCheck`, `phonetic` and `speak` equal, so
+  Red Words share only with Red Words and Nonsense Words with nothing else.
+  Within a family that is enough. Across families, Say it's host must give no
+  sound-specific help (not Starting Blends, Blend Words or oi / oy, whose
+  coaching would name their own sound on someone else's word) and neither side
+  may be Multisyllable (`join`); and a Spell it list with sound boxes takes
+  words only from another with sound boxes.
+- A word the two lists both hold stays the host's.
+- **The answer is recorded on the list the word came from.** A word that turns
+  up some other way (the *Words you missed* pile on a later day) goes to the
+  finished list that has it, or failing that to any list of theirs that can
+  share with the host, since the student did answer it; if none has it, it
+  isn't recorded. The round itself (`finishRound`) stays the host's.
+- The engines get every word of those lists (finished or not) as
+  `cfg.reviewWords`, only to know its syllable dots and heart letters. It is not in `cfg.allWords`, which
+  is Say it's "another word on this list" guard and Spell it's sentence count.
+  A donor word's sentence comes with it.
+- Nothing comes back in teacher view or a preview.
+
+The student reads nothing new about any of this.
+
+### The teacher's mark
+
+The teacher can say a student reads a word fine, a mic that keeps mishearing it
+being the usual reason. The marks are on the **assignment**, which the teacher
+writes and the student can only read, so no rules change:
+
+    assignments/{uid}.readOk = { "<listId>|<word>": <ms> }   // at most 500
+
+`Adaptive.withMarks(stats, marks)` lays them over the stats as `ok: true`
+wherever stats are read to decide something (`store.js`: `resolve`, `statsFor`,
+`allStats`, review words, the preview). A marked word is solid, not slow, not
+hard and kept, and is drawn rarely. A mark for a word never played does
+nothing. `ok` is **never written** to `students/{uid}` or the device's copy: an
+`ok` found on a stored stat is dropped, so a student cannot mark their own
+words.
+
+**The dashboard side.** `teacher.js` lays the same marks over `s.stats`
+(`overlayMarks`) when it loads a student or the test student, and again each
+time that student's assignment changes in memory, rollback included. Every
+number there then agrees with the student's own page. It writes no stats:
+backups read the database raw. The CSVs are made from `s.stats`, so a marked
+word reads as solid in them.
+
+The marking is done on *A student's page* → *All practice data*, first panel,
+**Say it words to check**: every hard Say it word on any list (8 answers or
+more, still not solid), worst first, with right out of tries and the last three
+things the mic heard. A word the mic keeps mishearing and a word the student
+can't read look the same in the numbers, and only an ear can tell them apart.
+**Read it right** merges one key into `readOk`, with the class stamp; **Undo**
+deletes that key. It saves like any other write about a student (read again
+first, shown at once, put back if it fails) and shares the sequence editor's
+"saving" flag, because each one's rollback puts the whole document back. A
+student who hasn't signed in has no panel: they have no practice.
+
+A mark can **create** `assignments/{uid}`, with no `lists` in it. That is safe
+because every reader asks for the array, not the document: the roster row's
+lists still decide. Every write to an assignment is a merge, so none drops the
+marks. **Reset** on the test student clears them too: they are practice.
 
 ### Speed
 
@@ -2601,10 +2745,12 @@ stopwatch — nothing about their reading changed. Speed is the scheduler's
 business and the teacher's: the dashboard's per-list breakdown reads "12 / 20
 (4 slow)", and a sequence counts a word as finished only when it is solid *and*
 at pace (`Adaptive.listSolid`), so nobody advances on thirty words they can
-decode but not read.
+decode but not read. A slow word can still be set aside as a hard one, up to a
+quarter of the list (*What "finished" means*).
 
 On the card, a flip under 1.5 s earns a "fast" pill and the end screen
-counts them. There is deliberately no slow pill: "you were quick" is worth
+counts them. The pill goes away on *Not yet*: the card waits there, and "fast"
+beside the ✗ read as praise for the miss. There is deliberately no slow pill: "you were quick" is worth
 saying aloud, while "you were slow" the scheduler acts on quietly, because
 being told would make the next card slower.
 
@@ -2622,7 +2768,9 @@ picks.
 
 Stats are stored per **list and word** (`"<listId>|<word>"`), not per word:
 "coin" in the reading game and "coin" in the spelling game are different
-skills, and a student can be fluent at one while failing the other.
+skills, and a student can be fluent at one while failing the other. One record
+is `{ n, r, w, s, box, last, lat, k, d, dd }` (`adaptive.js`'s header says what
+each is).
 
 ## Per-student tracking
 
@@ -2667,6 +2815,11 @@ yet stored:
 ```
 { "words": { …every stat… }, "unsent": { "<listId>|<word>": 1 }, "had": true }
 ```
+
+The words in it are the raw stats, whole. A recovered word brings its days
+right (`d`, `dd`) with it as it brings its `box`, and a teacher's mark (`ok`)
+is never part of it: every stored stat, the mirror's included, is read through
+`cleanStats`, so recovery cannot carry a mark into `students/{uid}`.
 
 - A word is `unsent` from `record()` until the write that carried its
   **current** value is acknowledged. One answered again while its write is on
@@ -3295,14 +3448,33 @@ need the read and so would leave that student stuck.
   written (a write would bring the row back with no name): Save and Stop
   say so, and Give leaves them out.
 
-**What "finished" means.** A step is finished when, for **every** id in it,
-the number of words that are solid and at pace (`Adaptive.listSolid`, the
-count behind `listShare`) is at least `Adaptive.stepNeed(bar, total)` — `ceil(bar ×
-total)`, in whole words. So 20 words at 90 % is 18 and 28 words is 26. Whole
-words, never two fractions compared, so the number a teacher is shown ("18 of
-20") is the number that was measured, and a float cannot decide it. "Every
-way the teacher ticked" means a student ticked for Say it *and* Cards has to
-get both to the bar. An id the library no longer has is skipped, not waited on.
+**What "finished" means.** A step is finished when **every** id in it has
+reached the bar (`Adaptive.wayReached`):
+
+    solid and at pace  +  min(hard words, floor(total / 4))  >=  ceil(bar × total)
+
+*Solid and at pace* is `Adaptive.listSolid`, the count behind `listShare`. A
+**hard** word is one answered 8 times or more that still isn't solid and at
+pace. So 20 words at 90 % need 18, and up to 5 of those can be hard words: 13
+solid and 5 hard will do, 12 solid and 8 hard will not. 28 words need 26, with
+up to 7 hard. Whole words, never two fractions compared, and a float cannot
+decide it. A teacher is shown the solid words and, beside them, how many hard
+words are set aside (*"14 of 20 · 4 set aside"*), so a finished list never reads
+as *"4 more to finish"*. `Adaptive.wayCount` is the one place that counts it;
+`wayReached` and the dashboard both ask it. A finished row in the editor still
+gives the solid words only. "Every way the teacher ticked" means
+a student ticked for Say it *and* Cards has to get both there. An id the library
+no longer has is skipped, not waited on. `stepFinished` and `openIds` both ask
+`wayReached`, so they cannot disagree.
+
+Why hard words count (the teacher, 2026-12-22): with solid words alone, a
+student reading 80 % right, or one with a few words the mic always mishears,
+never left a list. Simulated on the real code, 20 words, 2 rounds a day, median
+rounds to finish, before → after: 85 % right 88 → 9; 80 % never → 12; 70 %
+never → 65; 60 % and below still never (the dashboard says stuck); 3 to 6
+always-misheard words never → 8 or 9. The cap is what keeps a student who is
+missing most of a list on it. The words set aside are not forgotten: they come
+back (*Kept*, under *Adaptive practice*).
 
 **Only words on the list now count** (2026-12-03). A word taken off a list keeps
 its stats under that list's id (nothing deletes a student's history), so
@@ -3360,10 +3532,10 @@ bar, stats, totalOf)` says which of the current step's ids are open, in the
 step's order:
 
 - the first is always open;
-- each next one opens when **every** one before it has reached the bar — the
-  same whole-word measure as *What "finished" means* (`listSolid` against
-  `stepNeed`, solid and at pace), so 18 of 20 opens the next and 17 does not;
-  an id the library no longer has is skipped, as `stepFinished` skips it;
+- each next one opens when **every** one before it has reached the bar —
+  `wayReached`, as in *What "finished" means*, hard words and all, so 18 of 20
+  solid opens the next, as do 13 solid and 5 hard, and 17 solid alone does not;
+  an id the library no longer has is skipped;
 - an id the student has **already played** (any stat under it) is open whatever
   the ones before it say. A word can drop out of the top box, and a way the
   student has played must never disappear again (no stored field needed: stats
@@ -3371,9 +3543,8 @@ step's order:
   before it are back at the bar.
 
 Without `totalOf`, only the first (and anything played) is open. It is pure and
-stores nothing, and the step is still finished exactly when every way reaches
-the bar, so `planState` and the walk are unchanged; the last way to open is the
-last to finish. `Adaptive.planPosition` returns it as `current` (the open ways:
+stores nothing, and the step is finished exactly when every way reaches the
+bar; the last way to open is the last to finish. `Adaptive.planPosition` returns it as `current` (the open ways:
 what the student can play now; `step` is all of the step's ids), so the home
 page, `EIStore.myLists()`, a game page's "is this assigned", the dashboard's
 `effectiveLists` and the flag line all see the same open ways. Like the
@@ -3454,8 +3625,11 @@ row — and a **Student view** button for this student. Three tabs, a real
   save scrolling (teacher, 2026-12-18: *"managing lists has options all over
   the place and a lot of scrolling for each student"*): tight padding, one
   line per row, one toolbar per editor.
-- **All practice data.** The numbers, *What goes wrong*, *Hardest words*,
-  *Reading rate* and *By list* — what the page always held.
+- **All practice data.** *Say it words to check* first, when there are hard
+  or marked words (see *The teacher's mark*); then the numbers, *What goes
+  wrong*, *Hardest words*, *Reading rate* and *By list*. *By list* ends with
+  **3 days**: words right on three different days (or marked), out of the list.
+  *Solid* can come from one good afternoon; this column can't.
 - **Notes and class.** *Notes*, *Class*, *Roster row* and *Archive*, unchanged,
   and, for the admin only, *Delete* (see "Delete a student").
 
@@ -3498,7 +3672,11 @@ Cards"* when two are waiting; just *"Open: …"* once all are), from the same
 `Adaptive.openIds` the student's page runs — then a bar for each way of playing,
 in the teaching order, with a tick at the percent, and
 the count in whole words — *"Say it: 14 of 20 solid. 4 more to finish (18 of
-20). 2 more are right but slow."* — with **Move on now** (not on the last list,
+20). 2 more are right but slow."*, or with hard words set aside *"Say it: 14 of
+20 solid, 4 hard words set aside. Finished (18 of 20)."* A slow-but-right word
+can be one of those set aside, so next to them the line says *"2 are right but
+slow"*, without *"more"*. The bar fills with the
+solid and the set-aside words together — with **Move on now** (not on the last list,
 which finishes at the bar), **Assign activities** (the same panel as a later row's)
 and **Take out**; the Now row can't be moved. Changing the Now list's ways is an
 edit like any other: the walk starts where the student is (K1), so unticking a
@@ -3668,7 +3846,7 @@ teacher chooses per student.
 A row is: a tick box; the student (name, class, a ✎ if there is a note) with at
 most one **flag line** under it; **Now on**, the list they are on; **Progress**,
 a bar with a tick at that student's percent and the count in whole words
-(*"14 of 20"*; with more than one way ticked, the way the student is working
+(*"14 of 20"*, or *"14 of 20 · 4 set aside"*; with more than one way ticked, the way the student is working
 toward — the first in the step's order still below the bar, since the later ways
 open one at a time — named: *"14 of 20 · Say it"*); and **Place**, *"List 3 of 6"* (plus *· held*). A
 finished sequence reads *"Finished all 6"*. A student with games and no order
@@ -4030,7 +4208,7 @@ next action.
 
 `Adaptive.nextSteps` is pure and takes the first rule that fires:
 
-1. **Stuck on cards** — a card list under 40 % solid, and either under 60 %
+1. **Stuck on cards** (or on Say it, below) — a card list under 40 % solid, and either under 60 %
    right after two answers per word, or under 85 % right after five (each at
    least 30 answers). That student is being shown a word, saying "not yet",
    and being shown it again. The accuracy half is what keeps it honest: a word
@@ -4046,6 +4224,17 @@ next action.
    sequence: there the ways open one at a time in the site's order, so the line
    says only that they are stuck (*"Stuck on Red Words · List 1 — 20% solid after
    40 answers."*).
+   **Stuck on Say it** (`stuck-say`) is the same rule for a Say it list: the
+   same numbers, or three or more hard words on it (8 answers or more, still not
+   solid), however solid the rest. The hard words don't count once that Say it
+   has reached the bar (the student's own order's percent, else 90): they are set
+   aside, the student has moved past them, and the line would never go away. The
+   panel still lists them. The line names up to three, worst first:
+   *"Stuck on Say it, Red Words · List 1: said, was, put and 2 more. Listen to
+   them read these."* Say it used to be flagged by nothing, so a student the mic
+   kept mishearing was stuck in silence. The answer is an ear, not more
+   practice, and the *Say it words to check* panel is where the mark goes. The
+   two halves share rule 1: the first list either is true of wins.
 2. **The two in the wrong order** — under 50 % on Match it for a list whose
    cards are under 60 % solid. Picking a word out of six look-alikes is
    harder than reading it, not easier. Not for a student in a sequence: there
@@ -4206,7 +4395,9 @@ gone, see *The class page*.)
 
 ### What actually gets stored
 
-A flat array of list ids in `assignments/{uid}` — or, for a student who
+A flat array of list ids in `assignments/{uid}` (beside it, the teacher's
+`readOk` marks, `{ "<listId>|<word>": <ms> }`; a document can hold those and no
+lists) — or, for a student who
 hasn't signed in yet, on their `roster/{email}` row — and beside it, for a
 student given sequences, `plan` (Red Words) and `plan2` (Other lists), either
 or both (see *Sequences*); their places in them are `seq` and `seq2` on their

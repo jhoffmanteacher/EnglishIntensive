@@ -12,7 +12,7 @@
 
    The emulator faults need the emulators (GitHub runs them); the sequence
    loop's need only a Chrome (--only=played-way-closes,ways-out-of-order,solid-never-forgives,
-   removed-words-count runs them anywhere). --list only checks that every `find` still occurs once and
+   removed-words-count,hard-words-uncapped runs them anywhere). --list only checks that every `find` still occurs once and
    runs nothing.
    Exit 1 if anything got through or is stale, or a loop fails unplanted. */
 import fs from "node:fs";
@@ -163,6 +163,10 @@ const FAULTS = [
   { id: "removed-words-count", expect: "ghost: ", file: "adaptive.js", run: seq,
     find: "    if(Array.isArray(words)){\n      for(var i=0;i<words.length;i++){", replace: "    if(false){\n      for(var i=0;i<words.length;i++){",
     why: "words taken off a list still count toward it, so a student moves on without reading the list's own words" },
+  { id: "hard-words-uncapped", expect: "S1", file: "adaptive.js",
+    run: ["tools/sequence-loop.mjs", "--family=hard-words", "--cases=4"],
+    find: "var aside = Math.min(listHard(stats, listId, m.words), Math.floor(HARD_SHARE * m.total));", replace: "var aside = listHard(stats, listId, m.words);",
+    why: "every hard word is set aside, so a student who is missing most of a list moves on from it" },
   { id: "ways-out-of-order", expect: "teaching order", file: "word-lists.js", run: seq,
     find: "    var list = Array.isArray(ids) ? ids.slice() : [];\n    return list.map(", replace: "    var list = Array.isArray(ids) ? ids.slice() : [];\n    return list; list.map(",
     why: "the dashboard writes a step's ways in the order they were ticked, not the order the student should meet them" },

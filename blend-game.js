@@ -350,6 +350,7 @@ window.BlendGame = (function(){
     }
     var WORDS = plainWords(cfg.words);
     plainWords(cfg.allWords);
+    plainWords(cfg.reviewWords);   // words from finished lists (practice.js)
     function chunksFor(word){
       return Object.prototype.hasOwnProperty.call(CHUNKS, word) ? CHUNKS[word] : null;
     }

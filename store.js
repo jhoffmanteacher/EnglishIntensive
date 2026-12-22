@@ -12,7 +12,9 @@
      assignments/{uid}   written by the TEACHER, read-only to the student:
                          which lists they get — a plain set, or sequences
                          of steps (`plan`, Red Words; `plan2`, Other
-                         lists) — and which class they're in.
+                         lists) — which class they're in, and `readOk`,
+                         the words the teacher says they read fine
+                         ({"<listId>|<word>": ms}; Adaptive.withMarks).
                          Separate from students/{uid} precisely so the
                          teacher never needs write access to a student's
                          work — see firestore.rules.
@@ -187,14 +189,17 @@ window.EIStore = (function(){
      history (rule 1). It never ADDS to `unsent`; it keeps what is already
      there. There is one copy per student and two tabs overwrite each
      other's, so only a single tab's answers are sure to be recovered.
-     What the mic heard, reading rates and finished rounds are not kept. */
+     What the mic heard, reading rates and finished rounds are not kept.
+     Nor is a teacher's mark: `words` are the raw stats, and an `ok` found
+     in one is dropped on the way in (cleanStats), as on every stored stat,
+     so a recovered word can't carry it into students/{uid}. */
 
   // The mirror's text → { words, unsent, had }; nothing in it is trusted. Pure.
   function parseMirror(text){
     var raw = null;
     try{ raw = JSON.parse(text); }catch(e){}
     if(!raw || typeof raw !== "object") raw = {};
-    var words = Adaptive.sanitizeStats(raw.words), keys = {};
+    var words = cleanStats(raw.words), keys = {};
     for(var k in raw.unsent){ if(has(raw.unsent, k) && has(words, k)) keys[k] = 1; }
     return { words: words, unsent: keys, had: typeof raw.had === "boolean" ? raw.had : undefined };
   }
@@ -283,6 +288,7 @@ window.EIStore = (function(){
   function resolve(assignment, roster, st, marks, totalOf){
     var plans = effectivePlans(assignment, roster), positions = [];
     marks = marks || [null, null];
+    st = overlay(st, assignment);
     plans.forEach(function(p, k){
       if(!p) return;
       var ps = Adaptive.planPosition(p, st, totalOf, marks[k] || null);
@@ -293,6 +299,16 @@ window.EIStore = (function(){
     var all = Adaptive.playableIds(positions);
     return { positions: positions, current: all.current, finishedIds: all.finishedIds, ids: all.ids };
   }
+
+  /* The stats as every decision reads them: with the teacher's marks
+     (assignments/{uid}.readOk) laid over. `stats` itself stays raw, and is
+     all that is ever written. */
+  function overlay(st, asg){
+    return Adaptive.withMarks(st, Adaptive.sanitizeMarks(asg && asg.readOk));
+  }
+  function marked(){ return overlay(stats, assignment); }
+  // Only the teacher's assignment says `ok`; one found on a stored stat goes.
+  function cleanStats(raw){ return Adaptive.withMarks(Adaptive.sanitizeStats(raw), {}); }
 
   /* A list's words now, for Adaptive (listMeasure): only words still on a
      list count toward it. 0 for a list the library doesn't have. */
@@ -407,7 +423,7 @@ window.EIStore = (function(){
         db.collection("assignments").doc(id).get()
       ]).then(function(snaps){
         var d = snaps[0].exists ? (snaps[0].data() || {}) : {};
-        stats  = Adaptive.sanitizeStats(d.words);
+        stats  = cleanStats(d.words);
         heard  = Adaptive.sanitizeHeard(d.heard);
         fluency = Adaptive.sanitizeFluency(d.fluency);
         assignment = snaps[1].exists ? snaps[1].data() : null;
@@ -462,7 +478,7 @@ window.EIStore = (function(){
       ]).then(function(snaps){
         var d = snaps[0] && snaps[0].exists ? snaps[0].data() : null;
         // Read again now: a slow get() leaves time for another tab to write it.
-        var got = afterLoad(d ? Adaptive.sanitizeStats(d.words) : null, readLocal(), !savesNothing());
+        var got = afterLoad(d ? cleanStats(d.words) : null, readLocal(), !savesNothing());
         stats = got.stats;
         had = !!d;
         if(d){
@@ -769,7 +785,40 @@ window.EIStore = (function(){
   // Only words still on the list: a word taken off it stops counting on the
   // student's tile, as it does for the sequence's bar (totalOf, above).
   function statsFor(listId){
-    return Adaptive.statsForList(stats, listId, WordLists.exists(listId) ? WordLists.wordsOf(listId) : null);
+    return Adaptive.statsForList(marked(), listId, WordLists.exists(listId) ? WordLists.wordsOf(listId) : null);
+  }
+
+  /* ── words that come back ──────────────────────────────────────────
+     The finished lists a round of `hostId` may borrow words from. Finished
+     is the sequence's own word for it; a student with a plain set has no
+     sequence, so there it is a list of theirs that has been practiced
+     enough (Adaptive.wayPractised, which never goes back down). Nothing in
+     teacher view or a preview: nothing played there counts. */
+  function reviewLists(hostId){
+    if(preview || seesEverything()) return [];
+    var done;
+    if(pos) done = pos.finishedIds;
+    else {
+      var st = marked();
+      done = myLists().filter(function(id){ return Adaptive.wayPractised(st, id, totalOf); });
+    }
+    return done.filter(function(id){ return WordLists.canShare(hostId, id); });
+  }
+
+  /* The words a round of `hostId` could bring back, each with the list it
+     belongs to and its stat: [{ listId, word, stat }]. Only words still on
+     that list, and never one the host list has itself. Adaptive.pickReview
+     chooses among them. */
+  function reviewFor(hostId){
+    var onHost = {}, out = [];
+    WordLists.wordsOf(hostId).forEach(function(w){ onHost["w:" + w] = true; });
+    reviewLists(hostId).forEach(function(id){
+      var st = statsFor(id);
+      for(var w in st){
+        if(has(st, w) && !onHost["w:" + w]) out.push({ listId: id, word: w, stat: st[w] });
+      }
+    });
+    return out;
   }
   /* The teacher and the localhost dev bypass see every list: the teacher
      to try a game before assigning it, the bypass so a game can be opened
@@ -819,7 +868,9 @@ window.EIStore = (function(){
     flush: flush,
     unsaved: unsaved,
     statsFor: statsFor,
-    allStats: function(){ return stats; },
+    allStats: marked,
+    reviewLists: reviewLists,
+    reviewFor: reviewFor,
     totals: function(){ return { n: totals.n, r: totals.r }; },
     recent: function(){ return recent.slice(); },
     myLists: myLists,

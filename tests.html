@@ -9684,6 +9684,311 @@
   })();
 
 
+  /* ══════════════════════════════════════════════════════════════════
+     Moving on, and words that come back (the teacher, 2026-12-22)
+     ══════════════════════════════════════════════════════════════════ */
+  (function(){
+    var A = window.Adaptive, W = window.WordLists, S = window.EIStore, I = S._internals, P = window.EIPractice, PI = P._internals;
+    var K = A._constants;
+    function guard(name, fn){
+      try{ fn(); }catch(e){ results.push({ pass:false, desc: name + " — threw", detail: String(e && e.stack || e) }); }
+    }
+    // Local times, so the day boundaries are the machine's own midnights.
+    function at(day, h, m){ return new Date(2026, 10, day, h, m || 0).getTime(); }
+    function solidStat(more){ var s = { n:5, r:5, w:0, s:5, box:5, last: at(2, 9), lat:0 }, k; for(k in more) s[k] = more[k]; return s; }
+    function hardStat(n){ return { n:n, r:0, w:n, s:0, box:0, last: at(2, 9), lat:0 }; }
+    // Words [from, from+count) of a list, each with a stat.
+    function seed(st, id, from, count, make){
+      W.wordsOf(id).slice(from, from + count).forEach(function(w){ st[id + "|" + w] = make(); });
+      return st;
+    }
+    function merge(){ var out = {}, i, k; for(i=0;i<arguments.length;i++) for(k in arguments[i]) out[k] = arguments[i][k]; return out; }
+    var tot = I.totalOf;
+
+    guard("days right", function(){
+      eq("a new stat has no days", A.emptyStat().d + "/" + A.emptyStat().dd, "0/0");
+      var s = A.updateStat(A.emptyStat(), true, at(2, 9));
+      eq("one right is one day", s.d + "/" + (s.dd === at(2, 9)), "1/true");
+      s = A.updateStat(s, true, at(2, 9, 5));
+      eq("a second right the same day counts once", s.d + "/" + (s.dd === at(2, 9)), "1/true");
+      s = A.updateStat(s, true, at(2, 23, 59));
+      eq("…still the same day one minute before local midnight", s.d, 1);
+      s = A.updateStat(s, true, at(3, 0, 1));
+      eq("…and a new day two minutes later", s.d, 2);
+      s = A.updateStat(s, true, at(4, 9));
+      eq("three days is kept", s.d + "/" + A.isKept(s), "3/true");
+      s = A.updateStat(s, true, at(5, 9));
+      eq("days stop at three", s.d, K.KEPT_DAYS);
+      var day5 = s.dd;
+      s = A.updateStat(s, false, at(6, 9));
+      eq("a miss takes one day back and leaves the date", s.d + "/" + (s.dd === day5) + "/" + A.isKept(s), "2/true/false");
+      s = A.updateStat(s, false, at(5, 10));
+      s = A.updateStat(s, true, at(5, 11));
+      eq("after a miss, right again on a day already counted adds nothing", s.d, 1);
+      s = A.updateStat(s, true, at(7, 9));
+      eq("…another day makes it up", s.d, 2);
+      var none = A.updateStat(A.emptyStat(), false, at(2, 9));
+      eq("a miss on a new word stays at no days", none.d + "/" + none.dd, "0/0");
+
+      var old = A.sanitizeStat({ n:9, r:9, w:0, s:9, box:5, last: at(2, 9) });
+      eq("a record from before days were counted reads none", old.d + "/" + old.dd + "/" + A.isKept(old) + "/" + A.isMastered(old), "0/0/false/true");
+      eq("days are held to three and to the rights",
+         [A.sanitizeStat({ n:9, r:9, d:7, dd:5 }).d, A.sanitizeStat({ n:9, r:2, d:3, dd:5 }).d, A.sanitizeStat({ n:9, r:9, d:-1, dd:5 }).d, A.sanitizeStat({ n:9, r:9, d:3 }).d].join(","),
+         "3,2,0,0");
+    });
+
+    guard("hard words and the bar", function(){
+      eq("eight tries and not solid is hard; seven is not", [A.isHard(hardStat(7)), A.isHard(hardStat(8))].join(","), "false,true");
+      eq("a solid word is never hard", A.isHard(solidStat({ n:20, r:20, s:20 })), false);
+      // red-1-cards: 20 words, 90 % asks for 18, and at most 5 are set aside.
+      var id = "red-1-cards";
+      function state(solidN, hardN, tries){
+        return seed(seed({}, id, 0, solidN, function(){ return solidStat(); }), id, solidN, hardN, function(){ return hardStat(tries || 8); });
+      }
+      function reached(st){ return A.wayReached(st, id, 0.9, tot); }
+      eq("18 solid reaches the bar, 17 does not", [reached(state(18, 0)), reached(state(17, 0))].join(","), "true,false");
+      eq("13 solid and 5 hard reaches it", reached(state(13, 5)), true);
+      eq("…but not while one of the five has had only 7 tries", reached(merge(state(13, 4), seed({}, id, 17, 1, function(){ return hardStat(7); }))), false);
+      eq("…and 13 solid and 4 hard does not", reached(state(13, 4)), false);
+      eq("12 solid and 8 hard does not: only 5 are set aside", reached(state(12, 8)), false);
+      eq("12 solid and 6 hard does not either", reached(state(12, 6)), false);
+      eq("a slow card word answered 8 times can be set aside too",
+         reached(seed(state(17, 0), id, 17, 1, function(){ return solidStat({ n:8, r:8, s:8, lat:4000 }); })), true);
+      eq("…not before 8", reached(seed(state(17, 0), id, 17, 1, function(){ return solidStat({ n:7, r:7, s:7, lat:4000 }); })), false);
+      eq("the dashboard's share still counts solid words only", A.listShare(state(13, 5), id, tot), 13 / 20);
+      eq("with a bare size, hard words count over every word under the id",
+         A.wayReached(state(13, 5), id, 0.9, function(){ return 20; }), true);
+      eq("a list the library does not have is not waited on", A.wayReached({}, "gone-list", 0.9, tot), true);
+
+      var step = { ids: [id, "red-1-say"] }, plan = { steps: [step, { ids: ["red-2-cards"] }], bar: 0.9, at: 0, hold: false, setAt: 1 };
+      var half = state(13, 5);
+      eq("openIds opens the next way when the hard words make the bar", A.openIds(step, 0.9, half, tot).join(","), id + ",red-1-say");
+      eq("…and not one word earlier", A.openIds(step, 0.9, state(12, 8), tot).join(","), id);
+      eq("…with that way not reached, the step is not finished", A.planState(plan, half, tot, null).index, 0);
+      var both = merge(half, seed(seed({}, "red-1-say", 0, 13, function(){ return solidStat(); }), "red-1-say", 13, 5, function(){ return hardStat(8); }));
+      eq("…and with every way reached it moves on, exactly as openIds says", A.planState(plan, both, tot, null).index, 1);
+    });
+
+    guard("the teacher's marks", function(){
+      var st = { "a|x": hardStat(9), "a|y": solidStat({ ok: true }), "a|z": hardStat(9) };
+      var m = A.withMarks(st, { "a|x": 5, "a|z": 0, "a|none": 7 });
+      eq("a marked word is ok; a zero mark is not a mark; a forged ok is dropped",
+         [m["a|x"].ok === true, "ok" in m["a|y"], "ok" in m["a|z"], "a|none" in m].join(","), "true,false,false,false");
+      eq("…and the stats given in are not changed", ("ok" in st["a|x"]) + "," + st["a|y"].ok, "false,true");
+      eq("a marked word is solid, not hard, kept, and drawn rarely",
+         [A.isMastered(m["a|x"]), A.isHard(m["a|x"]), A.isKept(m["a|x"]), A.weight(m["a|x"], at(3, 9))].join(","), "true,false,true,0.05");
+      eq("a marked word that was slow counts toward the list", A.listSolid({ "a|x": solidStat({ lat:5000, ok:true }) }, "a", ["x"]), 1);
+      eq("sanitizeStat keeps ok only when it is true",
+         [A.sanitizeStat({ n:1, ok:true }).ok, "ok" in A.sanitizeStat({ n:1, ok:1 }), "ok" in A.sanitizeStat({ n:1, ok:false })].join(","), "true,false,false");
+      eq("what updateStat makes never carries ok", "ok" in A.updateStat({ n:1, r:1, ok:true }, true, at(3, 9)), false);
+      eq("sanitizeMarks keeps positive numbers only",
+         Object.keys(A.sanitizeMarks({ "a|x": 1, "a|y": -1, "a|z": "2", "": 3 })).join(","), "a|x");
+      var many = {}, i; for(i=0;i<600;i++) many["a|" + i] = 1;
+      eq("…at most 500", Object.keys(A.sanitizeMarks(many)).length, K.MARKS_CAP);
+
+      var id = "red-1-cards", w = W.wordsOf(id);
+      var stats = seed(seed({}, id, 0, 17, function(){ return solidStat(); }), id, 17, 1, function(){ return hardStat(3); });
+      var asg = { plan: { steps: [{ ids: [id] }, { ids: ["red-2-cards"] }], bar: 0.9, at: 0, hold: false, setAt: 9 }, readOk: {} };
+      asg.readOk[id + "|" + w[17]] = 123;
+      I._feed({ stats: stats, assignment: asg }); I.settle();
+      eq("a mark counts toward the list and moves the student on", S.plan().sequences[0].index, 1);
+      eq("…statsFor and allStats read it", S.statsFor(id)[w[17]].ok + "," + S.allStats()[id + "|" + w[17]].ok, "true,true");
+      S.record(id, w[17], true);
+      var sent = I.payload().words[id + "|" + w[17]];
+      eq("…and it is never written to the student's record", !!sent && !("ok" in sent), true);
+      eq("…nor to the device's copy", String(localStorage.getItem("eiStats:test")).indexOf('"ok"'), -1);
+      localStorage.removeItem("eiStats:test");
+      I._feed({});
+    });
+
+    guard("pickReview", function(){
+      var now = at(10, 9), zero = function(){ return 0; };
+      function c(list, word, more){ var s = { n:1, r:1, last: at(5, 9) }, k; for(k in more) s[k] = more[k]; return { listId: list, word: word, stat: s }; }
+      function names(a){ return a.map(function(x){ return x.listId + ":" + x.word; }).join(" "); }
+      var cands = [c("a", "new", { n:0, r:0, last:0 }), c("a", "kept", { n:3, r:3, d:3, dd: at(5, 9) }), c("a", "ok", { ok:true }),
+                   c("a", "today", { last: at(10, 0, 1) }), c("a", "yest", { last: at(9, 23, 59) }), c("a", "old", { last: at(1, 9) }),
+                   c("b", "mid", { last: at(4, 9) }), c("b", "old", { last: at(2, 9) })];
+      eq("oldest first; never played, kept, marked and answered today are out; one word once",
+         names(A.pickReview(cands, 9, now, zero)), "a:old b:mid a:yest");
+      eq("at most cap", names(A.pickReview(cands, 2, now, zero)), "a:old b:mid");
+      eq("cap 0 gives none", A.pickReview(cands, 0, now, zero).length, 0);
+      var tied = [c("a", "p"), c("a", "q")], seq = [0.9, 0.1], i = 0;
+      eq("a tie is broken by rnd", names(A.pickReview(tied, 1, now, function(){ return seq[i++]; })), "a:q");
+      eq("no candidates, no random draws", A.pickReview([], 4, now, function(){ throw new Error("drawn"); }).length, 0);
+    });
+
+    guard("canShare", function(){
+      var yes = [["red-2-say","red-1-say"], ["red-2-cards","red-1-cards"], ["red-2-match","red-1-match"], ["red-2-spell","red-1-spell"],
+                 ["digraphs-1-say","initial-blends"], ["digraphs-1-say","silent-e-1-say"], ["digraphs-1-say","oi-oy-read"],
+                 ["digraphs-1-spell","r-vowels-1-spell"], ["silent-e-1-spell","digraphs-1-spell"], ["silent-e-1-spell","endings-1-spell"],
+                 [W.idFor("blends-start", 1, "cards"), W.idFor("multi", 1, "cards")], [W.idFor("digraphs", 1, "cards"), W.idFor("multi", 1, "cards")],
+                 [W.idFor("blends-start", 1, "match"), W.idFor("oi-oy", 1, "match")]];
+      var no = [["red-1-say","red-1-say"], ["red-1-say","red-1-cards"], ["digraphs-1-say","red-1-say"], ["red-1-cards","digraphs-1-cards"],
+                ["initial-blends","digraphs-1-say"], ["oi-oy-read","digraphs-1-say"], ["multisyllable","digraphs-1-say"], ["digraphs-1-say","multisyllable"],
+                ["digraphs-1-spell","silent-e-1-spell"], ["oi-oy-spell","initial-blends-spell"], ["digraphs-1-cards","nonsense-1-cards"],
+                ["nonsense-1-cards","initial-blends-cards"], ["multi-1-split","multi-1-cards"], ["digraphs-1-say","nope"]];
+      function bad(pairs, want){
+        return pairs.filter(function(p){ return W.canShare(p[0], p[1]) !== want || (want && !(W.exists(p[0]) && W.exists(p[1]))); })
+          .map(function(p){ return p.join("<-"); }).join(" ");
+      }
+      eq("lists that may share words do", bad(yes, true), "");
+      eq("…and the others do not", bad(no, false), "");
+      eq("no retired-only mode ever shares",
+         W.all.filter(function(h){ return /fluency|blendit|split/.test(h.mode) && W.all.some(function(d){ return W.canShare(h.id, d.id); }); }).length, 0);
+    });
+
+    guard("a round with words coming back", function(){
+      var HOST = "red-2-cards", DONOR = "red-1-cards";
+      var host = W.byId(HOST), donorWords = W.wordsOf(DONOR), hostWords = W.wordsOf(HOST);
+      var plan = { steps: [{ ids: [DONOR] }, { ids: [HOST] }], bar: 0.9, at: 1, hold: false, setAt: 3 };
+      function back(entries){ return entries.map(W.plain).filter(function(w){ return hostWords.indexOf(w) === -1; }); }
+      // Everything on the finished list was played days ago; six are not kept, the rest are.
+      var stats = seed(seed({}, DONOR, 0, 6, function(){ return solidStat(); }), DONOR, 6, 14, function(){ return solidStat({ d:3, dd: at(2, 9) }); });
+
+      I._feed({ assignment: { plan: plan }, stats: stats }); I.settle();
+      eq("the finished list is the sequence's", S.reviewLists(HOST).join(","), DONOR);
+      var from = {}, round = P.drawRound(host, from);
+      eq("a round is the same size", round.length, Math.min(P.SESSION_SIZE, hostWords.length));
+      eq("…with four words coming back", back(round).length, P.REVIEW_CAP);
+      eq("…only ones not kept", back(round).every(function(w){ return donorWords.indexOf(w) < 6; }), true);
+      eq("…each remembered with its list", back(round).every(function(w){ return from["w:" + w] === DONOR; }), true);
+      eq("…with their heart letters", round.filter(function(e){ return back([e]).length; }).every(function(e){ return e === W.entryMap(DONOR)[W.plain(e)]; }), true);
+      var spots = round.map(function(e, i){ return back([e]).length ? i : -1; }).filter(function(i){ return i >= 0; });
+      eq("…spread through the round, not all first", spots[0] > 0 && spots.every(function(p, i){ return !i || p - spots[i-1] > 1; }), true, spots.join(","));
+
+      eq("an answer goes to the list the word is from",
+         [PI.listFor(HOST, hostWords[0], from), PI.listFor(HOST, back(round)[0], from), PI.listFor(HOST, donorWords[19], {}), String(PI.listFor(HOST, "zzz", from))].join(","),
+         [HOST, DONOR, DONOR, "null"].join(","));
+      var cfg = { sentences: {} };
+      PI.addReviewWords(cfg, host);
+      eq("the engine is given every word that could come back, and no host word",
+         cfg.reviewWords.length === donorWords.filter(function(w){ return hostWords.indexOf(w) === -1; }).length && back(cfg.reviewWords).length === cfg.reviewWords.length, true);
+      // A host with no sentences of its own gets the donor's, on a copy.
+      var donorS = W.byId(DONOR).config.sentences || {}, empty = {}, cfg2 = { sentences: empty };
+      PI.addReviewWords(cfg2, host);
+      eq("a donor word brings its sentence, and nothing it was given is changed",
+         cfg2.reviewWords.map(W.plain).every(function(w){ return !donorS[w] || cfg2.sentences[w] === donorS[w]; }) && Object.keys(empty).length === 0, true);
+
+      // Answered today: not again today.
+      S.record(DONOR, donorWords[0], true);
+      eq("a word answered today does not come back again today",
+         A.pickReview(S.reviewFor(HOST), 9, Date.now()).map(function(c){ return c.word; }).indexOf(donorWords[0]), -1);
+      localStorage.removeItem("eiStats:test");
+
+      // No finished list: the draw is exactly the weighted draw.
+      var plain = { plan: merge(plan, { at: 0 }) };
+      I._feed({ assignment: plain, stats: {} }); I.settle();
+      var rnd = Math.random, n = 0, one, two;
+      Math.random = function(){ n = (n + 0.37) % 1; return n; };
+      try{
+        n = 0; one = P.drawRound(W.byId(DONOR)).map(W.plain).join(",");
+        n = 0; two = A.pickSession(donorWords, {}, 18, Date.now()).join(",");
+      } finally { Math.random = rnd; }
+      eq("with nothing finished, a round is drawn exactly as before", one, two);
+
+      // No sequence: a held list that has reached the usual bar is finished.
+      var done = seed(seed({}, DONOR, 0, 17, function(){ return solidStat(); }), DONOR, 17, 1, function(){ return solidStat(); });
+      I._feed({ assignment: { lists: [DONOR, HOST] }, stats: done });
+      eq("with no sequence, a list at the bar is finished", S.reviewLists(HOST).join(","), DONOR);
+      eq("…and one below it is not", S.reviewLists(DONOR).join(","), "");
+      eq("…its words come back", back(P.drawRound(host)).length, P.REVIEW_CAP);
+
+      var realT = window.EIAuth.isTeacher;
+      window.EIAuth.isTeacher = function(){ return true; };
+      try{
+        eq("teacher view gets none", S.reviewFor(HOST).length + "/" + back(P.drawRound(host)).length, "0/0");
+        I._feed({ assignment: { lists: [DONOR, HOST] }, stats: done, asTest: true });
+        eq("the test student gets them like any student", back(P.drawRound(host)).length, P.REVIEW_CAP);
+      } finally { window.EIAuth.isTeacher = realT; }
+      I._feed({ assignment: { lists: [DONOR, HOST] }, stats: done, preview: { id:"u", name:"Ana", failed:false } });
+      eq("a preview gets none", S.reviewFor(HOST).length, 0);
+      I._feed({});
+    });
+
+    guard("wayPractised", function(){
+      var id = "red-1-cards";
+      function tried(count, n){ return seed({}, id, 0, count, function(){ return hardStat(n); }); }
+      eq("18 of 20 words answered 5 times, right or wrong, is practiced; 17 is not",
+         [A.wayPractised(tried(18, 5), id, tot), A.wayPractised(tried(17, 5), id, tot)].join(), "true,false");
+      eq("…and 4 answers a word is not", A.wayPractised(tried(20, 4), id, tot), false);
+      eq("a list at the bar passes it, set-aside words and all",
+         A.wayPractised(seed(seed({}, id, 0, 13, function(){ return solidStat(); }), id, 13, 5, function(){ return hardStat(8); }), id, tot), true);
+    });
+
+    guard("a missed borrowed word does not un-finish its list", function(){
+      var HOST = "red-2-cards", DONOR = "red-1-cards", host = W.byId(HOST), donorWords = W.wordsOf(DONOR);
+      var stats = seed({}, DONOR, 0, 18, function(){ return solidStat(); });
+      I._feed({ assignment: { lists: [DONOR, HOST] }, stats: stats });
+      eq("18 of 20 solid: the list lends its words", S.reviewLists(HOST).join(), DONOR);
+      var from = {};
+      P.drawRound(host, from);
+      var missed = Object.keys(from).map(function(k){ return k.slice(2); });
+      eq("…four of them in the round", missed.length, P.REVIEW_CAP);
+      missed.forEach(function(w){ S.record(PI.listFor(HOST, w, from), w, false); });
+      eq("four misses take the list under the bar", A.wayReached(S.allStats(), DONOR, 0.9, tot), false);
+      eq("…and it still lends its words", S.reviewLists(HOST).join(), DONOR);
+      // The next day, from "Words you missed": a new page, so nothing in `from`.
+      missed.forEach(function(w){
+        var id = PI.listFor(HOST, w, {});
+        if(id) S.record(id, w, true);
+      });
+      var sent = I.payload().words;
+      eq("all four answers from the pile are saved to the list they came from",
+         missed.map(function(w){ var s = sent[DONOR + "|" + w]; return s ? s.n + "/" + s.r + "/" + s.w : "none"; }).join(),
+         ["7/6/1","7/6/1","7/6/1","7/6/1"].join());
+      var later = A.pickReview(S.reviewFor(HOST), 99, Date.now() + 86400000).map(function(c){ return c.word; });
+      eq("…and those words still come back", missed.every(function(w){ return later.indexOf(w) !== -1; }), true);
+
+      // Held, not practiced: never borrowed from, but a word of it in the pile is still placed.
+      I._feed({ assignment: { lists: [DONOR, HOST] }, stats: seed({}, DONOR, 0, 17, function(){ return solidStat(); }) });
+      eq("a list not yet practiced lends nothing", S.reviewLists(HOST).length + "/" + S.reviewFor(HOST).length, "0/0");
+      eq("…but its word, answered on this host, is recorded on it", PI.listFor(HOST, donorWords[19], {}), DONOR);
+      var cfg = { sentences: {} };
+      PI.addReviewWords(cfg, host);
+      eq("…and the engine knows its heart letters",
+         cfg.reviewWords.length > 0 && cfg.reviewWords.every(function(e){ return e === W.entryMap(DONOR)[W.plain(e)]; }), true);
+      I._feed({ assignment: { lists: [HOST] }, stats: {} });
+      eq("a list they don't have places nothing", String(PI.listFor(HOST, donorWords[19], {})), "null");
+      localStorage.removeItem("eiStats:test");
+      I._feed({});
+    });
+
+    /* play() end to end, with the engine stubbed: what a game reports for a
+       word that came back is stored under the list it came from. Run after
+       the other async tests, which also feed the store. */
+    window.__afterTests = window.__afterTests || [];
+    window.__afterTests.push(function(){
+      var HOST = "red-2-cards", DONOR = "red-1-cards";
+      var realReady = S.ready, realAuth = window.EIAuth.ready, realUnlock = window.EIAuth.unlock, realStart = window.CardGame.start, cfg = null;
+      var stats = seed({}, DONOR, 0, 20, function(){ return solidStat(); });
+      function restore(){
+        S.ready = realReady; window.EIAuth.ready = realAuth; window.EIAuth.unlock = realUnlock; window.CardGame.start = realStart;
+        localStorage.removeItem("eiStats:test"); I._feed({});
+      }
+      S.ready = function(){ I._feed({ assignment: { lists: [DONOR, HOST] }, stats: stats }); return Promise.resolve(); };
+      // The real one waits for DOMContentLoaded, later than this page's results.
+      window.EIAuth.ready = function(){ return Promise.resolve(null); };
+      window.EIAuth.unlock = function(){};
+      window.CardGame.start = function(c){ cfg = c; };
+      P.play(HOST);
+      var p = Promise.resolve(), i; for(i=0;i<50;i++) p = p.then(function(){});
+      return p.then(function(){
+        eq("play() started the engine", !!cfg, true);
+        var mine = W.wordsOf(HOST), theirs = cfg.words.map(W.plain).filter(function(w){ return mine.indexOf(w) === -1; });
+        eq("…with words coming back in the round, not in the guard list",
+           theirs.length + "/" + theirs.filter(function(w){ return cfg.allWords.indexOf(w) !== -1; }).length + "/" + cfg.reviewWords.length, "4/0/" + W.wordsOf(DONOR).length);
+        cfg.onResult(theirs[0], false, 0);
+        cfg.onHeard(theirs[0], "nope");
+        cfg.onResult(mine[0], true, 0);
+        cfg.onResult("zzz", true, 0);
+        var sent = I.payload();
+        eq("…a word that came back is recorded on its own list, the host's words on the host, a stray nowhere",
+           Object.keys(sent.words).sort().join(" "), [DONOR + "|" + theirs[0], HOST + "|" + mine[0]].sort().join(" "));
+        eq("…and so is what the mic heard", Object.keys(sent.heard).join(" "), DONOR + "|" + theirs[0]);
+      }).then(restore, function(e){ restore(); results.push({ pass:false, desc: "play() with words coming back — threw", detail: String(e && e.stack || e) }); });
+    });
+  })();
+
   /* ---- phoneme-check.js — judging a made-up word by sound ----
      The pure half of sound-check.html: spelling → phones, the forced-choice
      competitors, the CTC forward score, the verdict, and the audio
@@ -9878,6 +10183,596 @@
     }catch(e){ results.push({ pass:false, desc: "phoneme-check.js — threw", detail: String(e && e.stack || e) }); }
   })();
 
+  /* ---- a missed word is fixed before the game moves on ----
+     Spell it, Match it and the cards, each started for real in a mounted
+     div: copy the word, click the gold tile, press Next. The fix is
+     practice, so every case checks it reports nothing and scores nothing.
+     Timers are a fake clock moved by hand, which makes "no timer moves on"
+     a thing that can be checked, and keeps all of this synchronous: the
+     runner reads the page as soon as it has loaded. */
+  (function(){
+    var C = window.GameCore;
+    function engineTest(name, engine, cfg, body){
+      var clock = 0, queue = [], ids = 0;
+      var realSet = window.setTimeout, realClear = window.clearTimeout, realPhonemes = C.phonemeAudio;
+      var realAdd = document.addEventListener, listeners = [];
+      var synth = window.speechSynthesis, stored = {};
+      Object.keys(localStorage).forEach(function(k){ stored[k] = localStorage.getItem(k); });
+      var t = { said: [], cancels: 0, results: [], finished: null };
+      var mount = document.createElement("div");
+      mount.id = "engineTest";
+      document.body.appendChild(mount);
+      window.setTimeout = function(fn, ms){ queue.push({ id: ++ids, at: clock + (ms || 0), fn: fn }); return ids; };
+      window.clearTimeout = function(id){ queue = queue.filter(function(x){ return x.id !== id; }); };
+      window.performance.now = function(){ return 1000 + clock; };
+      // No clips: and the real loader must not be asked first by this.
+      // (A test that wants clips hands a stand-in in cfg.phonemes.)
+      C.phonemeAudio = function(){ return cfg.phonemes || Promise.resolve(null); };
+      if(synth){
+        synth.speak = function(u){ t.said.push(String(u.text)); };
+        synth.cancel = function(){ t.cancels++; };
+      }
+      // The engines listen on document; these come off again with the test.
+      document.addEventListener = function(type, fn){
+        listeners.push([type, fn]);
+        return realAdd.apply(document, arguments);
+      };
+      t.tick = function(ms){
+        var end = clock + ms;
+        for(;;){
+          queue.sort(function(a, b){ return a.at - b.at || a.id - b.id; });
+          if(!queue.length || queue[0].at > end) break;
+          var x = queue.shift();
+          clock = x.at;
+          x.fn();
+        }
+        clock = end;
+      };
+      t.q = function(sel){
+        var el = mount.querySelector(sel);
+        if(!el) throw new Error("no " + sel);
+        return el;
+      };
+      t.text = function(sel){ return t.q(sel).textContent; };
+      t.click = function(sel){ t.q(sel).click(); };
+      t.shown = function(sel){ return t.q(sel).style.display !== "none"; };
+      // A key, wherever the focus is — as the keyboard sends it.
+      t.key = function(k, repeat){
+        (document.activeElement || document.body).dispatchEvent(
+          new KeyboardEvent("keydown", { key: k, repeat: !!repeat, bubbles: true, cancelable: true }));
+      };
+      t.eq = function(desc, actual, expected){ eq(name + ": " + desc, actual, expected); };
+      t.log = function(){ return t.results.join(" "); };
+      try{
+        localStorage.setItem("spellShuffle", "0");
+        localStorage.setItem("matchShuffle", "0");
+        localStorage.setItem("cardShuffle", "0");
+        localStorage.setItem("cardListen", "0");
+        cfg.mount = "engineTest";
+        cfg.title = "test";
+        cfg.listId = "test-fix-miss";
+        cfg.onResult = function(w, ok){ t.results.push(w + (ok ? "+" : "-")); };
+        cfg.onFinish = function(s){ t.finished = s.right + "/" + s.total; };
+        engine.start(cfg);
+        if(!cfg.noStart) t.click("#btnStart");
+        body(t);
+      }catch(e){
+        results.push({ pass: false, desc: name + " — threw", detail: String(e && e.stack || e) });
+      }finally{
+        window.setTimeout = realSet;
+        window.clearTimeout = realClear;
+        delete window.performance.now;
+        C.phonemeAudio = realPhonemes;
+        if(synth){ delete synth.speak; delete synth.cancel; }
+        delete document.addEventListener;
+        listeners.forEach(function(l){ document.removeEventListener(l[0], l[1]); });
+        mount.parentNode.removeChild(mount);
+        localStorage.clear();
+        Object.keys(stored).forEach(function(k){ localStorage.setItem(k, stored[k]); });
+      }
+    }
+
+    // ---- Spell it: copy the word ----
+    function type(t, value){ t.q("#uiInput").value = value; t.click("#btnCheck"); }
+    function missTwice(t){ type(t, "zz"); type(t, "zz"); }
+
+    engineTest("spell copy", window.SpellGame, { words: ["cat","dog","pig","sun"] }, function(t){
+      var input = t.q("#uiInput");
+      missTwice(t);
+      t.eq("the second miss reports once", t.log(), "cat-");
+      t.eq("the word is showing", t.text("#uiWord"), "cat");
+      t.eq("the box is empty and open", input.value + "|" + input.disabled, "|false");
+      t.eq("…and has the focus", document.activeElement === input, true);
+      t.eq("the student is told to type it", /Now you type it\./.test(t.text("#uiMsg")), true);
+      t.eq("the card isn't red over the box they type in", t.q("#wordCard").className, "wordcard");
+      t.tick(60000);
+      t.eq("no timer moves on", t.text("#uiCount"), "1/4");
+      var said = t.said.length;
+      type(t, "");
+      t.eq("an empty Check says the word again", t.said.length + " " + t.said[t.said.length - 1], (said + 1) + " cat");
+      t.click("#btnHear");
+      t.eq("Say it again still works", t.said.length, said + 2);
+      input.value = "co";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      t.eq("typing doesn't write over the word to copy", t.text("#uiWord"), "cat");
+      type(t, "cot");
+      t.eq("a wrong copy asks again", t.text("#uiMsg"), "Not quite. Look at the word and type it.");
+      t.eq("…with the box empty and the word still up", input.value + "|" + t.text("#uiWord"), "|cat");
+      t.eq("…and says the word again", t.said.length, said + 3);
+      type(t, "cot"); type(t, "cot");
+      t.eq("as many tries as it takes, still on the word", t.text("#uiCount"), "1/4");
+      type(t, "cat");
+      t.eq("a right copy", t.text("#uiMsg"), "Good. That's the word.");
+      t.eq("nothing more is reported", t.log(), "cat-");
+      t.eq("no score, no streak", t.text("#uiScore") + " " + t.text("#uiStreak"), "0 0");
+      t.tick(899);
+      t.eq("it holds a moment", t.text("#uiCount"), "1/4");
+      t.tick(1);
+      t.eq("then moves on", t.text("#uiCount"), "2/4");
+
+      missTwice(t);
+      t.click("#btnSkip");
+      t.eq("Skip during the copy moves on", t.text("#uiCount"), "3/4");
+      t.eq("…without reporting again", t.log(), "cat- dog-");
+
+      type(t, "pig");
+      t.eq("the next right word scores as usual", t.text("#uiScore") + " " + t.log(), "10 cat- dog- pig+");
+      t.tick(1100);
+      missTwice(t);
+      t.click("#btnQuit");
+      t.eq("End game during the copy counts the word", t.text("#uiSummary"), "You spelled 1 of 4 words correctly (25%).");
+      t.eq("…and saves that total", t.finished, "1/4");
+      t.eq("…with each miss listed once", t.q("#uiMissed").children.length, 3);
+      t.eq("…and reported once", t.log(), "cat- dog- pig+ sun-");
+
+      t.click("#btnAgain");
+      type(t, "zz");
+      t.eq("Play again starts clean: a first miss is a first miss", t.text("#uiMsg"), "Not quite — listen again.");
+    });
+
+    engineTest("spell copy, Enter", window.SpellGame, { words: ["cat"] }, function(t){
+      missTwice(t);
+      t.q("#uiInput").value = "cat";
+      document.activeElement.blur();
+      t.key("Enter");
+      t.eq("Enter with the focus adrift checks the copy", t.text("#uiMsg"), "Good. That's the word.");
+      t.key("Enter");
+      t.eq("…and a second Enter goes on, once", t.q("#s-end").classList.contains("on") + " " + t.finished, "true 0/1");
+    });
+
+    engineTest("spell copy, sound boxes", window.SpellGame, { words: ["coin","boy"], boxes: true }, function(t){
+      function boxes(){ return Array.prototype.slice.call(t.q("#uiBoxes").querySelectorAll(".sbox")); }
+      function fill(v){ boxes().forEach(function(b, i){ b.value = v[i] || ""; }); t.click("#btnCheck"); }
+      fill(["c","o","n"]); fill(["c","o","n"]);
+      t.eq("every box is empty, open and uncoloured", boxes().map(function(b){ return b.value + ":" + b.disabled + ":" + b.className; }).join(" "),
+        ":false:sbox :false:sbox :false:sbox");
+      t.eq("…the first has the focus", document.activeElement === boxes()[0], true);
+      t.eq("…the word is above them", t.text("#uiWord"), "coin");
+      t.eq("…and nothing points at a gold box", /gold box/.test(t.text("#uiMsg")), false);
+      fill(["c","o","n"]);
+      t.eq("a wrong copy empties them again", boxes().map(function(b){ return b.value; }).join(""), "");
+      fill(["c","oi","n"]);
+      t.eq("a right copy", t.text("#uiMsg"), "Good. That's the word.");
+      t.tick(900);
+      t.eq("then the next word, reported once", t.text("#uiCount") + " " + t.log(), "2/2 coin-");
+    });
+
+    // ---- Match it: click the gold word ----
+    var WORDS = ["cat","cot","cut","can","cap","cab","car"];
+    engineTest("match fix", window.MatchGame, { words: WORDS }, function(t){
+      function tiles(){ return Array.prototype.slice.call(t.q("#uiTiles").querySelectorAll(".tile")); }
+      function missTwice(target){
+        var wrong = tiles().filter(function(b){ return b.dataset.word !== target; });
+        wrong[0].click(); wrong[1].click();
+      }
+      function open(){ return tiles().filter(function(b){ return !b.disabled; }); }
+      missTwice("cat");
+      t.eq("only the gold tile can be clicked", open().map(function(b){ return b.dataset.word + " " + b.classList.contains("reveal"); }).join(), "cat true");
+      t.eq("the student is told to click it", t.text("#uiMsg"), "The word was cat. Click the gold word.");
+      t.tick(60000);
+      t.eq("no timer moves on", t.text("#uiCount") + " " + t.log(), "1/7 cat-");
+      var other = tiles().map(function(b){ return b.dataset.word; }).indexOf("cat") === 0 ? "2" : "1";
+      t.key(other);
+      t.eq("another tile's number does nothing", t.text("#uiCount") + " " + t.log(), "1/7 cat-");
+      var said = t.said.length;
+      t.key("h");
+      t.eq("H still says the word", t.said.length, said + 1);
+      open()[0].click();
+      t.eq("the click on the gold word", t.text("#uiMsg"), "Good. That's the word.");
+      t.eq("…reports and scores nothing", t.log() + " " + t.text("#uiScore") + " " + t.text("#uiStreak"), "cat- 0 0");
+      t.tick(800);
+      t.eq("then moves on", t.text("#uiCount"), "2/7");
+
+      missTwice("cot");
+      t.key(String(tiles().map(function(b){ return b.dataset.word; }).indexOf("cot") + 1));
+      t.eq("its number key does the same", t.text("#uiMsg"), "Good. That's the word.");
+      t.tick(800);
+      t.eq("…and moves on, reported once", t.text("#uiCount") + " " + t.log(), "3/7 cat- cot-");
+
+      missTwice("cut");
+      t.said.length = 0;
+      t.click("#btnSkip");
+      t.tick(600);
+      t.eq("Skip moves on without a second report", t.text("#uiCount") + " " + t.log(), "4/7 cat- cot- cut-");
+      t.eq("…and the old word isn't said over the new one", t.said.join(" "), "can");
+
+      tiles().filter(function(b){ return b.dataset.word === "can"; })[0].click();
+      t.eq("the next right word scores as usual", t.text("#uiScore"), "10");
+      t.tick(1000);
+      missTwice("cap");
+      t.click("#btnQuit");
+      t.eq("End game while waiting counts the word", t.text("#uiSummary"), "You matched 1 of 5 words (20%).");
+      t.eq("…and saves that total", t.finished, "1/5");
+      t.eq("…with each word reported once", t.log(), "cat- cot- cut- can+ cap-");
+    });
+
+    // ---- cards: Not yet waits for Next ----
+    engineTest("cards Next", window.CardGame, { words: ["cat","dog","pig","sun","bed","hat"] }, function(t){
+      function miss(){ t.click("#btnFlip"); t.click("#btnMiss"); }
+      miss();
+      t.eq("Next takes the rating buttons' place", [t.shown("#btnNext"), t.shown("#btnGot"), t.shown("#btnMiss")].join(), "true,false,false");
+      t.eq("the card says so", t.text("#uiBackHint"), "That one comes back. Say it once more. Then press Next.");
+      t.eq("the focus isn't on Next", document.activeElement === t.q("#btnNext"), false);
+      t.key(" "); t.key("Enter"); t.click("#btnNext");
+      t.eq("a double press from rating doesn't skip the card", t.text("#uiCount"), "1/6");
+      t.tick(60000);
+      t.eq("no timer moves on", t.text("#uiCount"), "1/6");
+      t.key(" ", true); t.key("Enter", true);
+      t.eq("a held key doesn't go on", t.text("#uiCount"), "1/6");
+      t.key("1"); t.key("2");
+      t.eq("1 and 2 rate nothing now", t.log() + " " + t.text("#uiScore"), "cat- 0");
+      var said = t.said.length;
+      t.key("h"); t.click("#btnHear");
+      t.eq("H and Hear it again still work", t.said.length, said + 2);
+      var cancels = t.cancels;
+      t.key(" ");
+      t.eq("Space goes on", t.text("#uiCount") + " " + t.text("#uiWord"), "2/6 dog");
+      t.eq("…stopping the voice first", t.cancels > cancels, true);
+      t.eq("…with the new card face down", [t.shown("#btnNext"), t.shown("#btnFlip")].join(), "false,true");
+
+      miss(); t.tick(600); t.key("Enter");
+      t.eq("Enter goes on", t.text("#uiCount"), "3/6");
+      miss(); t.tick(600); t.click("#btnNext");
+      t.eq("a click goes on", t.text("#uiCount"), "4/6");
+      miss(); t.click("#btnSkip");
+      t.eq("Skip goes on without a second report", t.text("#uiCount") + " " + t.log(), "5/6 cat- dog- pig- sun-");
+
+      t.click("#btnFlip"); t.click("#btnGot");
+      t.tick(900);
+      t.eq("Got it still moves on by itself", t.text("#uiCount") + " " + t.text("#uiScore"), "6/6 10");
+      miss();
+      t.click("#btnQuit");
+      t.eq("End game while waiting counts the card", t.text("#uiSummary"), "You knew 1 of 6 words on sight (17%).");
+      t.eq("…and saves that total", t.finished, "1/6");
+      t.eq("…with each card reported once", t.log(), "cat- dog- pig- sun- bed+ hat-");
+
+      t.click("#btnAgain");
+      t.eq("Play again starts with no Next", t.shown("#btnNext"), false);
+      miss();
+      t.eq("…and waits again on a miss", t.shown("#btnNext"), true);
+    });
+
+    // ---- cards: the word after a tapped part, and the fast pill ----
+    // Both stand-ins answer at once, so the test stays synchronous.
+    var clips = { ended: null };
+    var player = { play: function(){ return { then: function(f){ clips.ended = f; } }; } };
+    engineTest("cards tap", window.CardGame,
+      { words: ["cat","dog","pig"], phonemes: { then: function(f){ f(player); } } }, function(t){
+      function tap(){ t.click("#uiWordBack [data-tap]"); clips.ended(true); }
+      t.tick(600); t.click("#btnFlip");
+      t.eq("a quick flip shows fast", t.q("#uiFast").hidden, false);
+      t.said.length = 0;
+      tap(); t.tick(200);
+      t.eq("a tapped part is followed by its word", t.said.join(), "cat");
+      t.click("#btnMiss");
+      t.eq("Not yet takes the fast pill away", t.q("#uiFast").hidden, true);
+      tap();
+      t.tick(600); t.click("#btnNext");
+      t.said.length = 0;
+      t.tick(200);
+      t.eq("…not once the next card is up", t.said.join(), "");
+      t.tick(600); t.click("#btnFlip");
+      tap();
+      t.click("#btnMiss"); t.tick(600); t.click("#btnNext"); t.tick(600); t.click("#btnFlip");
+      t.said.length = 0;
+      t.tick(200);
+      t.eq("…even with that card flipped too", t.said.join(), "");
+      tap(); t.click("#btnMiss"); t.click("#btnQuit");
+      t.said.length = 0;
+      t.tick(200);
+      t.eq("…or on the end screen", t.said.join(), "");
+      t.eq("the end screen still counts the fast flips", t.text("#uiFFast"), "3 of 3");
+    });
+
+    var EIGHT = ["cat","dog","pig","sun","bed","hat","cup","fox"];
+    engineTest("cards speed round", window.CardGame, { words: EIGHT, mastered: EIGHT, noStart: true }, function(t){
+      t.click("#btnSpeed");
+      t.click("#btnFlip"); t.click("#btnMiss");
+      t.eq("a miss shows no Next", t.shown("#btnNext") + " " + t.text("#uiBackHint"), "false That one comes back. Say it once more.");
+      t.tick(1600);
+      t.eq("…and moves on by itself, as before", t.text("#uiCount"), "2/8");
+    });
+  })();
+
+  /* ══════════════════════════════════════════════════════════════════
+     The dashboard's side of moving on (the teacher, 2026-12-22): the hard
+     words set aside in what it says about progress, a stuck line for Say
+     it, the "Say it words to check" panel with its mark and Undo, and the
+     "3 days" column.
+     ══════════════════════════════════════════════════════════════════ */
+  (function(){
+    var T = window.EITeacher._internals, A = window.Adaptive, W = window.WordLists, ST = window.EIStore._internals;
+    var body = document.getElementById("tBody");
+    var ME = "t@seq.org", MEUID = "me-uid", SAY = "red-1-say", CARDS = "red-1-cards";
+    var tot = ST.totalOf, w = W.wordsOf(SAY), title = W.byId(SAY).listTitle;
+    function key(i){ return SAY + "|" + w[i]; }
+    function merge(){ var out = {}, i, k; for(i=0;i<arguments.length;i++) for(k in arguments[i]) out[k] = arguments[i][k]; return out; }
+    function clone(o){ return JSON.parse(JSON.stringify(o)); }
+    function words(id, from, n, make){
+      var out = {};
+      W.wordsOf(id).slice(from, from + n).forEach(function(word, i){ out[id + "|" + word] = make(i); });
+      return out;
+    }
+    function solid(id, from, n){ return words(id, from, n, function(){ return A.sanitizeStat({ n:5, r:5, s:5, box:5, last:1 }); }); }
+    function hard(id, from, n){ return words(id, from, n, function(){ return A.sanitizeStat({ n:8, r:1, w:7, last:1 }); }); }
+    var stamp = { classId: "c3", teachers: [ME] };
+    function kid(uid, extra){
+      return merge({ uid: uid, name: "Ana Lopez", email: uid + "@seq.org", classId: "c3", stats: {}, heard: {}, fluency: {},
+                     totals: { n:0, r:0 }, recent: [], lastSeen: 0 }, extra || {});
+    }
+    function feed(o){ T.feed(merge({ me: ME, classes: { c3: { name: "Period 3", teachers: [ME] } }, students: [], assignments: {}, roster: {} }, o)); }
+    var PLAN = { steps: [{ ids: [SAY, CARDS] }, { ids: ["red-2-say"] }], bar: 0.9, at: 0, hold: false, setAt: 1000 };
+    function guard(name, fn){
+      try{ fn(); }
+      catch(e){ results.push({ pass:false, desc: name + " — threw", detail: String(e && e.stack || e) }); }
+      finally{ T.reset(); T.feed({}); body.innerHTML = ""; }
+    }
+    // 14 solid, 4 hard: 18, which is what 90 % of 20 asks for.
+    var made = merge(solid(SAY, 0, 14), hard(SAY, 14, 4));
+
+    guard("wayCount", function(){
+      function c(st){ var x = A.wayCount(st, SAY, 0.9, tot); return [x.solid, x.aside, x.need, x.total, x.reached].join(","); }
+      eq("solid, set aside, needed, total, reached", c(made), "14,4,18,20,true");
+      eq("…one hard word short", c(merge(solid(SAY, 0, 14), hard(SAY, 14, 3))), "14,3,18,20,false");
+      eq("…no more than a quarter of the list is set aside", c(merge(solid(SAY, 0, 12), hard(SAY, 12, 8))), "12,5,18,20,false");
+      eq("…and nothing for a new list", c({}), "0,0,18,20,false");
+      eq("a list the library does not have has nothing to wait for", A.wayCount({}, "gone", 0.9, tot).reached, true);
+      eq("wayReached is the same answer", A.wayReached(made, SAY, 0.9, tot), true);
+    });
+
+    guard("nextSteps: stuck on Say it", function(){
+      function say(extra){ return merge({ id: SAY, title: title, mode: "say", words: 20, attempts: 10, share: 0.7, accuracy: 0.9, hardWords: [] }, extra); }
+      function cards(){ return { id: CARDS, title: title, mode: "cards", words: 20, attempts: 40, share: 0.2, accuracy: 0.3, hasSay: true, sayId: SAY }; }
+      function step(lists, plan){ return A.nextSteps({ lists: lists, now: 1, plan: plan }); }
+      var two = ["said", "was"], five = ["said", "was", "put", "of", "to"], seq = { finished: false, movedAt: 0 };
+      eq("two hard words are not yet stuck", step([say({ hardWords: two })], seq), null);
+      var r = step([say({ hardWords: two.concat("put") })], seq);
+      eq("three are: the rule, the list, the words", r.rule + " " + r.listId + " " + r.words.join(), "stuck-say " + SAY + " said,was,put");
+      eq("…and the line names them", r.text, "Stuck on Say it, " + title + ": said, was, put. Listen to them read these.");
+      eq("…three, and a count of the rest", step([say({ hardWords: five })], seq).text,
+         "Stuck on Say it, " + title + ": said, was, put and 2 more. Listen to them read these.");
+      eq("…with a plain set too", step([say({ hardWords: five })]).rule, "stuck-say");
+      eq("hard words on a way already reached flag nothing", step([say({ hardWords: five, reached: true })], seq), null);
+      var numbers = say({ attempts: 40, share: 0.2, accuracy: 0.5 });
+      r = step([numbers], seq);
+      eq("stuck by the numbers, as cards are, with no hard word to name", r.rule + "|" + r.text,
+         "stuck-say|Stuck on Say it, " + title + ". Listen to them read it.");
+      eq("…the numbers still do, reached or not", step([merge(numbers, { reached: true })], seq).rule, "stuck-say");
+      eq("…one hard word is named", step([merge(numbers, { hardWords: ["said"] })], seq).text,
+         "Stuck on Say it, " + title + ": said. Listen to them read it.");
+      eq("…not at 85 % right or solid enough", [step([merge(numbers, { accuracy: 0.9 })], seq), step([merge(numbers, { share: 0.5 })], seq)].join(), ",");
+      eq("the first list it is true of wins: cards before Say it", step([cards(), say({ hardWords: five })], seq).rule, "stuck");
+      eq("…and Say it before cards", step([say({ hardWords: five }), cards()], seq).rule, "stuck-say");
+      eq("the cards line is what it was", step([cards()], seq).text, "Stuck on " + title + " — 20% solid after 40 answers.");
+    });
+
+    guard("the dashboard's progress counts the words set aside", function(){
+      eq("finished with hard words set aside", T.wayLine(made, SAY, 0.9).text,
+         "Say it: 14 of 20 solid, 4 hard words set aside. Finished (18 of 20).");
+      eq("…one word, and short", T.wayLine(merge(solid(SAY, 0, 15), hard(SAY, 15, 1)), SAY, 0.9).text,
+         "Say it: 15 of 20 solid, 1 hard word set aside. 2 more to finish (18 of 20).");
+      var slow = {};
+      slow[SAY + "|" + w[19]] = A.sanitizeStat({ n:8, r:8, s:8, box:5, lat:4000, last:1 });
+      eq("a slow word with none set aside is one more", T.wayLine(merge(solid(SAY, 0, 14), words(SAY, 14, 1, function(){ return A.sanitizeStat({ n:5, r:5, s:5, box:5, lat:4000, last:1 }); })), SAY, 0.9).text,
+         "Say it: 14 of 20 solid. 4 more to finish (18 of 20). 1 more is right but slow.");
+      eq("…but not \"more\" when it may be one of those set aside", T.wayLine(merge(solid(SAY, 0, 14), slow), SAY, 0.9).text,
+         "Say it: 14 of 20 solid, 1 hard word set aside. 3 more to finish (18 of 20). 1 is right but slow.");
+      eq("without one, the line is what it was", T.wayLine(solid(SAY, 0, 14), SAY, 0.9).text, "Say it: 14 of 20 solid. 4 more to finish (18 of 20).");
+
+      feed({ students: [kid("u1", { stats: made })], assignments: { u1: merge({ plan: PLAN }, stamp) } });
+      var f = T.rowFacts(T.studentByUid("u1"));
+      eq("the row moves past a way finished that way, as the student's page does", f.count, "0 of 20 · Cards");
+      // These fixtures were last practiced long ago, so "quiet" is what is left to say.
+      eq("…and its hard words flag nothing", T.flagFor(T.studentByUid("u1")).rule, "quiet");
+      feed({ students: [kid("u1", { stats: made })], assignments: { u1: merge({ lists: [SAY] }, stamp) } });
+      eq("…nor on a plain set, at the usual bar", T.flagFor(T.studentByUid("u1")).rule, "quiet");
+      var half = merge(solid(SAY, 0, 7), hard(SAY, 7, 3));
+      feed({ students: [kid("u1", { stats: half })], assignments: { u1: merge({ plan: merge(PLAN, { bar: 0.5 }) }, stamp) } });
+      eq("…or at the percent of their own order", T.flagFor(T.studentByUid("u1")).rule, "quiet");
+      feed({ students: [kid("u1", { stats: half })], assignments: { u1: merge({ plan: PLAN }, stamp) } });
+      eq("…which at 90 has not been reached", T.flagFor(T.studentByUid("u1")).rule, "stuck-say");
+      feed({ students: [kid("u1", { stats: merge(solid(SAY, 0, 14), hard(SAY, 14, 3)) })], assignments: { u1: merge({ plan: PLAN }, stamp) } });
+      f = T.rowFacts(T.studentByUid("u1"));
+      eq("the row's count names them", f.count, "14 of 20 · 3 set aside · Say it");
+      var box = document.createElement("div"); box.innerHTML = T.studentRowHtml(T.studentByUid("u1"));
+      eq("…the bar is filled with both", box.querySelector(".seqMeter span").style.width, "85%");
+      eq("…and says so", box.querySelector(".seqMeter").getAttribute("aria-label"), "14 of 20 solid, 3 set aside; finished at 18");
+      T.open("u1"); T.renderDetail();
+      eq("the student's page: the same line", body.querySelector(".seqRow.now .seqLine").textContent,
+         "Say it: 14 of 20 solid, 3 hard words set aside. 1 more to finish (18 of 20).");
+      eq("the row carries the flag", T.flagFor(T.studentByUid("u1")).rule, "stuck-say");
+    });
+
+    guard("Say it words to check", function(){
+      var heard = {}; heard[key(14)] = ["a", "b", "c", "d"];
+      var stats = merge(solid(SAY, 0, 14), hard(SAY, 14, 2), hard(CARDS, 0, 1));
+      stats[key(15)] = A.sanitizeStat({ n:10, r:0, w:10, last:1 });
+      stats[key(16)] = A.sanitizeStat({ n:12, r:12, s:12, box:5, d:3, dd:5, last:1 });
+      var marks = {}; marks[key(17)] = 5; stats[key(17)] = A.sanitizeStat({ n:9, r:1, w:8, last:1 });
+      stats[key(18)] = { n:9, r:1, w:8, ok: true };   // a mark the student wrote on their own record
+      feed({ students: [kid("u1", { stats: stats, heard: heard }), kid("u2", { stats: solid(SAY, 0, 5) })],
+             assignments: { u1: merge({ lists: [SAY], readOk: marks }, stamp) } });
+      var s = T.studentByUid("u1");
+      eq("the teacher's mark is laid over the stats, and only the teacher's",
+         [s.stats[key(17)].ok, "ok" in s.stats[key(18)]].join(), "true,false");
+      T.open("u1"); T.renderDetail();
+      var panel = body.querySelector("#sayCheck");
+      eq("it is the first panel of the numbers tab", body.querySelector("#stuPanel-data").firstChild === panel, true);
+      var on = Array.prototype.slice.call(panel.querySelectorAll('[data-on="1"]'));
+      eq("every hard Say it word, worst first, and no cards word",
+         on.map(function(b){ return b.getAttribute("data-readok"); }).join(), [key(15), key(18), key(14)].join());
+      eq("…right of tries, and the last three the mic heard",
+         on[2].closest("tr").textContent, w[14] + title + "1 / 8heard: b, c, dRead it right");
+      eq("…the button says which word", on[0].getAttribute("aria-label"), "Read it right: " + w[15] + ", " + title);
+      var undo = panel.querySelector('[data-on="0"]');
+      eq("a marked word sits under Marked as read right, with Undo",
+         panel.querySelector("h3").textContent + " / " + undo.getAttribute("aria-label"), "Marked as read right / Undo: " + w[17] + ", " + title);
+      var cells = Array.prototype.slice.call(body.querySelectorAll("#stuPanel-data th"))
+        .filter(function(th){ return th.textContent.indexOf("3 days") === 0; });
+      eq("By list has a 3 days column", cells.length, 1);
+      eq("…kept of the list: one right on three days, one marked",
+         cells[0].closest("table").querySelector("tbody tr").lastChild.textContent, "2 / 20");
+
+      T.open("u2"); T.renderDetail();
+      eq("no panel with no hard and no marked words", !!body.querySelector("#sayCheck"), false);
+      eq("…nor for a student who hasn't signed in", T.sayCheckHtml(kid("roster:x@seq.org", { pending: true, stats: stats })), "");
+      var ts = T.buildTestStudent(MEUID, { test: true, readOk: marks }, { words: stats });
+      eq("the test student is built with its marks", ts.stats[key(17)].ok, true);
+    });
+
+    guard("an assignment holding only a mark leaves the lists on the roster row", function(){
+      var a = merge({ readOk: {} }, stamp), row = { lists: [SAY], plan: PLAN, classId: "c3", teachers: [ME], name: "Ana" };
+      a.readOk[key(0)] = 5;
+      feed({ students: [kid("u1")], assignments: { u1: a }, roster: { "u1@seq.org": clone(row) } });
+      eq("the assignment decides nothing", T.assignmentDecides(a), false);
+      eq("the dashboard reads the row's sequence", T.planFor("u1") && T.planFor("u1").setAt, 1000);
+      eq("…and so does the student's page", ST.resolve(a, row, {}, [null, null], tot).ids.join(), SAY);
+      feed({ students: [kid("u1")], assignments: { u1: a }, roster: { "u1@seq.org": { lists: [CARDS], classId: "c3", teachers: [ME] } } });
+      eq("with plain lists too, on the dashboard", T.effectiveLists("u1").from + " " + T.effectiveLists("u1").ids.join(), "roster " + CARDS);
+      eq("…and on the student's page", ST.resolve(a, { lists: [CARDS] }, {}, [null, null], tot).ids.join(), CARDS);
+      eq("self-heal has nothing to do for it",
+         T.healBody({ students: [], assignments: { u1: { classId: "c3", teachers: [ME] } }, roster: {} },
+                    { c3: { teachers: [ME] } }, ME, false).length, 0);
+    });
+
+    // ---- the writes ----
+    var chain = Promise.all((window.__pendingTests || []).slice()).then(null, function(){});
+    var chrome = document.createElement("div");
+    chrome.hidden = true; chrome.innerHTML = '<h1 id="tTitle"></h1><p id="tSub"></p>';
+    // Everything here resolves on the microtask queue: no timers (the runner reads the page as soon as it has loaded).
+    function wait(){ var p = Promise.resolve(), i; for(i=0;i<300;i++) p = p.then(function(){}); return p; }
+    function fakeDb(fail){
+      var db = { log: [], reads: [] };
+      db.collection = function(c){ return { doc: function(id){
+        return { col: c, id: id, get: function(){
+          db.reads.push(c + "/" + id);
+          var d = T.peek(c, id);
+          return Promise.resolve({ id: id, exists: d !== undefined, data: function(){ return d && clone(d); } });
+        } };
+      } }; };
+      db.batch = function(){
+        var ops = [];
+        return { set: function(ref, data, opts){ ops.push({ col: ref.col, id: ref.id, data: data, opts: opts }); },
+                 delete: function(){},
+                 commit: function(){
+                   if(fail) return Promise.reject(new Error("offline"));
+                   ops.forEach(function(o){ db.log.push(o); });
+                   return Promise.resolve();
+                 } };
+      };
+      return db;
+    }
+    function guardA(name, fn){
+      chain = chain.then(function(){
+        document.body.appendChild(chrome); body.hidden = false;
+        var confirm0 = window.confirm; window.confirm = function(){ return true; };
+        window.firebase = { firestore: { FieldValue: { delete: function(){ return "DEL"; } } } };
+        var p; try{ p = Promise.resolve(fn()); }catch(e){ p = Promise.reject(e); }
+        return p.then(null, function(e){ results.push({ pass:false, desc: name + " — threw", detail: String(e && e.stack || e) }); })
+          .then(function(){
+            T.reset(); T.setDb(null); T.feed({});
+            delete window.firebase; body.innerHTML = ""; body.hidden = true; window.confirm = confirm0;
+            if(chrome.parentNode) chrome.parentNode.removeChild(chrome);
+          });
+      });
+      window.__pendingTests.push(chain);
+    }
+    function world(extra){
+      var heard = {}; heard[key(14)] = ["a"];
+      return merge({ students: [kid("u1", { stats: merge(solid(SAY, 0, 14), hard(SAY, 14, 2)), heard: heard })],
+                     assignments: { u1: merge({ lists: [SAY] }, stamp) } }, extra || {});
+    }
+    function button(word, on){ return body.querySelector('[data-readok="' + SAY + "|" + word + '"][data-on="' + on + '"]'); }
+    function stored(o){ return JSON.stringify([o.col, o.id, o.data, o.opts]); }
+    function openData(){ T.open("u1"); T.renderDetail(); body.querySelectorAll('[role="tab"]')[1].click(); }
+
+    guardA("Read it right, then Undo", function(){
+      feed(world()); var db = fakeDb(); T.setDb(db); openData();
+      button(w[14], 1).click();
+      return wait().then(function(){
+        var o = db.log[0], at = o && o.data.readOk && o.data.readOk[key(14)];
+        eq("one write, to the student's assignment", db.log.length + " " + (o && o.col + "/" + o.id), "1 assignments/u1");
+        eq("…after reading it again", db.reads.indexOf("assignments/u1") !== -1, true);
+        eq("…a merge of that one mark, its time, and the class stamp", stored(o),
+           stored({ col: "assignments", id: "u1", data: merge({ readOk: (function(){ var m = {}; m[key(14)] = at; return m; })() }, stamp), opts: { merge: true } }));
+        eq("…a real time", at > 0, true);
+        eq("the page holds the mark and counts the word", T.peek("assignments", "u1").readOk[key(14)] === at && T.studentByUid("u1").stats[key(14)].ok, true);
+        eq("…the lists are untouched", T.peek("assignments", "u1").lists.join(), SAY);
+        eq("the word has moved under Marked, and its Undo has the focus", !!button(w[14], 1) + " " + (document.activeElement === button(w[14], 0)), "false true");
+        eq("…said out loud", body.querySelector("#tReadNote").textContent, "Marked “" + w[14] + "” as read right.");
+        eq("…still on the numbers tab", body.querySelector("#stuPanel-data").hidden, false);
+        button(w[15], 1).click();
+        return wait();
+      }).then(function(){
+        eq("a second mark keeps the first", Object.keys(T.peek("assignments", "u1").readOk).length, 2);
+        button(w[14], 0).click();
+        return wait();
+      }).then(function(){
+        var o = db.log[db.log.length - 1];
+        eq("Undo deletes that one mark, merged, with the stamp", stored(o),
+           stored({ col: "assignments", id: "u1", data: merge({ readOk: (function(){ var m = {}; m[key(14)] = T.DELETE; return m; })() }, stamp), opts: { merge: true } })
+             .replace(JSON.stringify(T.DELETE), '"DEL"'));
+        eq("…the page keeps the other", Object.keys(T.peek("assignments", "u1").readOk).join(), key(15));
+        eq("…the word is not solid again, and its button has the focus",
+           ("ok" in T.studentByUid("u1").stats[key(14)]) + " " + (document.activeElement === button(w[14], 1)), "false true");
+      });
+    });
+
+    guardA("a mark that didn't save is put back", function(){
+      feed(world()); T.setDb(fakeDb(true)); openData();
+      button(w[14], 1).click();
+      return wait().then(function(){
+        eq("the assignment is as it was", "readOk" in T.peek("assignments", "u1"), false);
+        eq("…and so are the stats", "ok" in T.studentByUid("u1").stats[key(14)], false);
+        eq("…the page says so", body.querySelector("#tReadNote").textContent, "Didn’t save — check the network and try again.");
+        eq("…with the focus on the button to press again", document.activeElement === button(w[14], 1), true);
+      });
+    });
+
+    guardA("a mark for a student with no assignment makes one with no lists", function(){
+      feed(world({ assignments: {}, roster: { "u1@seq.org": { name: "Ana", lists: [SAY], classId: "c3", teachers: [ME] } } }));
+      var db = fakeDb(); T.setDb(db); openData();
+      button(w[14], 1).click();
+      return wait().then(function(){
+        eq("the new document: the mark and the class, nothing else", Object.keys(db.log[0].data).sort().join(), "classId,readOk,teachers");
+        eq("…and the lists are still the roster row's", T.effectiveLists("u1").from + " " + T.effectiveLists("u1").ids.join(), "roster " + SAY);
+      });
+    });
+
+    guardA("Reset practice clears the test student's marks", function(){
+      var a = merge({ test: true, lists: [SAY], readOk: {} }, stamp); a.readOk[key(0)] = 5;
+      var assignments = {}; assignments[MEUID] = a;
+      feed({ meUid: MEUID, assignments: assignments, testStudent: T.buildTestStudent(MEUID, a, { words: hard(SAY, 0, 2) }) });
+      var db = fakeDb(); T.setDb(db);
+      return Promise.resolve(T.resetTestStudent()).then(wait).then(function(){
+        var o = db.log.filter(function(x){ return x.col === "assignments"; })[0];
+        eq("with the practice, in the same batch", db.log.map(function(x){ return x.col; }).join(), "students,assignments");
+        eq("…the marks field is deleted, stamped", stored(o), stored({ col: "assignments", id: MEUID, data: merge({ readOk: "DEL" }, stamp), opts: { merge: true } }));
+        eq("…and gone from the page", "readOk" in T.peek("assignments", MEUID), false);
+      });
+    });
+  })();
+
   /* ══════════════════════════════════════════════════════════════════
      The device's copy: what never reached Firestore is sent later
 
@@ -9945,6 +10840,22 @@
       localStorage.setItem(MIRROR, JSON.stringify({ words: {} }));
       window.EIStore.record(L, "bat", true);
       eq("…and leaves an older mirror's had unknown", held().split(" ; ")[2], "undefined");
+      localStorage.removeItem(MIRROR);
+
+      // ---- a recovered word: its days right come back with it, a teacher's mark never does ----
+      var K = L + "|bat", was = A.sanitizeStat({ n:2, r:2, box:2, last:100, d:1, dd:100 });
+      var back = I.parseMirror(JSON.stringify({ words: { "red-1-say|bat": { n:4, r:4, box:4, last:200, d:2, dd:200, ok:true } },
+        unsent: { "red-1-say|bat": 1 }, had: true }));
+      var server2 = {}; server2[K] = was;
+      var got = I.afterLoad(server2, back, true);
+      var days = function(s){ return [s.d, s.dd, "ok" in s].join(); };
+      eq("a recovered unsent word keeps its days right, and no ok", got.keys.join() + " " + days(got.stats[K]), K + " 2,200,false");
+      var dirtyK = {}, marks = {}; dirtyK[K] = true; marks[K] = 5;
+      I._feed({ uid: "mirror-uid", stats: got.stats, dirty: dirtyK, assignment: { readOk: marks } });
+      eq("…the teacher's mark is laid over it where it is read", window.EIStore.allStats()[K].ok, true);
+      eq("…what is sent for it has the days and not the mark", days(I.payload().words[K]), "2,200,false");
+      window.EIStore.record(L, "cat", true);
+      eq("…and so does the copy written down", days(JSON.parse(localStorage.getItem(MIRROR)).words[K]), "2,200,false");
       localStorage.removeItem(MIRROR);
     }catch(e){
       results.push({ pass:false, desc: "the device's copy — threw", detail: String(e && e.stack || e) });

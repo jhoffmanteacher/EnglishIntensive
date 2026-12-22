@@ -2,7 +2,7 @@
    here; the count must come back the same from the stored record, after a
    reload, after signing out and in, and on a second computer. */
 import { assert, same, until, sleep } from "./harness.mjs";
-import { ANA, BEN, TEACHER, seedTeachers, seedClass, homeLists, playCards, tallyOfStored, tallyOnPage, signOut } from "./flows.mjs";
+import { ANA, BEN, TEACHER, seedTeachers, seedClass, homeLists, playCards, pressNext, tallyOfStored, tallyOnPage, signOut } from "./flows.mjs";
 
 const LIST = "red-1-cards";
 
@@ -131,7 +131,7 @@ export const loops = [
         await c.click("#btnFlip");
         await c.wait(`(function(){ var b = document.getElementById("btnMiss"); return getComputedStyle(b).display !== "none"; })()`, "the rating buttons");
         await c.click("#btnMiss");
-        await c.wait(`getComputedStyle(document.getElementById("btnMiss")).display === "none" || document.getElementById("s-end").offsetParent !== null`, "the card to go");
+        await pressNext(c);
       }
       const offered = `(function(){ var b = document.getElementById("btnComeback"); return !!b && getComputedStyle(b).display !== "none" && !b.hidden; })()`;
       await c.goto(`/cards-game.html?list=${LIST}`);
