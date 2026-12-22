@@ -9905,6 +9905,54 @@
       I._feed({});
     });
 
+    guard("wayPractised", function(){
+      var id = "red-1-cards";
+      function tried(count, n){ return seed({}, id, 0, count, function(){ return hardStat(n); }); }
+      eq("18 of 20 words answered 5 times, right or wrong, is practiced; 17 is not",
+         [A.wayPractised(tried(18, 5), id, tot), A.wayPractised(tried(17, 5), id, tot)].join(), "true,false");
+      eq("…and 4 answers a word is not", A.wayPractised(tried(20, 4), id, tot), false);
+      eq("a list at the bar passes it, set-aside words and all",
+         A.wayPractised(seed(seed({}, id, 0, 13, function(){ return solidStat(); }), id, 13, 5, function(){ return hardStat(8); }), id, tot), true);
+    });
+
+    guard("a missed borrowed word does not un-finish its list", function(){
+      var HOST = "red-2-cards", DONOR = "red-1-cards", host = W.byId(HOST), donorWords = W.wordsOf(DONOR);
+      var stats = seed({}, DONOR, 0, 18, function(){ return solidStat(); });
+      I._feed({ assignment: { lists: [DONOR, HOST] }, stats: stats });
+      eq("18 of 20 solid: the list lends its words", S.reviewLists(HOST).join(), DONOR);
+      var from = {};
+      P.drawRound(host, from);
+      var missed = Object.keys(from).map(function(k){ return k.slice(2); });
+      eq("…four of them in the round", missed.length, P.REVIEW_CAP);
+      missed.forEach(function(w){ S.record(PI.listFor(HOST, w, from), w, false); });
+      eq("four misses take the list under the bar", A.wayReached(S.allStats(), DONOR, 0.9, tot), false);
+      eq("…and it still lends its words", S.reviewLists(HOST).join(), DONOR);
+      // The next day, from "Words you missed": a new page, so nothing in `from`.
+      missed.forEach(function(w){
+        var id = PI.listFor(HOST, w, {});
+        if(id) S.record(id, w, true);
+      });
+      var sent = I.payload().words;
+      eq("all four answers from the pile are saved to the list they came from",
+         missed.map(function(w){ var s = sent[DONOR + "|" + w]; return s ? s.n + "/" + s.r + "/" + s.w : "none"; }).join(),
+         ["7/6/1","7/6/1","7/6/1","7/6/1"].join());
+      var later = A.pickReview(S.reviewFor(HOST), 99, Date.now() + 86400000).map(function(c){ return c.word; });
+      eq("…and those words still come back", missed.every(function(w){ return later.indexOf(w) !== -1; }), true);
+
+      // Held, not practiced: never borrowed from, but a word of it in the pile is still placed.
+      I._feed({ assignment: { lists: [DONOR, HOST] }, stats: seed({}, DONOR, 0, 17, function(){ return solidStat(); }) });
+      eq("a list not yet practiced lends nothing", S.reviewLists(HOST).length + "/" + S.reviewFor(HOST).length, "0/0");
+      eq("…but its word, answered on this host, is recorded on it", PI.listFor(HOST, donorWords[19], {}), DONOR);
+      var cfg = { sentences: {} };
+      PI.addReviewWords(cfg, host);
+      eq("…and the engine knows its heart letters",
+         cfg.reviewWords.length > 0 && cfg.reviewWords.every(function(e){ return e === W.entryMap(DONOR)[W.plain(e)]; }), true);
+      I._feed({ assignment: { lists: [HOST] }, stats: {} });
+      eq("a list they don't have places nothing", String(PI.listFor(HOST, donorWords[19], {})), "null");
+      localStorage.removeItem("eiStats:test");
+      I._feed({});
+    });
+
     /* play() end to end, with the engine stubbed: what a game reports for a
        word that came back is stored under the list it came from. Run after
        the other async tests, which also feed the store. */
@@ -10158,7 +10206,8 @@
       window.clearTimeout = function(id){ queue = queue.filter(function(x){ return x.id !== id; }); };
       window.performance.now = function(){ return 1000 + clock; };
       // No clips: and the real loader must not be asked first by this.
-      C.phonemeAudio = function(){ return Promise.resolve(null); };
+      // (A test that wants clips hands a stand-in in cfg.phonemes.)
+      C.phonemeAudio = function(){ return cfg.phonemes || Promise.resolve(null); };
       if(synth){
         synth.speak = function(u){ t.said.push(String(u.text)); };
         synth.cancel = function(){ t.cancels++; };
@@ -10403,6 +10452,38 @@
       t.eq("…and waits again on a miss", t.shown("#btnNext"), true);
     });
 
+    // ---- cards: the word after a tapped part, and the fast pill ----
+    // Both stand-ins answer at once, so the test stays synchronous.
+    var clips = { ended: null };
+    var player = { play: function(){ return { then: function(f){ clips.ended = f; } }; } };
+    engineTest("cards tap", window.CardGame,
+      { words: ["cat","dog","pig"], phonemes: { then: function(f){ f(player); } } }, function(t){
+      function tap(){ t.click("#uiWordBack [data-tap]"); clips.ended(true); }
+      t.tick(600); t.click("#btnFlip");
+      t.eq("a quick flip shows fast", t.q("#uiFast").hidden, false);
+      t.said.length = 0;
+      tap(); t.tick(200);
+      t.eq("a tapped part is followed by its word", t.said.join(), "cat");
+      t.click("#btnMiss");
+      t.eq("Not yet takes the fast pill away", t.q("#uiFast").hidden, true);
+      tap();
+      t.tick(600); t.click("#btnNext");
+      t.said.length = 0;
+      t.tick(200);
+      t.eq("…not once the next card is up", t.said.join(), "");
+      t.tick(600); t.click("#btnFlip");
+      tap();
+      t.click("#btnMiss"); t.tick(600); t.click("#btnNext"); t.tick(600); t.click("#btnFlip");
+      t.said.length = 0;
+      t.tick(200);
+      t.eq("…even with that card flipped too", t.said.join(), "");
+      tap(); t.click("#btnMiss"); t.click("#btnQuit");
+      t.said.length = 0;
+      t.tick(200);
+      t.eq("…or on the end screen", t.said.join(), "");
+      t.eq("the end screen still counts the fast flips", t.text("#uiFFast"), "3 of 3");
+    });
+
     var EIGHT = ["cat","dog","pig","sun","bed","hat","cup","fox"];
     engineTest("cards speed round", window.CardGame, { words: EIGHT, mastered: EIGHT, noStart: true }, function(t){
       t.click("#btnSpeed");
@@ -10471,10 +10552,12 @@
       eq("…three, and a count of the rest", step([say({ hardWords: five })], seq).text,
          "Stuck on Say it, " + title + ": said, was, put and 2 more. Listen to them read these.");
       eq("…with a plain set too", step([say({ hardWords: five })]).rule, "stuck-say");
+      eq("hard words on a way already reached flag nothing", step([say({ hardWords: five, reached: true })], seq), null);
       var numbers = say({ attempts: 40, share: 0.2, accuracy: 0.5 });
       r = step([numbers], seq);
       eq("stuck by the numbers, as cards are, with no hard word to name", r.rule + "|" + r.text,
          "stuck-say|Stuck on Say it, " + title + ". Listen to them read it.");
+      eq("…the numbers still do, reached or not", step([merge(numbers, { reached: true })], seq).rule, "stuck-say");
       eq("…one hard word is named", step([merge(numbers, { hardWords: ["said"] })], seq).text,
          "Stuck on Say it, " + title + ": said. Listen to them read it.");
       eq("…not at 85 % right or solid enough", [step([merge(numbers, { accuracy: 0.9 })], seq), step([merge(numbers, { share: 0.5 })], seq)].join(), ",");
@@ -10488,11 +10571,26 @@
          "Say it: 14 of 20 solid, 4 hard words set aside. Finished (18 of 20).");
       eq("…one word, and short", T.wayLine(merge(solid(SAY, 0, 15), hard(SAY, 15, 1)), SAY, 0.9).text,
          "Say it: 15 of 20 solid, 1 hard word set aside. 2 more to finish (18 of 20).");
+      var slow = {};
+      slow[SAY + "|" + w[19]] = A.sanitizeStat({ n:8, r:8, s:8, box:5, lat:4000, last:1 });
+      eq("a slow word with none set aside is one more", T.wayLine(merge(solid(SAY, 0, 14), words(SAY, 14, 1, function(){ return A.sanitizeStat({ n:5, r:5, s:5, box:5, lat:4000, last:1 }); })), SAY, 0.9).text,
+         "Say it: 14 of 20 solid. 4 more to finish (18 of 20). 1 more is right but slow.");
+      eq("…but not \"more\" when it may be one of those set aside", T.wayLine(merge(solid(SAY, 0, 14), slow), SAY, 0.9).text,
+         "Say it: 14 of 20 solid, 1 hard word set aside. 3 more to finish (18 of 20). 1 is right but slow.");
       eq("without one, the line is what it was", T.wayLine(solid(SAY, 0, 14), SAY, 0.9).text, "Say it: 14 of 20 solid. 4 more to finish (18 of 20).");
 
       feed({ students: [kid("u1", { stats: made })], assignments: { u1: merge({ plan: PLAN }, stamp) } });
       var f = T.rowFacts(T.studentByUid("u1"));
       eq("the row moves past a way finished that way, as the student's page does", f.count, "0 of 20 · Cards");
+      // These fixtures were last practiced long ago, so "quiet" is what is left to say.
+      eq("…and its hard words flag nothing", T.flagFor(T.studentByUid("u1")).rule, "quiet");
+      feed({ students: [kid("u1", { stats: made })], assignments: { u1: merge({ lists: [SAY] }, stamp) } });
+      eq("…nor on a plain set, at the usual bar", T.flagFor(T.studentByUid("u1")).rule, "quiet");
+      var half = merge(solid(SAY, 0, 7), hard(SAY, 7, 3));
+      feed({ students: [kid("u1", { stats: half })], assignments: { u1: merge({ plan: merge(PLAN, { bar: 0.5 }) }, stamp) } });
+      eq("…or at the percent of their own order", T.flagFor(T.studentByUid("u1")).rule, "quiet");
+      feed({ students: [kid("u1", { stats: half })], assignments: { u1: merge({ plan: PLAN }, stamp) } });
+      eq("…which at 90 has not been reached", T.flagFor(T.studentByUid("u1")).rule, "stuck-say");
       feed({ students: [kid("u1", { stats: merge(solid(SAY, 0, 14), hard(SAY, 14, 3)) })], assignments: { u1: merge({ plan: PLAN }, stamp) } });
       f = T.rowFacts(T.studentByUid("u1"));
       eq("the row's count names them", f.count, "14 of 20 · 3 set aside · Say it");

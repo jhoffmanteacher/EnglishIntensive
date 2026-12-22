@@ -67,17 +67,29 @@ window.EIPractice = (function(){
   /* The list an answer for `word` belongs to. The host's own words are the
      host's. A word coming back belongs to the list it was drawn from
      (`from`), or, when it arrives some other way (the missed-words pile on
-     a later day), to the finished list that has it. null for a word that
-     is none of those: it is not recorded anywhere. */
+     a later day), to the finished list that has it, or failing that to any
+     list of theirs that may share with the host: the student did answer it.
+     null for a word that is none of those: it is not recorded anywhere. */
   function listFor(hostId, word, from){
     var w = WordLists.plain(word);
     function onList(id){ return WordLists.wordsOf(id).indexOf(w) !== -1; }
     if(onList(hostId)) return hostId;
     if(from && Object.prototype.hasOwnProperty.call(from, "w:" + w)) return from["w:" + w];
-    return EIStore.reviewLists(hostId).filter(onList)[0] || null;
+    return donorLists(hostId).filter(onList)[0] || null;
   }
 
-  /* Every entry that could come back into this list's rounds, handed to the
+  /* Every list a word on this host may have come from: the finished ones
+     first, then the rest of theirs that may share. The rest are never review
+     candidates (EIStore.reviewFor); this only places a word that is already
+     in the missed-words pile. */
+  function donorLists(hostId){
+    var done = EIStore.reviewLists(hostId);
+    return done.concat(EIStore.myLists().filter(function(id){
+      return done.indexOf(id) === -1 && WordLists.canShare(hostId, id);
+    }));
+  }
+
+  /* Every entry that could turn up in this list's rounds (donorLists), handed to the
      engine up front (cfg.reviewWords) so it knows their syllable dots and
      heart letters however a word arrives. NOT added to cfg.allWords, which
      is Say it's "another word on this list" guard and Spell it's sentence
@@ -87,11 +99,12 @@ window.EIPractice = (function(){
   function addReviewWords(cfg, list){
     var onHost = {}, words = [], sentences = null;
     WordLists.wordsOf(list.id).forEach(function(w){ onHost["w:" + w] = true; });
-    EIStore.reviewLists(list.id).forEach(function(id){
+    donorLists(list.id).forEach(function(id){
       var donor = WordLists.byId(id), entries = WordLists.entryMap(id);
       var theirs = donor.config.sentences || {};
       WordLists.wordsOf(id).forEach(function(w){
         if(onHost["w:" + w]) return;
+        onHost["w:" + w] = true;    // two donors with one word: the first wins
         words.push(entries[w] || w);
         if(!Object.prototype.hasOwnProperty.call(theirs, w)) return;
         if(Object.prototype.hasOwnProperty.call(sentences || cfg.sentences || {}, w)) return;

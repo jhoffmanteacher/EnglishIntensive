@@ -672,11 +672,17 @@ window.CardGame = (function(){
     Core.wireTaps($("uiWordBack"), function(){ return tapList; }, function(piece, i, el){
       if(!phAudio) return;
       el.classList.add("playing");
+      var at = idx, w = tapWord;
       // The piece, then the whole word — the part on its own is only
       // useful next to the thing it is part of.
       phAudio.play(piece.tokens, 220).then(function(ok){
         el.classList.remove("playing");
-        if(ok && SPEAK && tapWord) setTimeout(function(){ say(tapWord, SLOW_RATE); }, 200);
+        if(!ok || !SPEAK || !w) return;
+        setTimeout(function(){
+          // Only if that card is still up and face up: a later card's word
+          // would be read before the student had tried it.
+          if(playing() && flipped && idx === at && queue[idx] === w) say(w, SLOW_RATE);
+        }, 200);
       });
     });
 
@@ -1127,6 +1133,8 @@ window.CardGame = (function(){
         streak = 0;
         $("uiStreak").textContent = 0;
         renderCombo();
+        // "fast" beside a miss reads as praise for it. The count still has it.
+        $("uiFast").hidden = true;
         if(missed.indexOf(word) === -1) missed.push(word);
         // Only on a miss: a transcript that matched teaches nobody anything.
         reportHeard(word, heardText);

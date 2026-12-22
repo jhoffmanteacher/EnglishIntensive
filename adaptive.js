@@ -709,6 +709,27 @@ window.Adaptive = (function(){
     return wayCount(stats, listId, bar, totalOf).reached;
   }
 
+  /* May a list lend its words to another round, for a student with no
+     sequence: the bar's worth of its words have been answered MAX_BOX times
+     or more. Not wayReached: that is worked out again on every load and can
+     go back down, so missing a borrowed word un-finished its list, its words
+     stopped coming back and answers from the missed-words pile were dropped.
+     Answers only go up, and every reached list passes (a solid word has had
+     MAX_BOX rights, a hard one HARD_TRIES answers). */
+  function wayPractised(stats, listId, totalOf){
+    var m = listMeasure(totalOf, listId), keys = [], i, k, tried = 0;
+    stats = stats || {};
+    if(m.words){
+      for(i=0;i<m.words.length;i++) keys.push(keyFor(listId, m.words[i]));
+    } else {
+      for(k in stats) if(k.indexOf(listId + "|") === 0) keys.push(k);
+    }
+    for(i=0;i<keys.length;i++){
+      if(has(stats, keys[i]) && sanitizeStat(stats[keys[i]]).n >= MAX_BOX) tried++;
+    }
+    return tried >= stepNeed(DEFAULT_BAR, m.total);
+  }
+
   /* ── a sequence: one student's lists, in order ─────────────────────
      A teacher gives a student a PLAN instead of a set: steps, in order, and
      the student moves to the next step when they have finished this one.
@@ -961,7 +982,8 @@ window.Adaptive = (function(){
        nextSteps({
          lists: [{ id, title, mode, family, words, attempts, share, accuracy,
                    hasSay, hasMatch, sayId, cardsId, cardsShare,
-                  hardWords }],   // a Say it list's isHard words, worst first
+                  hardWords,      // a Say it list's isHard words, worst first
+                  reached }],     // that way has reached the bar (wayCount)
          lastRound,        // epoch ms of their last finished round
          now,
          plan              // only for a student in a sequence:
@@ -972,7 +994,8 @@ window.Adaptive = (function(){
      Stuck is said of Say it too (rule "stuck-say"). It used not to be, and
      a student the mic kept mishearing sat stuck in silence: nothing on the
      cards is wrong, so nothing was ever flagged. The line names the words,
-     because the fix is the teacher listening to them.
+     because the fix is the teacher listening to them. The hard words alone
+     do not flag a way that has reached the bar; the numbers still can.
 
      A student in a sequence is judged on the list they are on now — the
      caller passes only that step's open ways of playing as `lists` (what
@@ -1035,7 +1058,8 @@ window.Adaptive = (function(){
   // Rule 1's Say it half: { rule: "stuck-say", ... } for this list, or null.
   function stuckSay(l){
     var hard = Array.isArray(l.hardWords) ? l.hardWords.slice() : [];
-    if(hard.length < STUCK_HARD && !stuckByNumbers(l)) return null;
+    // Hard words on a way already reached are set aside: the student has moved past them.
+    if((l.reached || hard.length < STUCK_HARD) && !stuckByNumbers(l)) return null;
     var named = hard.slice(0, 3).join(", ") + (hard.length > 3 ? " and " + (hard.length - 3) + " more" : "");
     return { rule: "stuck-say", listId: l.id, words: hard,
       text: "Stuck on Say it, " + l.title + (hard.length ? ": " + named : "") +
@@ -1204,6 +1228,7 @@ window.Adaptive = (function(){
     pickReview: pickReview,
     wayCount: wayCount,
     wayReached: wayReached,
+    wayPractised: wayPractised,
     listShare: listShare,
     listSolid: listSolid,
     defaultBar: DEFAULT_BAR,

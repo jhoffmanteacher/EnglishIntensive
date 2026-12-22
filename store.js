@@ -700,15 +700,16 @@ window.EIStore = (function(){
   /* ── words that come back ──────────────────────────────────────────
      The finished lists a round of `hostId` may borrow words from. Finished
      is the sequence's own word for it; a student with a plain set has no
-     sequence, so there it is a list of theirs that has reached the usual
-     bar. Nothing in teacher view or a preview: nothing played there counts. */
+     sequence, so there it is a list of theirs that has been practiced
+     enough (Adaptive.wayPractised, which never goes back down). Nothing in
+     teacher view or a preview: nothing played there counts. */
   function reviewLists(hostId){
     if(preview || seesEverything()) return [];
     var done;
     if(pos) done = pos.finishedIds;
     else {
       var st = marked();
-      done = myLists().filter(function(id){ return Adaptive.wayReached(st, id, Adaptive.defaultBar, totalOf); });
+      done = myLists().filter(function(id){ return Adaptive.wayPractised(st, id, totalOf); });
     }
     return done.filter(function(id){ return WordLists.canShare(hostId, id); });
   }

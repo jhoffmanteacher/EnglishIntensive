@@ -2780,7 +2780,8 @@
     var t = modeTitleOf(id) + ": " + w.solid + " of " + w.total + " solid" +
       (w.aside ? ", " + w.aside + " hard " + (w.aside === 1 ? "word" : "words") + " set aside" : "") + ". " +
       (w.reached ? "Finished" + of : (w.need - w.solid - w.aside) + " more to finish" + of);
-    if(slow) t += " " + slow + " more " + (slow === 1 ? "is" : "are") + " right but slow.";
+    // A slow word can be one of those set aside, so then they are not "more".
+    if(slow) t += " " + slow + (w.aside ? " " : " more ") + (slow === 1 ? "is" : "are") + " right but slow.";
     w.text = t;
     return w;
   }
@@ -4988,6 +4989,11 @@
   function nextStepInfo(s){
     var ps = present(positionsOf(s.uid));
     var ids = ps.length ? unionIds(ps.map(function(p){ return p.current; })) : effectiveLists(s.uid).ids;
+    // Each sequence has its own percent; with none, the usual one.
+    function barOf(id){
+      var p = ps.filter(function(x){ return x.current.indexOf(id) !== -1; })[0];
+      return p ? p.plan.bar : Adaptive.defaultBar;
+    }
     var lists = ids.map(function(id){
       var l = WordLists.byId(id);
       // A retired list the student still holds is not part of the plan: an
@@ -5012,7 +5018,8 @@
         cardsId: cardsId,
         cardsShare: cardsId ? listProgress(s.stats, cardsId).share : null,
         hardWords: l.mode === "say" ? Adaptive.rank(st).filter(function(r){ return Adaptive.isHard(r.stat); })
-                                        .map(function(r){ return r.word; }) : []
+                                        .map(function(r){ return r.word; }) : [],
+        reached: l.mode === "say" && Adaptive.wayCount(s.stats, id, barOf(id), listWords).reached
       };
     }).filter(Boolean);
     var info = {

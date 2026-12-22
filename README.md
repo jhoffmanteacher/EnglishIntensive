@@ -2476,7 +2476,9 @@ retired list a student still holds, it listens as above.
 The back of a flash card and Say It's reveal are pressable where the clips
 exist: each syllable on a dotted word, each sound on a one-syllable one.
 Press one and it plays itself, then the whole word — a part is only useful
-next to the thing it is part of.
+next to the thing it is part of. On a card the word follows only if that card
+is still up and face up when the clip ends: rating it in the meantime moved the
+round on, and the last card's word was read over the new one.
 
 A student who has been told a word twice and still can't read it usually
 can't hear *which part* is going wrong. Pressing "tas" and hearing /t/ /a/
@@ -2630,8 +2632,14 @@ first is the fairness: a word a student cannot get goes to the back of the line
 each time it is tried, so it can't hold the four places.
 
 - **Finished** is the sequence's finished lists. A student with a plain set of
-  lists has no sequence, so there it is a list of theirs that has reached the
-  usual bar (90 %).
+  lists has no sequence, so there it is a list of theirs that has been
+  practiced: 90 % of its words answered 5 times or more, right or wrong
+  (`Adaptive.wayPractised`). It was the bar itself (`wayReached`), worked out
+  again on every load, and that could go back down: miss a borrowed word and its
+  list was no longer finished, so its words stopped coming back and answers from
+  the *Words you missed* pile were dropped. Answers only go up, and every list
+  that has reached the bar passes. So a list still being learned can lend words
+  too, once nearly all of it has been tried 5 times.
 - **Which lists can share** (`WordLists.canShare`): the same mode, and only
   Say it, Spell it, Cards and Match it (one minute, Blend it and Split it never
   get review words); `irregular`, `selfCheck`, `phonetic` and `speak` equal, so
@@ -2644,10 +2652,11 @@ each time it is tried, so it can't hold the four places.
 - A word the two lists both hold stays the host's.
 - **The answer is recorded on the list the word came from.** A word that turns
   up some other way (the *Words you missed* pile on a later day) goes to the
-  finished list that has it; if none does, it isn't recorded. The round itself
-  (`finishRound`) stays the host's.
-- The engines get every word that could come back as `cfg.reviewWords`, only to
-  know its syllable dots and heart letters. It is not in `cfg.allWords`, which
+  finished list that has it, or failing that to any list of theirs that can
+  share with the host, since the student did answer it; if none has it, it
+  isn't recorded. The round itself (`finishRound`) stays the host's.
+- The engines get every word of those lists (finished or not) as
+  `cfg.reviewWords`, only to know its syllable dots and heart letters. It is not in `cfg.allWords`, which
   is Say it's "another word on this list" guard and Spell it's sentence count.
   A donor word's sentence comes with it.
 - Nothing comes back in teacher view or a preview.
@@ -2731,7 +2740,8 @@ decode but not read. A slow word can still be set aside as a hard one, up to a
 quarter of the list (*What "finished" means*).
 
 On the card, a flip under 1.5 s earns a "fast" pill and the end screen
-counts them. There is deliberately no slow pill: "you were quick" is worth
+counts them. The pill goes away on *Not yet*: the card waits there, and "fast"
+beside the ✗ read as praise for the miss. There is deliberately no slow pill: "you were quick" is worth
 saying aloud, while "you were slow" the scheduler acts on quietly, because
 being told would make the next card slower.
 
@@ -3606,7 +3616,9 @@ Cards"* when two are waiting; just *"Open: …"* once all are), from the same
 in the teaching order, with a tick at the percent, and
 the count in whole words — *"Say it: 14 of 20 solid. 4 more to finish (18 of
 20). 2 more are right but slow."*, or with hard words set aside *"Say it: 14 of
-20 solid, 4 hard words set aside. Finished (18 of 20)."*; the bar fills with the
+20 solid, 4 hard words set aside. Finished (18 of 20)."* A slow-but-right word
+can be one of those set aside, so next to them the line says *"2 are right but
+slow"*, without *"more"*. The bar fills with the
 solid and the set-aside words together — with **Move on now** (not on the last list,
 which finishes at the bar), **Assign activities** (the same panel as a later row's)
 and **Take out**; the Now row can't be moved. Changing the Now list's ways is an
@@ -4157,7 +4169,10 @@ next action.
    40 answers."*).
    **Stuck on Say it** (`stuck-say`) is the same rule for a Say it list: the
    same numbers, or three or more hard words on it (8 answers or more, still not
-   solid), however solid the rest. The line names up to three, worst first:
+   solid), however solid the rest. The hard words don't count once that Say it
+   has reached the bar (the student's own order's percent, else 90): they are set
+   aside, the student has moved past them, and the line would never go away. The
+   panel still lists them. The line names up to three, worst first:
    *"Stuck on Say it, Red Words · List 1: said, was, put and 2 more. Listen to
    them read these."* Say it used to be flagged by nothing, so a student the mic
    kept mishearing was stuck in silence. The answer is an ear, not more
