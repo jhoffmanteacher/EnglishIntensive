@@ -40,6 +40,17 @@ export async function homeLists(c) {
     var m = /[?&]list=([^&#]+)/.exec(a.getAttribute("href")); return m ? m[1] : a.getAttribute("href"); }).sort()`);
 }
 
+/* In the page: is this button on the screen? (Also false once the end screen has taken its place.) */
+const shown = (id) => `(function(){ var b = document.getElementById("${id}"); return !!b && getComputedStyle(b).display !== "none" && b.offsetParent !== null; })()`;
+
+/* After Not yet the card stays until Next (card-game.js). A press within half a second of Not yet is ignored there on
+   purpose, so a double click can't skip the card: press until the button has gone, which is the press being taken. */
+export async function pressNext(c) {
+  await c.wait(shown("btnNext"), "the Next button after Not yet");
+  await until(() => c.eval(`(function(){ if(!${shown("btnNext")}) return true; document.getElementById("btnNext").click(); return !${shown("btnNext")}; })()`),
+    `${c.name}: Next to be taken`);
+}
+
 /* Play flash cards with the real buttons. `got` is one true/false per card.
    `onLoad` runs once the game page is ready, before the first card.
    Returns what was answered, counted here and not by the site: { word: {n, r} }. */
@@ -48,7 +59,6 @@ export async function playCards(c, listId, got, tally = {}, query = "", onLoad) 
   await c.unlocked();
   if (onLoad) await onLoad();
   await c.click("#btnStart");
-  const shown = (id) => `(function(){ var b = document.getElementById("${id}"); return !!b && getComputedStyle(b).display !== "none" && b.offsetParent !== null; })()`;
   let last = "";
   for (const right of got) {
     await c.wait(shown("btnFlip") + ` && WordLists.plain(document.getElementById("uiWord").textContent.trim()) !== ${JSON.stringify(last)}`, "the next card");
@@ -58,6 +68,7 @@ export async function playCards(c, listId, got, tally = {}, query = "", onLoad) 
     await c.click("#btnFlip");
     await c.wait(shown(right ? "btnGot" : "btnMiss"), "the rating buttons");
     await c.click(right ? "#btnGot" : "#btnMiss");
+    if (!right) await pressNext(c);
     const t = (tally[word] ||= { n: 0, r: 0 });
     t.n += 1;
     if (right) t.r += 1;
