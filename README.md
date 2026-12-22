@@ -2831,7 +2831,9 @@ strands them. So after the confirm the handler runs `loadAll()` again and
 `inTheWay()` looks once more: anyone in `membersOf()` (archived and not yet
 signed in included), the teacher's own test student, and any other teacher's,
 which is on no list here and is found by its assignment (`test === true` with
-this `classId`). Somebody there: nothing is deleted, the page is redrawn and
+this `classId`). Another teacher's counts only while the class has a teacher
+besides the one deleting: one left behind by a teacher since taken off strands
+nobody, and would otherwise block the delete for good. Somebody there: nothing is deleted, the page is redrawn and
 says why (*"Not deleted. Period 3 has 2 students now."*). The class already
 gone: just the redraw. The reload failed: nothing is deleted. What is left is
 one round trip; the rules do not check that a class is empty.
@@ -4031,9 +4033,16 @@ and closing the tab asks first (`noteUnsaved()` in the `beforeunload` guard).
 **A co-teacher's newer note is not written over unseen.** `saveNote()` reads
 `notes/{uid}` again after `freshen()` (a read the rules refuse goes on as
 before; any other failure writes nothing). It stops when the stored text is
-not blank, is not what is being saved, and is neither what this page held when
-the save began nor what it holds now. Both of the page's copies count, so two
-quick saves by one teacher do not stop each other. When it stops, the page's
+not blank and is none of: the text being saved, the draft's base, and
+`noteWrote`. The page's own copy is not enough: a Refresh can bring a
+co-teacher's note into it while the box still shows an unsaved draft, which
+the teacher would then save over a note they never saw. So `noteBase` keeps
+the text each draft was started from, as the sequence editor's `d.sig` does.
+It is set by the first typing that makes a draft, moves to the saved text when
+a save lands with newer typing left, and to their note after a clash; a failed
+save leaves it. With no draft, the base is the page's copy as the save begins.
+`noteWrote` is the last text this page handed to `set()`, so two quick saves
+by one teacher do not stop each other. When it stops, the page's
 copy becomes their note, the typed text stays in the box, and the panel shows
 theirs with **Keep both** (theirs, a blank line, then the box) and **Use only
 mine**. Leaving the box writes nothing until one is pressed (`noteClash`);

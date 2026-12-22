@@ -8863,9 +8863,12 @@
     /* ---- the note a co-teacher changed ----
        `stored` is what the database holds, "Old." what this page loaded. */
     var CLASH = "Not saved. Another teacher changed this note after this page loaded.";
-    function noteScene(stored, loaded, read){
+    function noteScene(stored, loaded, read, fail){
       var notes = stored === null ? {} : { u1: { text: stored, classId: "c3", teachers: [ME] } };
-      var db = page({ notes: notes }, { notes: loaded === null ? {} : { u1: { text: loaded } } });
+      // The students are stored too, so a Refresh reads them back.
+      var students = {};
+      ["u1", "u2"].forEach(function(id){ students[id] = { email: id + "@seq.org", name: id, classId: "c3", teachers: [ME] }; });
+      var db = page({ notes: notes, students: students }, { notes: loaded === null ? {} : { u1: { text: loaded } } }, fail);
       if(read){
         var base = db.collection;
         db.collection = function(c){
@@ -8971,16 +8974,16 @@
       }, Promise.resolve());
     });
     /* A second save that starts while the first is still reading, and reads
-       after the first has finished: the second read of the note is held until
-       `db.release()`. */
-    function holdSecondRead(db){
+       after the first has finished: the second read of the note (or read `n`)
+       is held until `db.release()`. */
+    function holdRead(db, n){
       var base = db.collection, reads = 0;
       db.collection = function(c){
         var col = base(c), doc = col.doc;
         if(c === "notes") col.doc = function(id){
           var d = doc(id), get = d.get;
           d.get = function(){
-            return ++reads !== 2 ? get() : new Promise(function(done){ db.release = function(){ done(get()); }; });
+            return ++reads !== (n || 2) ? get() : new Promise(function(done){ db.release = function(){ done(get()); }; });
           };
           return d;
         };
@@ -8989,7 +8992,7 @@
     }
     guardA("two quick saves by one teacher do not clash", function(){
       var db = noteScene("Old.", "Old.");
-      holdSecondRead(db);
+      holdRead(db);
       type("First.");
       type("First. Second.");
       return wait().then(function(){
@@ -9003,7 +9006,7 @@
     });
     guardA("a save still on its way when a clash lands writes nothing", function(){
       var db = noteScene("Theirs.", "Old.");
-      holdSecondRead(db);
+      holdRead(db);
       type("First.");
       type("First. Second.");
       return wait().then(function(){
@@ -9013,6 +9016,108 @@
         eq("nothing written", noteWrites(db).join("|"), "");
         eq("…the clash is up, with the later text kept", q("tNoteTheirs").textContent + " " + shown() + " " + q("tNote").value,
            "Theirs. " + ASKING + " First. Second.");
+      });
+    });
+    /* ---- Refresh ----
+       It puts a co-teacher's newer note into the page while the box still
+       shows the draft, so the page's copy is not what the teacher has seen. */
+    function refresh(){ T.refresh(); return wait(); }
+    function offline(){
+      var f = function(kind, col){ return f.on && col === "notes"; };
+      f.on = true;
+      return f;
+    }
+    guardA("a Refresh under a draft whose save failed does not let it write over a newer note", function(){
+      var off = offline(), db = noteScene("Old.", "Old.", null, off);
+      type("Mine.");
+      return wait().then(function(){
+        eq("(the scene) the save failed", noteWrites(db).length + " " + T.noteUnsaved(), "0 true");
+        off.on = false;
+        db.data.notes.u1.text = "Theirs.";
+        return refresh();
+      }).then(function(){
+        eq("(the scene) the page holds theirs, the box the draft", T.noteOf("u1") + " " + q("tNote").value, "Theirs. Mine.");
+        q("tNoteSave").click();
+        return wait();
+      }).then(function(){
+        eq("nothing written", noteWrites(db).length, 0);
+        eq("…theirs is shown, to be answered", q("tNoteTheirs").textContent + " " + shown() + " " + q("tNote").value, "Theirs. " + ASKING + " Mine.");
+      });
+    });
+    guardA("…nor after a failed save of a box nobody had typed in", function(){
+      var off = offline(), db = noteScene("Old.", "Old.", null, off);
+      q("tNoteSave").click();
+      return wait().then(function(){
+        off.on = false;
+        db.data.notes.u1.text = "Theirs.";
+        return refresh();
+      }).then(function(){
+        q("tNoteSave").click();
+        return wait();
+      }).then(function(){
+        eq("nothing written", noteWrites(db).length + " " + shown(), "0 " + ASKING);
+      });
+    });
+    guardA("a Refresh while a save is in flight does not let it write over a newer note", function(){
+      var db = noteScene("Old.", "Old.");
+      holdRead(db, 1);
+      type("Mine.");
+      return wait().then(function(){
+        db.data.notes.u1.text = "Theirs.";
+        return refresh();
+      }).then(function(){
+        db.release();
+        return wait();
+      }).then(function(){
+        eq("nothing written", noteWrites(db).length, 0);
+        eq("…theirs is shown", q("tNoteTheirs").textContent + " " + shown() + " " + q("tNote").value, "Theirs. " + ASKING + " Mine.");
+      });
+    });
+    guardA("a Refresh with no draft, then an edit, saves", function(){
+      var db = noteScene("Old.", "Old.");
+      db.data.notes.u1.text = "Theirs.";
+      return refresh().then(function(){
+        eq("(the scene) the box shows theirs", q("tNote").value, "Theirs.");
+        type("Theirs. And mine.");
+        return wait();
+      }).then(function(){
+        eq("written", noteWrites(db).join("|") + " " + shown(), "Theirs. And mine. " + PLAIN);
+      });
+    });
+    guardA("Use only mine answers the note a Refresh put on screen", function(){
+      var db = noteScene("Theirs.", "Old.");
+      type("Mine.");
+      return wait().then(function(){
+        db.data.notes.u1.text = "Third.";
+        return refresh();
+      }).then(function(){
+        eq("(the scene) the clash now shows the newest", q("tNoteTheirs").textContent + " " + shown(), "Third. " + ASKING);
+        q("tNoteMine").click();
+        return wait();
+      }).then(function(){
+        eq("one write, of mine", noteWrites(db).join("|") + " " + shown(), "Mine. " + PLAIN);
+      });
+    });
+    guardA("words typed during a save go on from what it saved", function(){
+      var off = offline(), db = noteScene("Old.", "Old.", null, off);
+      off.on = false;
+      holdRead(db, 1);
+      type("First.");
+      return wait().then(function(){
+        var b = q("tNote"); b.value = "First. More."; b.dispatchEvent(new Event("input"));
+        db.release();
+        return wait();
+      }).then(function(){
+        off.on = true;
+        q("tNoteSave").click();
+        return wait();
+      }).then(function(){
+        off.on = false;
+        q("tNoteSave").click();
+        return wait();
+      }).then(function(){
+        // The failed write is now the last one handed over, so only the draft's base knows "First." is this teacher's.
+        eq("this teacher's own saved words are not a co-teacher's", noteWrites(db).join("|") + " " + shown(), "First.|First. More. " + PLAIN);
       });
     });
     guardA("a note read the rules refuse leaves the write to go on as before", function(){
@@ -9101,7 +9206,8 @@
       var cases = [
         [{ roster: { "p@seq.org": row("p@seq.org") } }, "Period 9 has 1 student now."],
         [{ roster: { "p@seq.org": row("p@seq.org"), "q@seq.org": row("q@seq.org") } }, "Period 9 has 2 students now."],
-        [{ assignments: { "other-uid": { test: true, classId: "c9", teachers: [ME, "o@seq.org"] } } }, "Another teacher’s test student is in Period 9."],
+        [{ assignments: { "other-uid": { test: true, classId: "c9", teachers: [ME, "o@seq.org"] } },
+           classes: { c3: cls("Period 3", [ME]), c9: cls("Period 9", [ME, "o@seq.org"]) } }, "Another teacher’s test student is in Period 9."],
         [{ assignments: { "me-uid": { test: true, classId: "c9", teachers: [ME] } } }, "Your test student is in Period 9 now."]
       ];
       return cases.reduce(function(chain, c){
@@ -9115,6 +9221,13 @@
           });
         });
       }, Promise.resolve());
+    });
+    guardA("a test student left by a teacher who is off the class does not keep it", function(){
+      var db = delScene({ assignments: { "other-uid": { test: true, classId: "c9", teachers: [ME, "o@seq.org"] } } });
+      del9().click();
+      return wait().then(function(){
+        eq("deleted", !!(db.data.classes || {}).c9 + " " + body.querySelectorAll(".clsCard").length, "false 1");
+      });
     });
     guardA("a class already deleted elsewhere just goes from the page", function(){
       var db = delScene({ classes: { c3: cls("Period 3", [ME]) } });

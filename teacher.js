@@ -879,6 +879,7 @@
     if(email) keys.push(PENDING_PREFIX + email);
     delete assignments[s.uid]; delete notes[s.uid]; delete picked[s.uid];
     delete noteDrafts[s.uid]; delete noteFailed[s.uid]; delete noteClash[s.uid];
+    delete noteBase[s.uid]; delete noteWrote[s.uid];
     if(email) delete roster[email];
     Object.keys(classes).forEach(function(id){
       var map = classes[id].archived;
@@ -3721,6 +3722,8 @@
       var noteBox = $("tNote");
       noteBox.addEventListener("input", function(){
         var was = !!noteClash[s.uid];
+        // The note a new draft is typed over, kept: a Refresh can change noteOf under it.
+        if(!Object.prototype.hasOwnProperty.call(noteDrafts, s.uid)) noteBase[s.uid] = noteOf(s.uid);
         noteDrafts[s.uid] = noteBox.value;
         if(noteClashing(s.uid)) return;   // their note stays on the page until a button is pressed
         var over = noteTooLong(noteBox.value);
@@ -3739,11 +3742,13 @@
       $("tNoteBoth").addEventListener("click", function(){
         var mine = noteBox.value, both = mine.trim() ? noteOf(s.uid) + "\n\n" + mine : noteOf(s.uid);
         delete noteClash[s.uid];
+        noteBase[s.uid] = noteOf(s.uid);   // the one on screen, which a Refresh may have moved on
         noteBox.value = noteDrafts[s.uid] = both;
         saveNote(s.uid, both);
       });
       $("tNoteMine").addEventListener("click", function(){
         delete noteClash[s.uid];
+        noteBase[s.uid] = noteOf(s.uid);
         saveNote(s.uid, noteBox.value);
       });
     }
@@ -3778,11 +3783,16 @@
   /* uid → true while a save has stopped on a co-teacher's newer note and the
      teacher has not yet said what to keep (saveNote). */
   var noteClash = {};
+  /* uid → the stored text a draft was started from (the editor's d.sig). A
+     Refresh brings a co-teacher's newer note into the page while the box
+     still shows the draft, so the page's copy can't say what was seen. */
+  var noteBase = {};
+  var noteWrote = {};         // uid → the last text this page handed to set()
   var NOTE_CLASH_TEXT = "Not saved. Another teacher changed this note after this page loaded.";
   // Is a clash showing? One whose draft has become the stored note is over.
   function noteClashing(uid){
     if(noteClash[uid] && noteDrafts[uid] === noteOf(uid)){
-      delete noteClash[uid]; delete noteDrafts[uid]; delete noteFailed[uid];
+      delete noteClash[uid]; delete noteDrafts[uid]; delete noteFailed[uid]; delete noteBase[uid];
     }
     return !!noteClash[uid];
   }
@@ -3832,7 +3842,8 @@
   }
 
   function saveNote(uid, text){
-    var began = noteOf(uid);
+    // What this save goes on from: the draft's base, or with no draft the page's copy now.
+    var began = Object.prototype.hasOwnProperty.call(noteBase, uid) ? noteBase[uid] : noteOf(uid);
     text = String(text || "");
     // Never cut to fit: the end of two joined notes is somebody's words.
     if(noteTooLong(text)){
@@ -3860,19 +3871,21 @@
       }, keepIfRefused);
     }).then(function(doc){
       var stored = doc && typeof doc.text === "string" ? doc.text : "";
-      /* A co-teacher's words this page has not shown are not written over.
-         Not theirs: the words being saved, or what this page held when the
-         save began or holds now (this teacher's own earlier save). While a
-         clash is showing, a save still on its way from before it stops too. */
-      if(stored.trim() && stored !== text && (noteClash[uid] || (stored !== began && stored !== noteOf(uid)))){
+      /* A co-teacher's words this teacher has not seen are not written over.
+         Not theirs: the words being saved, what the draft was started from,
+         or what this page last wrote (this teacher's own earlier save). While
+         a clash is showing, a save still on its way from before it stops too. */
+      if(stored.trim() && stored !== text && (noteClash[uid] || (stored !== began && stored !== noteWrote[uid]))){
         notes[uid] = doc;
         if(!Object.prototype.hasOwnProperty.call(noteDrafts, uid)) noteDrafts[uid] = text;
+        noteBase[uid] = stored;   // shown to them now
         noteClash[uid] = true;
         return true;
       }
       prev = notes[uid];
       body = withStamp({ text: text, updatedAt: Date.now() }, uid);
       notes[uid] = body;
+      noteWrote[uid] = text;
       return db.collection("notes").doc(uid).set(body, { merge:true });
     })
       .then(function(clashed){
@@ -3882,6 +3895,9 @@
         if(noteDrafts[uid] === text) delete noteDrafts[uid];
         // Typed more since this write left: that part is not saved yet.
         var newer = Object.prototype.hasOwnProperty.call(noteDrafts, uid);
+        // It now goes on from what was just saved; a clash showing keeps theirs.
+        if(!newer) delete noteBase[uid];
+        else if(!noteClash[uid]) noteBase[uid] = text;
         showNote(uid, newer ? "Not saved yet." : text ? "Saved." : "Cleared.", newer ? "" : "ok");
       })
       .catch(function(err){
@@ -3891,6 +3907,7 @@
         if(body && notes[uid] === body){ if(prev) notes[uid] = prev; else delete notes[uid]; }
         // Keep what was typed: the next drawing of the page shows it, not the old note.
         if(!Object.prototype.hasOwnProperty.call(noteDrafts, uid)) noteDrafts[uid] = text;
+        if(!Object.prototype.hasOwnProperty.call(noteBase, uid)) noteBase[uid] = began;
         showNote(uid, err && err.gone ? "Not saved. " + GONE_TEXT : "Didn't save — check the network and try again.", "err");
       });
   }
@@ -4000,12 +4017,15 @@
 
   /* Who is in the way of deleting class `id`, in words for the teacher, or
      "" when nobody is. Another teacher's test student is on no list here, so
-     it is found by its assignment. */
+     it is found by its assignment. It counts only while the class has a
+     teacher besides this one: a leftover from a teacher since taken off
+     strands nobody, and would block the delete for good. */
   function inTheWay(id){
     var n = membersOf(id).length;
     if(n) return className(id) + " has " + n + (n === 1 ? " student" : " students") + " now.";
     if(testStudent && classIdOf(testStudent) === id) return "Your test student is in " + className(id) + " now.";
-    var other = Object.keys(assignments).some(function(uid){
+    var shared = classes[id].teachers.some(function(t){ return t !== me; });
+    var other = shared && Object.keys(assignments).some(function(uid){
       return uid !== meUid && assignments[uid].test === true && assignments[uid].classId === id;
     });
     return other ? "Another teacher’s test student is in " + className(id) + "." : "";
@@ -6039,10 +6059,10 @@
       stepTitle: stepTitle, stepWays: stepWays, openText: openText, givePlan: givePlan, seqPanelHtml: seqPanelHtml, seqDirty: seqDirty,
       leaveDraftOk: leaveDraftOk,
       renderDetail: renderDetail, seqAct: seqAct, commitStudentBody: commitStudentBody,
-      switchView: switchView, render: render,
+      switchView: switchView, render: render, refresh: refresh,
       getDraft: function(k){ return drafts[k ? 1 : 0]; },
       getDraft2: function(){ return drafts[1]; },
-      reset: function(){ noteDrafts = {}; noteSaving = {}; noteFailed = {}; noteClash = {}; drafts = [null, null]; seqSaving = false; resetSeqUI(); detailTab = "lists"; lastDetailUid = null; detailUid = null; view = "roster"; picked = {}; closeGive(); svEditing = null; nameBusy = false; },
+      reset: function(){ noteDrafts = {}; noteSaving = {}; noteFailed = {}; noteClash = {}; noteBase = {}; noteWrote = {}; drafts = [null, null]; seqSaving = false; resetSeqUI(); detailTab = "lists"; lastDetailUid = null; detailUid = null; view = "roster"; picked = {}; closeGive(); svEditing = null; nameBusy = false; },
       open: function(uid){ view = "roster"; detailUid = uid; },
       setDb: function(d){ db = d; }
     }
