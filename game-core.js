@@ -1786,7 +1786,32 @@ window.GameCore = (function(){
       else if(wordy && !has(out, "name")) out.name = c;
       else if(allDigits && !has(out, "id")) out.id = c;
     }
+    if(has(out, "name") && firstNameBeside(rows, out.name)){
+      out.last = out.name;
+      out.first = out.name + 1;
+      delete out.name;
+    }
     return out;
+  }
+
+  /* With no header, "500001,Ruiz,Ana,3" holds a surname and a first name in
+     two columns, and taking the name column alone saved "Ruiz". The column
+     after it is the first name when the name column isn't mostly full names
+     already, and that next column is words, filled on most rows, and (from
+     three values up) mostly different: a teacher's name, "Spanish" or a
+     grade word repeats down a column. */
+  function firstNameBeside(rows, c){
+    var last = bodyValues(rows, c), first = bodyValues(rows, c + 1);
+    if(first.length * 2 <= last.length) return false;
+    if(!first.every(function(v){ return v.length > 1 && /[A-Za-z]/.test(v) && !/[\d@]/.test(v); })) return false;
+    var full = last.filter(function(v){ return /[ ,]/.test(stripLead(v)); });
+    if(full.length * 2 >= last.length) return false;
+    var seen = {}, different = 0;
+    first.forEach(function(v){
+      var k = v.toLowerCase();
+      if(!has(seen, k)){ seen[k] = true; different++; }
+    });
+    return first.length < 3 || different * 2 > first.length;
   }
 
   /* "Period 3", "P3", "Per. 3", "3rd", "1st Period", "Mod 3", " 03 " → "3";
@@ -2095,7 +2120,8 @@ window.GameCore = (function(){
   /* parseRoster(text) -> { rows, errors, columns, hadHeader, guessed }
      `guessed` says which of id / name / period came from what was in the
      column rather than from its header: { id: "Pupil Number" }, or
-     { id: "column 1" } when there was no header row.
+     { id: "column 1" } when there was no header row. With no header row a
+     surname and first name in two columns come back as last and first.
      ID, name and period. Which lists a student gets is chosen on the
      dashboard, not in the export. Lines above the header, a header
      repeated further down, and "Page 2" / "Total students" lines are
@@ -2167,8 +2193,8 @@ window.GameCore = (function(){
       if(!name && (has(cols, "last") || has(cols, "first"))){
         // "Last, First" columns are the other common shape. Printed the
         // way a person says it, because this ends up on screen.
-        name = [cellAt(r, cols, "first"), cellAt(r, cols, "last")].filter(Boolean).join(" ");
-        name = stripLead(name);
+        // The lead number is dropped from each part: "09 Angulo" is the last name here.
+        name = [stripLead(cellAt(r, cols, "first")), stripLead(cellAt(r, cols, "last"))].filter(Boolean).join(" ");
       }
       if(!id){ out.errors.push({ line: line, name: name, message: "No ID number" }); return; }
       if(!/^\d+$/.test(id)){ out.errors.push({ line: line, name: name, message: "ID isn't a number: " + id }); return; }

@@ -234,10 +234,24 @@
   function placeableClasses(){
     return allClasses().filter(function(id){ return admin || teachesClass(id); });
   }
+  /* A class's name in a menu. It says whose the class is when the name
+     can't: one I don't teach, or one that shares its name with another in
+     the same list. The admin's list holds every teacher's "Period 3".
+     Plain text: escape it where it goes into HTML. */
+  function classLabel(id, list){
+    var name = className(id), c = classes[id];
+    if(!c) return name;
+    var mine = teachesClass(id);
+    var twin = list.some(function(o){ return o !== id && low(className(o)) === low(name); });
+    if(mine && !twin) return name;
+    var who = mine ? "you" : c.teachers.map(teacherName).join(", ");
+    return who ? name + " (" + who + ")" : name;
+  }
   function classOptions(selected, list, none){
+    list = list || placeableClasses();
     return (none ? '<option value=""' + (selected ? "" : " selected") + ">" + esc(none) + "</option>" : "") +
-      (list || placeableClasses()).map(function(id){
-        return '<option value="' + esc(id) + '"' + (id === selected ? " selected" : "") + ">" + esc(className(id)) + "</option>";
+      list.map(function(id){
+        return '<option value="' + esc(id) + '"' + (id === selected ? " selected" : "") + ">" + esc(classLabel(id, list)) + "</option>";
       }).join("");
   }
 
@@ -430,7 +444,8 @@
      config/class listed the period names. Each distinct period becomes a
      class owned by the admin; every document without a classId gets its
      student's class and the period field is deleted; a student with no
-     period goes to a class called "No class yet"; and the first time
+     period goes to a class called "No class yet" (the admin's own, never
+     another teacher's of that name); and the first time
      there are no classes at all, every name in config/class becomes a
      class too, even an empty one. The admin then shares classes with
      co-teachers or moves students.
@@ -455,7 +470,11 @@
     adminAddr = low(adminAddr);
     teachersKnown = teachersKnown || {};
     var out = [], byName = {};
-    (classList || []).forEach(function(c){ if(!byName[c.name]) byName[c.name] = c; });
+    // Only a class of the admin's own is reused by name: another teacher's
+    // "No class yet" (or "3") is theirs, not a place for unplaced students.
+    (classList || []).forEach(function(c){
+      if((c.teachers || []).indexOf(adminAddr) !== -1 && !byName[c.name]) byName[c.name] = c;
+    });
     function classFor(name){
       if(byName[name]) return byName[name];
       var c = { id: newId(), name: name, teachers: [adminAddr] };
@@ -1039,11 +1058,15 @@
      The teacher chooses: "match the file's period column" (the default),
      one of their classes, or a new class. Matching is by name: period 3
      matches a class called "3", "Period 3", "P3" or "P3 Intensive". A
-     period that matches nothing becomes a new class ("Period 3"). A row
-     with no period stays in the class it is already in, when that is one
-     of the importer's; otherwise it goes to "No class yet". Without that,
-     re-importing a file with no period column moved the whole class out
-     of its real class, and away from a co-teacher on it. */
+     period that matches nothing becomes a new class ("Period 3"). Only a
+     class the importer teaches is matched: the admin can place into every
+     class, and the first "Period 3" may be another teacher's. When more
+     than one matches, the one the student is already in wins, so "P3
+     Support" doesn't empty into "P3 Intensive". A row with no period stays
+     in the class it is already in, when that is one the importer can place
+     into; otherwise it goes to "No class yet". Without that, re-importing
+     a file with no period column moved the whole class out of its real
+     class, and away from a co-teacher on it. */
   function nameMatchesPeriod(name, p){
     var n = low(name).replace(/\s+/g, " ").trim(), q = low(p).trim();
     if(!q) return false;
@@ -1065,9 +1088,12 @@
 
   /* Pure: where each row goes. `choice` is "" (match the period column),
      a class id, or "+new" (into a new class called `newName`). Returns
-     { target: email → class id or "new:<name>", create: [names] }. Only
-     the classes in `ids` (the ones this account can place into) count. */
-  function importTargets(rows, choice, newName, ids){
+     { target: email → class id or "new:<name>", create: [names] }. `ids`
+     are the classes this account can place into (a row with no period may
+     stay in any of them); `mine`, the ones it teaches, are the only ones
+     matched by name. */
+  function importTargets(rows, choice, newName, ids, mine){
+    mine = mine || ids;
     var out = { target: {}, create: [] };
     function fresh(name){
       if(out.create.indexOf(name) === -1) out.create.push(name);
@@ -1081,9 +1107,11 @@
         if(cur && ids.indexOf(cur) !== -1){ out.target[r.email] = cur; return; }
       }
       function match(p){
-        return ids.filter(function(id){
+        var hits = mine.filter(function(id){
           return p ? nameMatchesPeriod(className(id), p) : low(className(id)) === low(NO_CLASS_NAME);
-        })[0];
+        });
+        var now = currentClassOf(r.email);
+        return hits.indexOf(now) !== -1 ? now : hits[0];
       }
       var hit = match(r.period);
       // "1A" (PowerSchool's 1(A), or an A-day section) goes to a class
@@ -1095,7 +1123,7 @@
     return out;
   }
   function targetLabel(key){
-    return key.indexOf("new:") === 0 ? key.slice(4) + " (new)" : className(key);
+    return key.indexOf("new:") === 0 ? key.slice(4) + " (new)" : classLabel(key, placeableClasses());
   }
 
   function importChoice(){
@@ -1125,22 +1153,35 @@
     }
     var plan = importPlan(p.rows);
     var ch = importChoice();
-    var targets = importTargets(plan.take, ch.choice, ch.newName, placeableClasses()).target;
+    var offered = placeableClasses();
+    var targets = importTargets(plan.take, ch.choice, ch.newName, offered, offered.filter(teachesClass)).target;
+    var hidden = archivedMap(), moving = 0, away = 0;
     var body = p.rows.map(function(r){
       var st = rosterStatus(r);
-      var to = targets[r.email];
+      var to = targets[r.email];   // none for a skipped row
+      var from = to ? currentClassOf(r.email) : "";
+      var moves = !!classes[from] && from !== to;
+      // Signed in or not; with neither, an archive kept under the address still hides them.
+      var kid = everyone.filter(function(s){ return s.email && s.email.toLowerCase() === r.email; })[0] || { email: r.email };
+      var gone = !!to && isArchived(kid, hidden);
+      if(moves) moving++;
+      if(gone) away++;
+      var status = (moves ? "moves from " + classLabel(from, offered) : st.text) + (gone ? " · archived" : "");
+      var pill = moves ? "warn" : st.key === "new" ? "good" : st.key === "update" ? "warn" : st.key === "other" ? "bad" : "";
       return "<tr><td>" + esc(r.name || "—") + "</td>" +
         '<td class="muted tiny">' + esc(r.email) + "</td>" +
         "<td>" + (r.period ? '<span class="pill">' + esc(r.period) + "</span>" : '<span class="muted tiny">—</span>') + "</td>" +
         "<td>" + (to ? esc(targetLabel(to)) : '<span class="muted tiny">—</span>') + "</td>" +
-        '<td><span class="pill ' + (st.key === "new" ? "good" : st.key === "update" ? "warn" : st.key === "other" ? "bad" : "") + '">' + esc(st.text) + "</span></td></tr>";
+        '<td><span class="pill ' + pill + '">' + esc(status) + "</span></td></tr>";
     }).join("");
     var taking = plan.take.length;
 
     box.innerHTML =
       "<p class=\"note\"><b>" + taking + (taking === 1 ? " student" : " students") + "</b> ready" +
+      (moving ? ", <b>" + moving + "</b> changing class" : "") +
       (p.errors.length ? ", <b>" + p.errors.length + "</b> " + (p.errors.length === 1 ? "row" : "rows") + " left out" : "") +
-      (p.hadHeader ? guessedNote(p.guessed) : " · no header row found, so the columns were guessed from their shape") +
+      (p.hadHeader ? guessedNote(p.guessed) : " · no header row found, so the columns were guessed from their shape" +
+        (p.guessed.last ? ". Names were read as last name, then first name" : "")) +
       ".</p>" +
       (p.errors.length ? '<div class="empty"><b>Left out:</b><br>' + p.errors.map(function(e){
         return "line " + e.line + (e.name ? " (" + esc(e.name) + ")" : "") + " — " + esc(e.message);
@@ -1148,6 +1189,8 @@
       '<div class="tableScroll" style="max-height:46vh"><table class="t"><thead><tr>' +
       "<th>Name</th><th>Signs in as</th><th>Period in file</th><th>Class</th><th>Status</th>" +
       "</tr></thead><tbody>" + body + "</tbody></table></div>" +
+      (away ? '<p class="note" style="margin-top:12px">Archived students stay hidden after the import. ' +
+        "To bring them back, go to Manage → Archived.</p>" : "") +
       (plan.skip.length ? '<p class="note" style="margin-top:12px">' + esc(skippedText(plan.skip)) + "</p>" : "");
     document.getElementById("riGo").disabled = !taking || importBusy;
     document.getElementById("riGo").textContent = "Import " + taking +
@@ -1425,7 +1468,8 @@
     return probeEmails(rows.map(function(r){ return r.email; })).then(function(){
       var plan = importPlan(rows);
       if(!plan.take.length) return plan.skip;
-      var t = importTargets(plan.take, choice, newName, placeableClasses());
+      var offered = placeableClasses();
+      var t = importTargets(plan.take, choice, newName, offered, offered.filter(teachesClass));
       return createClasses(t.create, made).then(function(){
         var body = importBody(plan.take, Date.now(), function(email){
           var key = t.target[email];
@@ -4408,12 +4452,16 @@
   var quickNote = { text: "", err: false };
 
   function quickAddHtml(){
-    var ids = placeableClasses();
+    // My classes first, and my first one picked. An admin who teaches none
+    // gets a new class picked, not whichever teacher's sorts first.
+    var ids = placeableClasses(), mine = ids.filter(teachesClass);
+    var list = mine.concat(ids.filter(function(id){ return !teachesClass(id); }));
     return '<div class="rowActions" style="margin-bottom:16px">' +
       '<input class="txt" id="tQuickId" inputmode="numeric" autocomplete="off" ' +
         'placeholder="Add by student ID, e.g. 102345" aria-label="Student ID numbers to add"> ' +
       '<select class="sel" id="tQuickClass" aria-label="Class for the students being added">' +
-        (ids.length ? classOptions(ids[0], ids) : '<option value="">a new class (“My class”)</option>') +
+        (mine.length ? "" : '<option value="" selected>a new class (“My class”)</option>') +
+        classOptions(mine[0], list) +
       "</select> " +
       '<button class="btn sm" id="tQuickBtn">Add</button>' +
       '<span class="saveNote' + (quickNote.err ? " err" : "") + '" id="tQuickNote">' +
@@ -4474,7 +4522,8 @@
     var v = ($("tAddClass").value || "").trim();
     var note = $("tClassNote");
     if(!v){ note.className = "saveNote err"; note.textContent = "Type a name first."; return; }
-    var clash = placeableClasses().filter(function(id){ return low(className(id)) === low(v); })[0];
+    // Mine only: the admin may have a "Period 3" beside another teacher's.
+    var clash = allClasses().filter(teachesClass).filter(function(id){ return low(className(id)) === low(v); })[0];
     if(clash){ note.className = "saveNote"; note.textContent = "You already have a class called that."; return; }
     note.className = "saveNote"; note.textContent = "Saving…";
     createClass(v).then(function(){ render(); }, function(){

@@ -163,6 +163,16 @@ class keeps a roster entry*, below). A teacher can remove themselves; the
 rules let someone who *was* on a doc restamp it to the same class's current
 list, never move it elsewhere.
 
+**Two teachers can each have a *Period 3*.** The admin can place a student
+in every class (`placeableClasses()`), so the admin's menus hold them all.
+The class menus and the import's *Class* column therefore name the teachers
+of a class the account does not teach, or of one whose name matches another
+in the same list, ignoring case: *Period 3 (Bea T)*, or *Period 3 (you)* for
+your own (`classLabel()`). A teacher with no look-alikes sees plain names.
+*Add by student ID* lists your own classes first with the first one picked;
+an admin who teaches none gets *a new class* picked. *Create class* refuses
+a name only when a class *you teach* has it.
+
 **Linked co-teachers** share the classes each of them *made*, not one at a
 time. A link is
 `links/{"<a> <b>"}` — the two addresses sorted and joined by a space, so a
@@ -209,9 +219,15 @@ change the rules let a student make to those fields), and from then on the
 class's list queries find them. The import asks which class: by default it
 matches the file's period column to a class name of the teacher's ("3" ↔
 *3*, *Period 3*, *P3*, *P3 Intensive*), creating *Period 3* if nothing
-matches. Or it puts everyone in one chosen class, or in a new one. With the
+matches. Only classes the importer **teaches** are matched, *No class yet*
+included: matching every class the admin can place into took the first
+*Period 3* of any teacher (`importTargets()`'s `mine`; choosing another
+teacher's class in the menu still works for the admin). When several of them
+match, the one the student is **already in** wins, so importing period 3
+does not empty *P3 Support* into *P3 Intensive*; the order of the steps does
+not change (an exact *1A* class before *Period 1*). Or it puts everyone in one chosen class, or in a new one. With the
 default, a row with no period stays in the class it is already in when that
-is one of the importer's, and otherwise goes to *No class yet*. (A file with
+is one the importer can place into, and otherwise goes to *No class yet*. (A file with
 no period column used to move a whole class out of its real one, and away
 from a co-teacher.) One student, one class: the import first `get()`s every address
 not already on the teacher's roster, and the rules answer a get of a row in
@@ -285,10 +301,11 @@ while they are the only teacher on a class.
 **The admin's migration** runs on every admin load and is a no-op once done
 (`migrationBody()`, pinned in `tests.html`): each distinct old period (the
 assignment's, else the roster row's — the old precedence) becomes a class
-`{name: <period>, teachers: [admin]}`, reusing a class of that name if one
-exists; every doc without a `classId` gets its student's class and its
-`period` field deleted; students with no period go to a class called *No
-class yet*; and when there are no classes at all, every period named in the
+`{name: <period>, teachers: [admin]}`, reusing a class of that name if the
+admin teaches one (another teacher's *3* or *No class yet* is theirs, and an
+unplaced student must not land in it); every doc without a `classId` gets its
+student's class and its `period` field deleted; students with no period go to
+a class called *No class yet*; and when there are no classes at all, every period named in the
 old `config/class` becomes a class too, even an empty one. The admin then
 redistributes by adding co-teachers or moving students. A student the
 migration places, who has no roster doc, also gets a class-only entry (above),
@@ -3723,7 +3740,15 @@ there is one, else to *Period 3* (see below). With no header row
 at all it reads the columns by shape — the all-digits column is the ID, the
 wordy one is the name, the one- or two-digit one is the period, except a
 column whose every value is 9 to 12, which is a grade (`09`, `10`) and is left
-alone rather than sending students to "Period 10" classes. The period
+alone rather than sending students to "Period 10" classes. A surname and a
+first name often sit in two columns (`500001,Ruiz,Ana,3`, which used to save
+*Ruiz* alone), so the column right after the name is read as the first name,
+and the pair as *last*, *first* (`firstNameBeside`), when all of these hold:
+it is words with no digits or `@`; it is filled on most rows; fewer than half
+of the name column's values have a space or comma (else they are full names
+already); and from three values up, more than half of its own are different (a
+teacher's name, *Spanish* or a grade word repeats). The preview then says the
+names were read as last name, then first name. The period
 only ever picks a class (see above) and is not stored. Any other column is
 ignored: which games a student gets is chosen on the dashboard, not in the
 export. An ID written with one leading `#` (`#828758`, `# 828758`) is read as the number after it, wherever an ID value is read or shape-tested (`stripHash`); a short `#3` still isn't an ID by shape, and a bare `#` *header* is read as the ID only when its values look like student IDs (4+ digits, all different), so a 1, 2, 3… row counter stays out. One leading 1–2 digit number and a space before a name (`09 Angulo`, a grade or seat number) is dropped (`stripLead`), including when picking the name column by shape.
@@ -3875,7 +3900,11 @@ a guessed ID is a student matched to somebody else's record.
 
 Nothing is written until the preview has been looked at: name, email, the
 period in the file, the class each row will go into, and a status of *new*,
-*update*, *already signed in* or *in another class — skipped*. Then any new
+*update*, *already signed in* or *in another class — skipped*. A row whose
+student will change class says *moves from …* instead, and the count line says
+how many do. A student who is **archived** says so too, with a line under the
+table: an import does not unarchive, so they stay hidden until brought back
+in Manage → Archived. Then any new
 classes, then one batch of set-merges (chunks of 400).
 
 Four rules do the rest of the work, all about not destroying anything:
