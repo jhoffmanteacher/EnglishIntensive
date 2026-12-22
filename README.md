@@ -2745,7 +2745,13 @@ would let the upkeep treat teachers as students with no class.
 A write that worked, followed by a reload that didn't (import, add by ID, add
 the test student, a move or a removal on a student's page, taking yourself off
 a class), says it was saved and to press Refresh (`notReloaded()`). Saying
-*Nothing added*, or nothing, gets it all done a second time.
+*Nothing added*, or nothing, gets it all done a second time. An import's or
+quick add's note sits under the Students table, so when it is an error the page
+scrolls to it (`showQuickError()`).
+
+The reload after the upkeep's own writes (`maintain()`, `shareWithLinked()`)
+is different: the first read already worked, so a dropped reload there is
+warned in the console and the page is kept; the next load tries again.
 
 The views:
 

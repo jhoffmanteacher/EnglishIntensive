@@ -668,9 +668,12 @@
     }
     return confirmCreates(writes).then(function(final){
       if(!final.length) return shareWithLinked(pass);
+      /* The reload fails the same quiet way: the first read worked, so the
+         page has good data, and a drop now must not turn it into "Couldn't
+         load the class". */
       return commitWrites(final).then(function(){
         return loadAll(pass + 1);
-      }, failed);
+      }).then(null, failed);
     }, failed);
   }
 
@@ -1453,6 +1456,14 @@
     return done + ", but this page couldn\u2019t reload. Press Refresh" + (see ? " to see " + see : "") + ".";
   }
 
+  /* The note under the Students table after an import or quick add. In a big
+     class it is below the screen, and an import's dialog has just closed, so
+     an error there would go unseen. */
+  function showQuickError(err){
+    var n = $("tQuickNote");
+    if(err && n && n.scrollIntoView) n.scrollIntoView({ block: "center" });
+  }
+
   function commitImport(){
     var p = importParsed;
     if(!p || !p.rows.length || importBusy) return;
@@ -1478,6 +1489,7 @@
         detailUid = null;
         quickNote = { text: text, err: err };
         render();
+        showQuickError(err);
       }
       // Its own two answers: the catch below is for the write alone.
       var n = p.rows.length - skip.length;
@@ -4146,9 +4158,10 @@
   // The last step of maintain(): a no-op unless a partner is missing somewhere.
   function shareWithLinked(pass){
     if(!shareBody(classes, me, myPartners()).length) return;
+    // As in maintain: a reload that drops keeps the page already read.
     return shareMine().then(function(){
       return loadAll(pass + 1);
-    }, function(e){
+    }).then(null, function(e){
       if(window.console) console.warn("Sharing classes with a linked co-teacher didn't finish; it will retry next load.", e);
     });
   }
@@ -4444,6 +4457,7 @@
       function land(text, err){
         quickNote = { text: text, err: err };
         render();   // draws the note once, then wireQuickAdd clears it
+        showQuickError(err);
       }
       loadAll().then(function(){
         land(head + rest + (taken.length ? "" : ". Open a student to choose their lists."), !!taken.length);

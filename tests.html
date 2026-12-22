@@ -8993,6 +8993,47 @@
       });
     });
 
+    /* The upkeep's own reload. `links` is read by loadAll alone, so dropping
+       its second read lets the first load and the write through. */
+    function secondReadDrops(){ var n = 0; return function(p){ return p === "links" && ++n > 1 ? "unavailable" : ""; }; }
+    guardA("upkeep: written, but its reload failed", function(){
+      var db = netScene(secondReadDrops());
+      return outcome(T.loadAll()).then(function(o){
+        eq("maintain: the self-heal write landed", !!db.data.roster["u1@seq.org"], true);
+        eq("maintain: …its reload dropped, the dashboard still loads", o, "loaded");
+        eq("…with what the first read found", T.studentUids().indexOf("u1") !== -1, true);
+      });
+    });
+    guardA("sharing with a linked co-teacher: written, but its reload failed", function(){
+      T.feed({ me: ME, meUid: MEUID, students: [], classes: {} });
+      var mineC = cls("Period 3", [ME]); mineC.createdBy = ME;
+      var db = netDb({ classes: { c3: mineC }, teachers: { "b@seq.org": {} },
+                       links: { l1: { teachers: [ME, "b@seq.org"], from: ME, accepted: true } } }, secondReadDrops());
+      useDb(db);
+      return outcome(T.loadAll()).then(function(o){
+        eq("shareWithLinked: the partner was written", db.data.classes.c3.teachers.join(), ME + ",b@seq.org");
+        eq("shareWithLinked: …its reload dropped, the dashboard still loads", o, "loaded");
+      });
+    });
+    guardA("an error note after an import or quick add is brought into view", function(){
+      var real = Element.prototype.scrollIntoView, seen = [];
+      Element.prototype.scrollIntoView = function(o){ seen.push(this.id + " " + (o && o.block)); };
+      function done(){ Element.prototype.scrollIntoView = real; }
+      netScene(only("students"));
+      return typeRoster().then(function(){
+        eq("Import: the error note is scrolled to", seen.join(), "tQuickNote center");
+        seen = []; netScene(only("students"));
+        return typeId();
+      }).then(function(){
+        eq("Add by ID: …the same", seen.join(), "tQuickNote center");
+        seen = []; netScene();
+        return typeId();
+      }).then(function(){
+        eq("Add by ID: a good note leaves the page where it is", seen.join(), "");
+        done();
+      }, function(e){ done(); throw e; });
+    });
+
     chain = chain.then(function(){
       lsClear();
       try{ if(savedKey === null) sessionStorage.removeItem(KEY); else sessionStorage.setItem(KEY, savedKey); }catch(e){}
