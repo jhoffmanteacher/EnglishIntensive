@@ -877,7 +877,8 @@
   function dropStudentLocal(s){
     var email = low(s.email), keys = [s.uid];
     if(email) keys.push(PENDING_PREFIX + email);
-    delete assignments[s.uid]; delete notes[s.uid]; delete noteDrafts[s.uid]; delete picked[s.uid];
+    delete assignments[s.uid]; delete notes[s.uid]; delete picked[s.uid];
+    delete noteDrafts[s.uid]; delete noteFailed[s.uid]; delete noteClash[s.uid];
     if(email) delete roster[email];
     Object.keys(classes).forEach(function(id){
       var map = classes[id].archived;
@@ -3562,10 +3563,11 @@
       "</div>" : "") +
 
       (s.test ? "" : '<div class="panel"><h2>Archive</h2><div class="rowActions">' +
-        (!myCls ? '<span class="muted tiny">Put them in a class to be able to archive them.</span>' :
-         isArchived(s, archivedMap())
+        // Unarchive first: a student in no class can still be hidden by a class that holds their key.
+        (isArchived(s, archivedMap())
           ? '<span class="pill warn">Archived</span> <button class="btn ghost sm" id="tArchive">Unarchive</button>' +
             '<span class="muted tiny">Hidden from every view until you unarchive them.</span>'
+          : !myCls ? '<span class="muted tiny">Put them in a class to be able to archive them.</span>'
           : '<button class="btn ghost sm" id="tArchive">Archive</button>' +
             '<span class="muted tiny">Hides them from every view. Nothing is deleted; Manage → Archived brings them back.</span>') +
         '<span class="saveNote" id="tArchiveNote"></span>' +
@@ -3718,17 +3720,32 @@
     if(!s.pending){
       var noteBox = $("tNote");
       noteBox.addEventListener("input", function(){
+        var was = !!noteClash[s.uid];
         noteDrafts[s.uid] = noteBox.value;
-        var nn = $("tNoteNote");
-        if(nn){ nn.className = "saveNote"; nn.textContent = "Not saved yet."; }
+        if(noteClashing(s.uid)) return;   // their note stays on the page until a button is pressed
+        var over = noteTooLong(noteBox.value);
+        // `was`: typed back to their note, so the clash is over and there is nothing to save.
+        showNote(s.uid, was ? "" : over || "Not saved yet.", over ? "err" : "");
       });
       // Fires when the box loses focus with the text changed: before the
       // click on whatever took the focus, so nothing that redraws the page
       // can throw the note away.
+      // While a clash is showing, leaving the box decides nothing: the two buttons do.
       noteBox.addEventListener("change", function(){
-        if(noteBox.value !== noteOf(s.uid)) saveNote(s.uid, noteBox.value);
+        if(!noteClashing(s.uid) && noteBox.value !== noteOf(s.uid)) saveNote(s.uid, noteBox.value);
       });
       $("tNoteSave").addEventListener("click", function(){ saveNote(s.uid, noteBox.value); });
+      // Either button is the teacher's answer, so the clash is over; a third change raises it again.
+      $("tNoteBoth").addEventListener("click", function(){
+        var mine = noteBox.value, both = mine.trim() ? noteOf(s.uid) + "\n\n" + mine : noteOf(s.uid);
+        delete noteClash[s.uid];
+        noteBox.value = noteDrafts[s.uid] = both;
+        saveNote(s.uid, both);
+      });
+      $("tNoteMine").addEventListener("click", function(){
+        delete noteClash[s.uid];
+        saveNote(s.uid, noteBox.value);
+      });
     }
     wireTestPanel();
     bindPickers();
@@ -3758,12 +3775,29 @@
   // draft: a Refresh can bring back the failed text itself (the database
   // shows its own pending writes), and then draft and note look the same.
   var noteFailed = {};
+  /* uid → true while a save has stopped on a co-teacher's newer note and the
+     teacher has not yet said what to keep (saveNote). */
+  var noteClash = {};
+  var NOTE_CLASH_TEXT = "Not saved. Another teacher changed this note after this page loaded.";
+  // Is a clash showing? One whose draft has become the stored note is over.
+  function noteClashing(uid){
+    if(noteClash[uid] && noteDrafts[uid] === noteOf(uid)){
+      delete noteClash[uid]; delete noteDrafts[uid]; delete noteFailed[uid];
+    }
+    return !!noteClash[uid];
+  }
+  // What to say about a text that will not fit, or "".
+  function noteTooLong(text){
+    var n = String(text || "").length - NOTE_MAX;
+    return n > 0 ? "Too long by " + n + (n === 1 ? " character" : " characters") + ". Shorten it, then press Save note." : "";
+  }
   function noteDirty(uid){
-    return !!noteFailed[uid] ||
+    return noteClashing(uid) || !!noteFailed[uid] ||
       (Object.prototype.hasOwnProperty.call(noteDrafts, uid) && noteDrafts[uid] !== noteOf(uid));
   }
   function noteUnsaved(){
-    return Object.keys(noteFailed).length > 0 || Object.keys(noteDrafts).some(noteDirty);
+    return Object.keys(noteClash).some(noteClashing) ||
+      Object.keys(noteFailed).length > 0 || Object.keys(noteDrafts).some(noteDirty);
   }
 
   function noteOf(uid){
@@ -3779,16 +3813,39 @@
     return t.length > max ? t.slice(0, max - 1) + "…" : t;
   }
 
-  function saveNote(uid, text){
+  /* The note panel's state, drawn into the open page without redrawing the
+     box, so whoever is typing keeps their place. Only for the student whose
+     page is open: a save can finish after the teacher has gone to another. */
+  function showNote(uid, text, cls){
     var note = $("tNoteNote");
-    var before = notes[uid] ? JSON.parse(JSON.stringify(notes[uid])) : null;
-    text = String(text || "").slice(0, NOTE_MAX);
+    if(detailUid !== uid || !note) return;
+    var clash = noteClashing(uid), at = document.activeElement;
+    var save = $("tNoteSave"), both = $("tNoteBoth"), mine = $("tNoteMine"), theirs = $("tNoteTheirs");
+    note.className = "saveNote" + (clash ? " err" : cls ? " " + cls : "");
+    note.textContent = clash ? NOTE_CLASH_TEXT : text;
+    theirs.textContent = clash ? noteOf(uid) : "";
+    theirs.hidden = both.hidden = mine.hidden = !clash;
+    save.hidden = clash;
+    // A keyboard user on a button that has just gone is put on the one in its place. Focus anywhere else stays.
+    if(clash && at === save) both.focus();
+    else if(!clash && (at === both || at === mine)) save.focus();
+  }
+
+  function saveNote(uid, text){
+    var began = noteOf(uid);
+    text = String(text || "");
+    // Never cut to fit: the end of two joined notes is somebody's words.
+    if(noteTooLong(text)){
+      noteDrafts[uid] = text;
+      showNote(uid, noteTooLong(text), "err");
+      return;
+    }
     // The same text already on its way (the box's own save on blur, then
     // the button's click a moment later): one write is enough.
     if(noteSaving[uid] === text) return;
     noteSaving[uid] = text;
-    var body = null, s = studentByUid(uid);
-    if(note){ note.className = "saveNote"; note.textContent = "Saving…"; }
+    var body = null, prev = null, s = studentByUid(uid);
+    showNote(uid, "Saving…");
     function settled(){ if(noteSaving[uid] === text) delete noteSaving[uid]; }
     /* Read the class again first (freshen): the stamp is a copy of its
        teachers and the rules refuse an old one, which a co-teacher change
@@ -3797,47 +3854,64 @@
        it is a guard against that changing, not a path anyone can reach). */
     (s ? freshen([s]) : Promise.resolve()).then(function(){
       if(rowGone(s)) throw goneError();
+      // The note too: a co-teacher may have written one since this page loaded.
+      return db.collection("notes").doc(uid).get().then(function(snap){
+        return snap.exists ? snap.data() || {} : {};
+      }, keepIfRefused);
+    }).then(function(doc){
+      var stored = doc && typeof doc.text === "string" ? doc.text : "";
+      /* A co-teacher's words this page has not shown are not written over.
+         Not theirs: the words being saved, or what this page held when the
+         save began or holds now (this teacher's own earlier save). While a
+         clash is showing, a save still on its way from before it stops too. */
+      if(stored.trim() && stored !== text && (noteClash[uid] || (stored !== began && stored !== noteOf(uid)))){
+        notes[uid] = doc;
+        if(!Object.prototype.hasOwnProperty.call(noteDrafts, uid)) noteDrafts[uid] = text;
+        noteClash[uid] = true;
+        return true;
+      }
+      prev = notes[uid];
       body = withStamp({ text: text, updatedAt: Date.now() }, uid);
       notes[uid] = body;
       return db.collection("notes").doc(uid).set(body, { merge:true });
     })
-      .then(function(){
+      .then(function(clashed){
         settled();
+        if(clashed === true){ showNote(uid, ""); return; }
         delete noteFailed[uid];
         if(noteDrafts[uid] === text) delete noteDrafts[uid];
         // Typed more since this write left: that part is not saved yet.
         var newer = Object.prototype.hasOwnProperty.call(noteDrafts, uid);
-        if(note){
-          note.className = "saveNote" + (newer ? "" : " ok");
-          note.textContent = newer ? "Not saved yet." : text ? "Saved." : "Cleared.";
-        }
+        showNote(uid, newer ? "Not saved yet." : text ? "Saved." : "Cleared.", newer ? "" : "ok");
       })
       .catch(function(err){
         settled();
         noteFailed[uid] = true;
         // Roll back only if nothing newer has been written over it since.
-        if(body && notes[uid] === body){ if(before) notes[uid] = before; else delete notes[uid]; }
+        if(body && notes[uid] === body){ if(prev) notes[uid] = prev; else delete notes[uid]; }
         // Keep what was typed: the next drawing of the page shows it, not the old note.
         if(!Object.prototype.hasOwnProperty.call(noteDrafts, uid)) noteDrafts[uid] = text;
-        if(note){
-          note.className = "saveNote err";
-          note.textContent = err && err.gone ? "Not saved. " + GONE_TEXT : "Didn't save — check the network and try again.";
-        }
+        showNote(uid, err && err.gone ? "Not saved. " + GONE_TEXT : "Didn't save — check the network and try again.", "err");
       });
   }
 
   function notePanelHtml(uid){
-    var n = notes[uid] || {};
+    var n = notes[uid] || {}, clash = noteClashing(uid);
+    var text = Object.prototype.hasOwnProperty.call(noteDrafts, uid) ? noteDrafts[uid] : noteOf(uid);
+    var over = noteTooLong(text), off = clash ? "" : " hidden";
     return '<div class="panel"><h2>Notes</h2>' +
       '<p class="note">For the things the numbers don\'t say. <b>Students can\'t read this.</b> ' +
       "Every teacher on this class can, and so can the site admin.</p>" +
       '<textarea class="txt noteBox" id="tNote" rows="4" maxlength="' + NOTE_MAX +
         '" placeholder="e.g. Reads well, freezes when timed. Sounds words out under his breath — let him.">' +
-        esc(Object.prototype.hasOwnProperty.call(noteDrafts, uid) ? noteDrafts[uid] : noteOf(uid)) + "</textarea>" +
+        esc(text) + "</textarea>" +
+      '<div class="noteTheirs" id="tNoteTheirs"' + off + ">" + (clash ? esc(noteOf(uid)) : "") + "</div>" +
       '<div class="rowActions">' +
-        '<button class="btn sm" id="tNoteSave">Save note</button>' +
-        '<span class="saveNote" id="tNoteNote">' +
-          (noteDirty(uid) ? "Not saved yet." : n.updatedAt ? "Last edited " + esc(ago(n.updatedAt)) : "") + "</span>" +
+        '<button type="button" class="btn sm" id="tNoteSave"' + (clash ? " hidden" : "") + ">Save note</button>" +
+        '<button type="button" class="btn sm" id="tNoteBoth"' + off + ">Keep both</button>" +
+        '<button type="button" class="btn ghost sm" id="tNoteMine"' + off + ">Use only mine</button>" +
+        '<span class="saveNote' + (clash || over ? " err" : "") + '" id="tNoteNote" role="status" aria-live="polite">' +
+          (clash ? NOTE_CLASH_TEXT : over || (noteDirty(uid) ? "Not saved yet." : n.updatedAt ? "Last edited " + esc(ago(n.updatedAt)) : "")) + "</span>" +
       "</div></div>";
   }
 
@@ -3922,6 +3996,19 @@
   // archived students in it is not empty.
   function membersOf(id){
     return everyone.filter(function(s){ return classIdOf(s) === id; });
+  }
+
+  /* Who is in the way of deleting class `id`, in words for the teacher, or
+     "" when nobody is. Another teacher's test student is on no list here, so
+     it is found by its assignment. */
+  function inTheWay(id){
+    var n = membersOf(id).length;
+    if(n) return className(id) + " has " + n + (n === 1 ? " student" : " students") + " now.";
+    if(testStudent && classIdOf(testStudent) === id) return "Your test student is in " + className(id) + " now.";
+    var other = Object.keys(assignments).some(function(uid){
+      return uid !== meUid && assignments[uid].test === true && assignments[uid].classId === id;
+    });
+    return other ? "Another teacher’s test student is in " + className(id) + "." : "";
   }
 
   /* Pure: the writes that put these students in class `id`. Four
@@ -4332,9 +4419,19 @@
         var nSv = Object.keys(classes[did].sequences || {}).length;
         if(!window.confirm("Delete the empty class " + className(did) + "?" +
           (nSv ? "\n\nIts " + nSv + " saved " + (nSv === 1 ? "sequence goes" : "sequences go") + " with it." : ""))) return;
-        db.collection("classes").doc(did).delete().then(function(){
-          delete classes[did]; render();
-        }, fail);
+        /* This page may be hours old, and a class deleted from under a student
+           strands them. So load everything again, then look once more. */
+        b.disabled = true;
+        say("Checking…");
+        loadAll().then(function(){
+          if(!classes[did]){ render(); return; }
+          var why = inTheWay(did);
+          // Said after the redraw, into the page it made.
+          if(why){ render(); say("Not deleted. " + why, true); return; }
+          return db.collection("classes").doc(did).delete().then(function(){
+            delete classes[did]; render();
+          });
+        }).then(null, function(){ b.disabled = false; fail(); });
       }
     });
     bindLinksPanel();
@@ -4559,20 +4656,32 @@
     students = splitArchived(full, archivedMap()).active;
   }
   /* Unarchiving writes false rather than deleting the key: a set-merge
-     can't delete without FieldValue, and false means the same thing. */
+     can't delete without FieldValue, and false means the same thing.
+
+     Archiving writes the student's current class. Unarchiving writes that one
+     and every other class on the page that holds `true` for either of their
+     keys: archivedMap reads them all, so a key left on a class they have
+     since been moved out of would hide them for good. One batch. */
   function setArchived(st, on){
-    var id = classIdOf(st), c = classes[id];
-    if(!c) return Promise.reject(new Error("not in a class"));
-    var patch = {};
-    patch[st.uid] = !!on;
-    var em = String(st.email || "").toLowerCase();
-    if(!on && em) patch[PENDING_PREFIX + em] = false;
-    var before = JSON.parse(JSON.stringify(c.archived || {}));
-    c.archived = c.archived || {};
-    for(var k in patch) c.archived[k] = patch[k];
+    var now = classIdOf(st), em = low(st.email), keys = [st.uid], writes = [];
+    if(!on && em) keys.push(PENDING_PREFIX + em);
+    Object.keys(classes).forEach(function(id){
+      var map = classes[id].archived || {}, patch = {}, any = false;
+      keys.forEach(function(k){
+        if(id === now || (!on && map[k] === true)){ patch[k] = !!on; any = true; }
+      });
+      if(any) writes.push({ col: "classes", id: id, data: { archived: patch } });
+    });
+    if(!writes.length) return Promise.reject(new Error("not in a class"));
+    var undo = writes.map(function(w){
+      var c = classes[w.id], was = c.archived, map = JSON.parse(JSON.stringify(was || {}));
+      for(var k in w.data.archived) map[k] = w.data.archived[k];
+      c.archived = map;
+      return function(){ c.archived = was; };
+    });
     applyArchive(everyone);
-    return db.collection("classes").doc(id).set({ archived: patch }, { merge:true }).catch(function(err){
-      c.archived = before;
+    return commitWrites(writes).catch(function(err){
+      undo.forEach(function(u){ u(); });
       applyArchive(everyone);
       throw err;
     });
@@ -5834,6 +5943,7 @@
       summaryCounts: summaryCounts,
       isArchived: isArchived,
       splitArchived: splitArchived,
+      setArchived: setArchived,
       manageSections: manageSections,
       backupName: backupName,
       backupJson: backupJson,
@@ -5932,7 +6042,7 @@
       switchView: switchView, render: render,
       getDraft: function(k){ return drafts[k ? 1 : 0]; },
       getDraft2: function(){ return drafts[1]; },
-      reset: function(){ noteDrafts = {}; noteSaving = {}; noteFailed = {}; drafts = [null, null]; seqSaving = false; resetSeqUI(); detailTab = "lists"; lastDetailUid = null; detailUid = null; view = "roster"; picked = {}; closeGive(); svEditing = null; nameBusy = false; },
+      reset: function(){ noteDrafts = {}; noteSaving = {}; noteFailed = {}; noteClash = {}; drafts = [null, null]; seqSaving = false; resetSeqUI(); detailTab = "lists"; lastDetailUid = null; detailUid = null; view = "roster"; picked = {}; closeGive(); svEditing = null; nameBusy = false; },
       open: function(uid){ view = "roster"; detailUid = uid; },
       setDb: function(d){ db = d; }
     }

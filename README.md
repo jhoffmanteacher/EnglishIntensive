@@ -2807,11 +2807,34 @@ CLASS, shared by its co-teachers: `classes/{id}.archived` as
 page uses — the uid, or `roster:<email>` before they've signed in — and
 both keys are checked, so a student archived while pending stays archived
 once they sign in. Unarchive writes `false` (a set-merge can't delete a
-map key without `FieldValue`, and `false` reads the same). In `teacher.js`
+map key without `FieldValue`, and `false` reads the same).
+
+**Archive writes one class, Unarchive may write several.** `archivedMap()`
+reads every class's map, and a student can be moved or imported into another
+class after they were archived. So `setArchived(st, false)` writes `false`
+into every class on the page that holds `true` for either key, and into the
+current class; otherwise the old class would hide them with nothing on the
+dashboard able to undo it. It is one batch, and a failure puts every map back.
+A student in no class can still be unarchived (their page offers *Unarchive*
+whenever they are hidden). A class this teacher is not on is not on the page,
+so it neither hides the student from them nor gets written. In `teacher.js`
 `students` is the class with them taken out and `everyone` still has them,
 for the lookups a hidden row must not fool: whether an address has signed
 in, how big a class is (a class of archived students is not empty), a
 co-teacher rewrite.
+
+### Deleting a class
+
+Only an empty class offers *Delete*, but that was worked out from the page as
+loaded, which may be hours old, and a class deleted from under a student
+strands them. So after the confirm the handler runs `loadAll()` again and
+`inTheWay()` looks once more: anyone in `membersOf()` (archived and not yet
+signed in included), the teacher's own test student, and any other teacher's,
+which is on no list here and is found by its assignment (`test === true` with
+this `classId`). Somebody there: nothing is deleted, the page is redrawn and
+says why (*"Not deleted. Period 3 has 2 students now."*). The class already
+gone: just the redraw. The reload failed: nothing is deleted. What is left is
+one round trip; the rules do not check that a class is empty.
 
 ### Delete a student
 
@@ -4004,6 +4027,25 @@ redraws the panel. A write already on its way is not sent twice
 (`noteSaving`). Typed text that is not saved yet lives in `noteDrafts`, so a
 failed write leaves it in the box on the next redraw instead of the old note,
 and closing the tab asks first (`noteUnsaved()` in the `beforeunload` guard).
+
+**A co-teacher's newer note is not written over unseen.** `saveNote()` reads
+`notes/{uid}` again after `freshen()` (a read the rules refuse goes on as
+before; any other failure writes nothing). It stops when the stored text is
+not blank, is not what is being saved, and is neither what this page held when
+the save began nor what it holds now. Both of the page's copies count, so two
+quick saves by one teacher do not stop each other. When it stops, the page's
+copy becomes their note, the typed text stays in the box, and the panel shows
+theirs with **Keep both** (theirs, a blank line, then the box) and **Use only
+mine**. Leaving the box writes nothing until one is pressed (`noteClash`);
+either one saves through `saveNote()` again, so a third change is caught too.
+A save that was already on its way when the clash appeared stops as well. The
+clash also ends when the box is typed back to their note.
+
+Nothing is cut to fit `NOTE_MAX` (1000): two joined notes can be longer, so the
+save is refused (*"Too long by N characters. Shorten it, then press Save
+note."*) with all of it left in the box. A save that finishes after the teacher
+has opened another student changes only the state; `showNote()` draws into the
+panel only when it is that student's.
 
 ### Export
 
