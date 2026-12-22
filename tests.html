@@ -1860,6 +1860,27 @@
       eq("…the short digits are the periods", r.rows[1].period, "4");
     })();
 
+    // ---- no header: last name and first name in two columns ----
+    (function(){
+      function names(text){ return C.parseRoster(text).rows.map(function(x){ return x.name; }).join("|"); }
+      eq("a surname column and the one after it are last and first name", names("500001,Ruiz,Ana,3"), "Ana Ruiz");
+      var r = C.parseRoster("500001,Ruiz,Ana,3\n500002,Lee,Sam,4\n500003,Kim,Bo,3");
+      eq("…on every row", r.rows.map(function(x){ return x.name + " " + x.period; }).join("|"), "Ana Ruiz 3|Sam Lee 4|Bo Kim 3");
+      eq("…and says which columns", [r.guessed.last, r.guessed.first, "name" in r.guessed].join(), "column 2,column 3,false");
+      eq("a teacher's name repeated down the next column stays out",
+         names("500001,Ruiz,Garcia,3\n500002,Lee,Garcia,3\n500003,Kim,Garcia,3"), "Ruiz|Lee|Kim");
+      eq("a column of full names is the whole name", names("500001,Ana Ruiz,Spanish\n500002,Sam Lee,French"), "Ana Ruiz|Sam Lee");
+      eq("…written Last, First too", names('500001,"Ruiz, Ana",Spanish'), "Ruiz, Ana");
+      eq("a few surnames with a space are still surnames",
+         names("500001,De La Cruz,Ana\n500002,Lee,Sam\n500003,Kim,Bo"), "Ana De La Cruz|Sam Lee|Bo Kim");
+      eq("tab separated too", names("500001\tRuiz\tAna\t3"), "Ana Ruiz");
+      eq("a one-letter M/F column is not a first name", names("500001,Ruiz,F,3\n500002,Lee,M,4"), "Ruiz|Lee");
+      eq("a column filled on few rows is not one either",
+         names("500001,Ruiz,IEP\n500002,Lee,\n500003,Kim,"), "Ruiz|Lee|Kim");
+      eq("a number before the surname is still dropped",
+         names("500001,09 Ruiz,Ana\n500002,10 Lee,Sam"), "Ana Ruiz|Sam Lee");
+    })();
+
     // ---- what is rejected ----
     (function(){
       var r = P("id,name\n,Nobody\nabc,Bad Id\n7,Fine\n7,Twin");
@@ -4316,6 +4337,41 @@
     eq("…and a copy of that class's teachers",
        JSON.stringify(body.roster["1@seq.org"].teachers), JSON.stringify([ME, B]));
 
+    /* The admin can place into every class, so matching by name looks only
+       at the classes the importer teaches (the fifth argument). */
+    T.feed({ me: ADMIN, admin: true, students: [], assignments: {}, classes: {
+        theirs: { name: "Period 3", teachers: [B] }, own: { name: "Period 3", teachers: [ADMIN] },
+        none: { name: "No class yet", teachers: [B] }
+      }, roster: { "1@seq.org": { email:"1@seq.org", name:"One", classId: "theirs", teachers: [B] } } });
+    var p3 = [{ id:"9", name:"Nine", email:"9@seq.org", period:"3" }],
+        p0 = [{ id:"9", name:"Nine", email:"9@seq.org", period:"" }],
+        all = ["none", "theirs", "own"];
+    eq("a period matches the importer's class, not another teacher's of the same name",
+       T.importTargets(p3, "", "", all, ["own"]).target["9@seq.org"], "own");
+    eq("…and with none of their own it makes one", T.importTargets(p3, "", "", ["theirs"], []).target["9@seq.org"], "new:Period 3");
+    eq("…another teacher's No class yet is not used either", T.importTargets(p0, "", "", all, ["own"]).target["9@seq.org"], "new:No class yet");
+    eq("…choosing another teacher's class in the menu still works", T.importTargets(p3, "theirs", "", all, ["own"]).target["9@seq.org"], "theirs");
+    eq("…and a row with no period stays in any class the importer can place into",
+       T.importTargets([{ id:"1", name:"One", email:"1@seq.org", period:"" }], "", "", all, ["own"]).target["1@seq.org"], "theirs");
+
+    // Two classes fit the period: the one the student is in wins.
+    T.feed({ me: ME, students: [], assignments: {}, classes: {
+        i: { name: "P3 Intensive", teachers: [ME] }, s: { name: "P3 Support", teachers: [ME] },
+        one: { name: "Period 1", teachers: [ME] }, oneA: { name: "P1A", teachers: [ME] }
+      }, roster: {
+        "1@seq.org": { email:"1@seq.org", name:"One", classId: "s", teachers: [ME] },
+        "2@seq.org": { email:"2@seq.org", name:"Two", classId: "one", teachers: [ME] }
+      } });
+    var both = T.importTargets([
+      { id:"1", name:"One", email:"1@seq.org", period:"3" }, { id:"9", name:"Nine", email:"9@seq.org", period:"3" },
+      { id:"2", name:"Two", email:"2@seq.org", period:"1A" }
+    ], "", "", ["i", "s", "one", "oneA"]);
+    eq("a student already in a class that fits their period stays there", both.target["1@seq.org"], "s");
+    eq("…a new one takes the first that fits", both.target["9@seq.org"], "i");
+    eq("…and a class made for 1A still beats the Period 1 they are in", both.target["2@seq.org"], "oneA");
+    eq("…which keeps them when there is no 1A class",
+       T.importTargets([{ id:"2", name:"Two", email:"2@seq.org", period:"1A" }], "", "", ["i", "s", "one"]).target["2@seq.org"], "one");
+
     // A student who signed in before any roster row: their own doc says
     // which class they are in, and a no-period import leaves them there.
     T.feed({ me: ME, classes: CLASSES(), assignments: {}, roster: {},
@@ -4383,6 +4439,14 @@
        again.filter(function(x){ return x.col === "students" && x.id === "u1"; })[0].data.classId, "old");
     eq("…and config/class is only read when there are no classes at all",
        again.filter(function(x){ return x.col === "classes" && x.data.name === "11"; }).length, 0);
+    var other = T.migrationBody(raw, [{ id:"bn", name:"No class yet", teachers:[B] }, { id:"b3", name:"3", teachers:[B] }], ADMIN, tk, newId, 7);
+    function placed(id){ return other.filter(function(x){ return x.col === "students" && x.id === id; })[0].data; }
+    eq("another teacher's No class yet is not reused: the admin makes their own",
+       placed("u2").classId !== "bn" && JSON.stringify(placed("u2").teachers), JSON.stringify([ADMIN]));
+    eq("…nor their class named for the period", placed("u1").classId !== "b3" && JSON.stringify(placed("u1").teachers), JSON.stringify([ADMIN]));
+    var shared = T.migrationBody(raw, [{ id:"bn", name:"No class yet", teachers:[B, ADMIN] }], ADMIN, tk, newId, 7);
+    eq("…one the admin co-teaches is reused",
+       shared.filter(function(x){ return x.col === "students" && x.id === "u2"; })[0].data.classId, "bn");
     var done = {
       students: [{ id:"u1", email:"1@seq.org", classId:"k", teachers:[ADMIN] }],
       assignments: { u1: { classId:"k", teachers:[ADMIN] } }, notes: {},
@@ -7311,6 +7375,95 @@
         T.closeImport();
       });
     });
+    /* The admin's page holds every teacher's classes, so two can share a
+       name. An import goes to one the admin teaches, and a menu says whose
+       a class is. */
+    var ADM = "jhoffman@seq.org", BEA = "b@seq.org";
+    function adminWorld(extra){
+      var o = { me: ADM, admin: true, teachers: [{ email: BEA, name: "Bea T" }], assignments: {},
+        classes: {
+          theirs: { name: "Period 3", teachers: [BEA] }, own: { name: "period 3", teachers: [ADM], archived: { "roster:3@seq.org": true, u4: true } },
+          sup: { name: "P3 Support", teachers: [ADM] }, five: { name: "Period 5", teachers: [ADM] }, six: { name: "Period 6", teachers: [BEA] }
+        },
+        students: [{ uid: "u4", name: "Four", email: "4@seq.org", classId: "own", stats: {}, heard: {}, fluency: {}, totals: { n:0, r:0 }, recent: [], lastSeen: 0 }],
+        roster: {
+          "1@seq.org": { email: "1@seq.org", name: "One", classId: "sup", teachers: [ADM] },
+          "2@seq.org": { email: "2@seq.org", name: "Two", classId: "sup", teachers: [ADM] },
+          "3@seq.org": { email: "3@seq.org", name: "Three", classId: "own", teachers: [ADM] },
+          "4@seq.org": { email: "4@seq.org", name: "Four", classId: "own", teachers: [ADM] },
+          "7@seq.org": { email: "7@seq.org", name: "Seven", classId: "theirs", teachers: [BEA] }
+        } };
+      for(var k in (extra || {})) o[k] = extra[k];
+      return o;
+    }
+    function options(id){
+      return Array.prototype.map.call(document.getElementById(id).options, function(o){ return o.textContent; }).join("|");
+    }
+    guardAsync("an import's preview keeps to the importer's classes and says what changes", function(){
+      T.feed(adminWorld()); var db = fakeDb(); T.setDb(db);
+      T.openImport();
+      eq("the class menu says whose a class is, where the name doesn't",
+         options("riClass"), "the class matching their period|P3 Support|Period 3 (Bea T)|period 3 (you)|Period 5|Period 6 (Bea T)|a new class…");
+      var paste = document.getElementById("riPaste");
+      paste.value = "500001,Ruiz,Ana,3"; paste.dispatchEvent(new Event("input", { bubbles: true }));
+      eq("with no header row the preview says how two name columns were read",
+         /no header row found.*Names were read as last name, then first name\./.test(document.getElementById("riPreview").textContent), true);
+      eq("…and nothing about archived students when none are", /Archived students/.test(document.getElementById("riPreview").textContent), false);
+      paste.value = "Student ID,Name,Period\n1,One,3\n2,Two,5\n3,Three,3\n4,Four,3\n7,Seven,3\n8,Eight,6";
+      paste.dispatchEvent(new Event("input", { bubbles: true }));
+      function cells(n){
+        return Array.prototype.map.call(document.querySelectorAll("#riPreview tbody tr")[n].cells, function(c){ return c.textContent; });
+      }
+      return ticks(30).then(function(){
+        eq("a student in P3 Support stays for period 3", cells(0)[3] + " / " + cells(0)[4], "P3 Support / update");
+        eq("a row that changes class says so", cells(1)[3] + " / " + cells(1)[4], "Period 5 / moves from P3 Support");
+        eq("…in a warn pill", document.querySelectorAll("#riPreview tbody tr")[1].querySelector("td:last-child .pill").className, "pill warn");
+        eq("an archived student not signed in says so", cells(2)[4], "update · archived");
+        eq("…and a signed-in one", cells(3)[4], "already signed in · archived");
+        eq("a skipped row says neither", cells(4)[4], "in another class — skipped");
+        eq("a period only another teacher has makes the importer's own class", cells(5)[3], "Period 6 (new)");
+        var text = document.getElementById("riPreview").textContent;
+        eq("the count says how many change class", /5 students ready, 1 changing class/.test(text), true);
+        eq("one line says where to bring archived students back", /Archived students stay hidden after the import.*Manage → Archived/.test(text), true);
+        eq("a file with a header says nothing of last and first", /last name, then first/.test(text), false);
+        T.setDb(db);   // other async groups share this seam
+        document.getElementById("riGo").click();
+        return ticks(60);
+      }).then(function(){
+        function wrote(id){ return db.log.filter(function(x){ return x.col === "roster" && x.id === id; })[0].data; }
+        var made = db.log.filter(function(x){ return x.col === "classes"; });
+        eq("Import writes what the preview showed: a new Period 6, not Bea's",
+           made.map(function(x){ return x.data.name; }).join() + " " + (wrote("8@seq.org").classId === made[0].id), "Period 6 true");
+        eq("…and period 5 and period 3 as listed", wrote("2@seq.org").classId + "," + wrote("1@seq.org").classId, "five,sup");
+        T.closeImport();
+      });
+    });
+    guardAsync("the Add by student ID and class menus start from the importer's own classes", function(){
+      T.feed(adminWorld()); T.renderRoster();
+      var sel = body.querySelector("#tQuickClass");
+      eq("mine are listed first, and the first of mine is picked", options("tQuickClass") + " / " + sel.value,
+         "P3 Support|period 3 (you)|Period 5|Period 3 (Bea T)|Period 6 (Bea T) / sup");
+      var w = adminWorld();
+      w.classes = { theirs: { name: "Period 3", teachers: [BEA] } };
+      T.feed(w); T.renderRoster();
+      eq("an admin who teaches none gets a new class first, and picked",
+         options("tQuickClass") + " / " + body.querySelector("#tQuickClass").value, "a new class (“My class”)|Period 3 (Bea T) / ");
+      T.feed({ me: ME, teachers: [{ email: BEA, name: "Bea T" }], assignments: {}, students: [kid("u1", "Ana")],
+               classes: { c3: { name: "Period 3", teachers: [ME, BEA] }, c5: { name: "Period 5", teachers: [ME] } } });
+      T.renderRoster();
+      eq("a teacher with no look-alikes sees the names alone", options("tQuickClass"), "Period 3|Period 5");
+    });
+    guardAsync("Create class compares a new name with the classes I teach only", function(){
+      T.feed(adminWorld()); var db = fakeDb(); T.setDb(db); T.renderGroups();
+      function create(name){
+        body.querySelector("#tAddClass").value = name;
+        body.querySelector("#tAddClassBtn").click();
+        return body.querySelector("#tClassNote").textContent;
+      }
+      eq("my own name again is refused", create("p3 support"), "You already have a class called that.");
+      eq("another teacher's name is mine to use", create("Period 6"), "Saving…");
+      return ticks(30);
+    });
     guardAsync("giving a sequence writes every student in ONE batch", function(){
       feed({ students: [
           kid("u1", "Ana", { stats: merge(solid("red-1-say", 19), solid("red-1-cards", 18)) }),
@@ -8797,6 +8950,696 @@
         });
       });
     });
+    /* ---- a network drop must not look like an empty class ----
+       Offline, the real SDK answers a query's plain .get() with an EMPTY
+       snapshot from the cache; only a read that asks the server rejects.
+       netDb is memDb with that network: `down(path)` names the error a read
+       meets ("unavailable" or "permission-denied"), and `reads` notes where
+       each read asked. */
+    function netDb(initial, down){
+      var db = memDb(initial), real = db.collection;
+      db.reads = [];
+      function wrap(ref, path){
+        var get = ref.get, doc = ref.doc, where = ref.where;
+        ref.get = function(opts){
+          var server = !!(opts && opts.source === "server"), code = down && down(path);
+          db.reads.push(path + (server ? " server" : " cache"));
+          if(!code) return get();
+          // From the cache: a document that was read before, or an empty query.
+          if(code === "unavailable" && !server) return doc || where ? Promise.resolve({ docs: [], forEach: function(){} }) : get();
+          var e = new Error(code); e.code = code; return Promise.reject(e);
+        };
+        if(doc) ref.doc = function(id){ var d = doc(id); return wrap(d, path + "/" + (id === undefined ? d.id : id)); };
+        if(where) ref.where = function(f, op, v){ return wrap(where(f, op, v), path); };
+        return ref;
+      }
+      db.collection = function(c){ return wrap(real(c), c); };
+      return db;
+    }
+    var OPTIONAL = ["roster", "teachers", "config/class", "students/" + MEUID, "links"];
+    function netData(){
+      return { classes: { c3: cls("Period 3", [ME]) }, students: { u1: { email: "u1@seq.org", name: "Ana Ruiz", classId: "c3", teachers: [ME] } },
+               assignments: {}, roster: { "7@seq.org": { name: "Seven", classId: "c3", teachers: [ME] } }, teachers: {}, links: {} };
+    }
+    function netScene(down, extra){
+      var st = { me: ME, meUid: MEUID, admin: true, students: [kid("old1", "Old One"), kid("old2", "Old Two")], classes: { c3: cls("Period 3", [ME]) } };
+      for(var k in (extra || {})) st[k] = extra[k];
+      T.feed(st);
+      var db = netDb(netData(), down); useDb(db);
+      return db;
+    }
+    function only(path){ return function(p){ return p === path ? "unavailable" : ""; }; }
+    function outcome(p){ return p.then(function(){ return "loaded"; }, function(e){ return "rejected " + e.code; }); }
+
+    guardA("loadAll asks the server for every read", function(){
+      var db = netScene();
+      return T.loadAll(2).then(function(){
+        eq("loadAll: nine reads, every one of them asked of the server", db.reads.length + " " + db.reads.filter(function(r){ return !/ server$/.test(r); }).join(","), "9 ");
+      });
+    });
+    guardA("with the database out of reach the page keeps what it had", function(){
+      netScene(function(){ return "unavailable"; });
+      return outcome(T.loadAll(2)).then(function(o){
+        eq("loadAll: out of reach, it rejects", o, "rejected unavailable");
+        eq("…and the students on the page stay", T.studentUids().join(), "old1,old2");
+      });
+    });
+    guardA("a refused optional read still loads; a dropped one does not", function(){
+      var chain = Promise.resolve();
+      OPTIONAL.forEach(function(path){
+        chain = chain.then(function(){
+          netScene(function(p){ return p === path ? "permission-denied" : ""; });
+          return outcome(T.loadAll(2)).then(function(o){
+            eq("loadAll: " + path + " refused, it still loads", o + " " + (T.studentUids().indexOf("u1") !== -1), "loaded true");
+            netScene(only(path));
+            return outcome(T.loadAll(2));
+          }).then(function(o){
+            eq("loadAll: " + path + " dropped, it rejects and keeps the old students", o + " " + T.studentUids().join(), "rejected unavailable old1,old2");
+          });
+        });
+      });
+      return chain;
+    });
+    guardA("the backup never saves a file out of nothing", function(){
+      var db = netScene();
+      return T.fetchBackup().then(function(data){
+        eq("fetchBackup: every read asks the server", db.reads.length + " " + db.reads.filter(function(r){ return !/ server$/.test(r); }).join(","), "7 ");
+        eq("…and holds what is stored", Object.keys(data.students).join(), "u1");
+        netScene(function(){ return "unavailable"; });
+        return outcome(T.fetchBackup());
+      }).then(function(o){
+        eq("fetchBackup: out of reach, it rejects", o, "rejected unavailable");
+        netScene(only("teachers"));
+        return outcome(T.fetchBackup());
+      }).then(function(o){
+        eq("fetchBackup: a dropped teachers read rejects too", o, "rejected unavailable");
+        netScene(only("config/class"));
+        return outcome(T.fetchBackup());
+      }).then(function(o){
+        eq("…and a dropped config read", o, "rejected unavailable");
+        netScene(function(p){ return p === "teachers" || p === "config/class" ? "permission-denied" : ""; });
+        return T.fetchBackup();
+      }).then(function(data){
+        eq("fetchBackup: refused ones are saved empty", JSON.stringify([data.teachers, data.config]), "[{},{}]");
+      });
+    });
+
+    guardA("boot: couldn't check is not no", function(){
+      eq("boot: a teacher loads the class", T.bootScreen(true, false), "load");
+      eq("boot: a clear no is Not this account", T.bootScreen(false, false), "denied");
+      eq("boot: couldn't check is Couldn't load the class", T.bootScreen(false, true), "down");
+      var A = window.EIAuth, resolve = A._internals.resolveTeacher;
+      function ask(answer){
+        var d = answer === null ? null : { collection: function(){ return { doc: function(){ return { get: function(){
+          if(typeof answer === "boolean") return Promise.resolve({ exists: answer });
+          var e = new Error(answer); e.code = answer; return Promise.reject(e);
+        } }; } }; } };
+        return resolve({ email: "new@seq.org" }, function(){ return Promise.resolve(d); }).then(function(t){ return t + " " + A.teacherUnknown(); });
+      }
+      return ask("unavailable").then(function(r){
+        eq("resolveTeacher: a dropped read is not a teacher, and unknown", r, "false true");
+        return ask(true);
+      }).then(function(r){
+        eq("…an answer clears the unknown", r, "true false");
+        return ask(false);
+      }).then(function(r){
+        eq("…no teachers doc is a real no", r, "false false");
+        return ask("permission-denied");
+      }).then(function(r){
+        eq("…so is a refusal", r, "false false");
+        return ask(null);
+      }).then(function(r){
+        eq("…no database at all is unknown", r, "false true");
+      });
+    });
+
+    /* A write that worked, then a reload that didn't: say both. Only the
+       students list is out of reach, so every write lands. */
+    var RELOAD = ", but this page couldn’t reload. Press Refresh";
+    function typeRoster(){
+      T.openImport();
+      var paste = document.getElementById("riPaste");
+      paste.value = "Student ID,Name\n828758,Ana Ruiz\n828759,Sam Lee"; paste.dispatchEvent(new Event("input", { bubbles: true }));
+      return wait().then(function(){ document.getElementById("riGo").click(); return wait(); });
+    }
+    function quickNoteText(){ var n = body.querySelector("#tQuickNote"); return n ? n.textContent : "(no note drawn)"; }
+    guardA("Import: written, but the reload failed", function(){
+      var db = netScene(only("students"));
+      return typeRoster().then(function(){
+        eq("Import: both rows were written", !!db.data.roster["828758@seq.org"] && !!db.data.roster["828759@seq.org"], true);
+        eq("Import: …and the page says so, not nothing", quickNoteText(), "Imported 2 students" + RELOAD + " to see them.");
+        eq("…with the dialog closed", !!document.querySelector(".riBox"), false);
+        netScene(only("students"), { students: [] });
+        return typeRoster();
+      }).then(function(){
+        eq("Import: said on a dashboard with no students yet too", /Get started/.test(body.textContent) + " " + quickNoteText(), "true Imported 2 students" + RELOAD + " to see them.");
+        T.closeImport();
+      });
+    });
+    function typeId(){
+      T.renderRoster();
+      body.querySelector("#tQuickId").value = "828758";
+      body.querySelector("#tQuickBtn").click();
+      return wait();
+    }
+    guardA("Quick add: written, but the reload failed", function(){
+      var db = netScene(only("students"));
+      return typeId().then(function(){
+        eq("Add by ID: the row was written", !!db.data.roster["828758@seq.org"], true);
+        eq("Add by ID: …and it says Added, not Nothing added", quickNoteText(), "Added 1 student" + RELOAD + " to see them.");
+        eq("…with the button on again", body.querySelector("#tQuickBtn").disabled, false);
+        netScene();
+        var bad = memDb(netData(), function(){ return true; }); useDb(bad);
+        return typeId();
+      }).then(function(){
+        eq("Add by ID: a write that failed says what it always did", quickNoteText(), "Nothing added — check the network and try again.");
+      });
+    });
+    guardA("Add test student: written, but the reload failed", function(){
+      var db = netScene(only("students"));
+      T.renderRoster();
+      body.querySelector("#tTestAdd").click();
+      return wait().then(function(){
+        eq("Add test student: written", !!db.data.assignments[MEUID], true);
+        eq("Add test student: …and it says so", body.querySelector("#tTestNote").textContent, "Added" + RELOAD + " to see the test student.");
+      });
+    });
+    guardA("Remove from roster: written, but the reload failed", function(){
+      var row = { name: "Ana Ruiz", id: "1", classId: "c3", teachers: [ME] };
+      netScene(only("students"), { students: [kid("u1", "Ana Ruiz")], roster: { "u1@seq.org": clone(row) } });
+      var db = netDb({ classes: { c3: cls("Period 3", [ME]) }, roster: { "u1@seq.org": row } }, only("students")); useDb(db);
+      T.open("u1"); T.renderDetail();
+      body.querySelector("#tRosterOut").click();
+      return wait().then(function(){
+        eq("Remove from roster: …says it was removed", (body.querySelector("#tRosterNote") || {}).textContent, "Removed" + RELOAD + ".");
+      });
+    });
+    guardA("leaving a class: written, but the reload failed", function(){
+      var two = cls("Period 3", [ME, "b@seq.org"]);
+      T.feed({ me: ME, meUid: MEUID, students: [], classes: { c3: clone(two) } });
+      var db = netDb({ classes: { c3: two } }, only("students")); useDb(db);
+      T.renderGroups();
+      body.querySelector('[data-unco="c3|' + ME + '"]').click();
+      return wait().then(function(){
+        eq("Leaving a class: written", db.data.classes.c3.teachers.join(), "b@seq.org");
+        eq("Leaving a class: …and it says so", body.querySelector("#tClassNote").textContent, "Saved" + RELOAD + ".");
+      });
+    });
+
+    /* The upkeep's own reload. `links` is read by loadAll alone, so dropping
+       its second read lets the first load and the write through. */
+    function secondReadDrops(){ var n = 0; return function(p){ return p === "links" && ++n > 1 ? "unavailable" : ""; }; }
+    guardA("upkeep: written, but its reload failed", function(){
+      var db = netScene(secondReadDrops());
+      return outcome(T.loadAll()).then(function(o){
+        eq("maintain: the self-heal write landed", !!db.data.roster["u1@seq.org"], true);
+        eq("maintain: …its reload dropped, the dashboard still loads", o, "loaded");
+        eq("…with what the first read found", T.studentUids().indexOf("u1") !== -1, true);
+      });
+    });
+    guardA("sharing with a linked co-teacher: written, but its reload failed", function(){
+      T.feed({ me: ME, meUid: MEUID, students: [], classes: {} });
+      var mineC = cls("Period 3", [ME]); mineC.createdBy = ME;
+      var db = netDb({ classes: { c3: mineC }, teachers: { "b@seq.org": {} },
+                       links: { l1: { teachers: [ME, "b@seq.org"], from: ME, accepted: true } } }, secondReadDrops());
+      useDb(db);
+      return outcome(T.loadAll()).then(function(o){
+        eq("shareWithLinked: the partner was written", db.data.classes.c3.teachers.join(), ME + ",b@seq.org");
+        eq("shareWithLinked: …its reload dropped, the dashboard still loads", o, "loaded");
+      });
+    });
+    guardA("an error note after an import or quick add is brought into view", function(){
+      var real = Element.prototype.scrollIntoView, seen = [];
+      Element.prototype.scrollIntoView = function(o){ seen.push(this.id + " " + (o && o.block)); };
+      function done(){ Element.prototype.scrollIntoView = real; }
+      netScene(only("students"));
+      return typeRoster().then(function(){
+        eq("Import: the error note is scrolled to", seen.join(), "tQuickNote center");
+        seen = []; netScene(only("students"));
+        return typeId();
+      }).then(function(){
+        eq("Add by ID: …the same", seen.join(), "tQuickNote center");
+        seen = []; netScene();
+        return typeId();
+      }).then(function(){
+        eq("Add by ID: a good note leaves the page where it is", seen.join(), "");
+        done();
+      }, function(e){ done(); throw e; });
+    });
+
+    /* ---- archive across classes ----
+       Archiving is kept on the class, and a student can be moved to another
+       one afterwards: Unarchive has to reach the class that holds the key. */
+    function page(initial, extra, fail){
+      var db = memDb(merge({ classes: { c3: cls("Period 3", [ME]), c5: cls("Period 5", [ME]) } }, initial), fail);
+      T.feed(merge({ me: ME, meUid: MEUID, students: [kid("u1", "Ana Ruiz"), kid("u2", "Ben Ortiz")],
+                     classes: { c3: cls("Period 3", [ME]), c5: cls("Period 5", [ME]) } }, extra));
+      useDb(db);
+      return db;
+    }
+    var PK = "roster:u1@seq.org";
+    function moved(to, arch3, arch5){
+      var a = cls("Period 3", [ME]), b = cls("Period 5", [ME]), u1 = kid("u1", "Ana Ruiz");
+      a.archived = arch3; b.archived = arch5 || {}; u1.classId = to;
+      return { students: [u1, kid("u2", "Ben Ortiz")], classes: { c3: a, c5: b } };
+    }
+    function arch(w){ return w.col + "/" + w.id + " " + JSON.stringify(w.data.archived); }
+    function held3(){ return JSON.stringify(T.peek("classes", "c3").archived); }
+    guardA("Unarchive clears the key in the class the student was moved out of", function(){
+      var held = { u1: true, u2: true }; held[PK] = true;
+      var db = page({}, moved("c5", held));
+      eq("(the scene) she is hidden", T.studentUids().join(), "");
+      return T.setArchived(T.studentByUid("u1"), false).then(function(){
+        eq("one batch", db.ops, 1);
+        eq("false in the old class for both keys, nobody else's, and in the current class as before",
+           db.log.map(arch).sort().join(" | "),
+           'classes/c3 {"u1":false,"' + PK + '":false} | classes/c5 {"u1":false,"' + PK + '":false}');
+        eq("…as merges", db.log.every(function(w){ return w.opts && w.opts.merge; }), true);
+        eq("she is back", T.studentUids().join(), "u1");
+      });
+    });
+    guardA("…and Archive still writes only the current class", function(){
+      var db = page({}, moved("c5", {}));
+      return T.setArchived(T.studentByUid("u1"), true).then(function(){
+        eq("one class, one key", db.log.map(arch).join(" | "), 'classes/c5 {"u1":true}');
+      });
+    });
+    guardA("a failed Unarchive puts every class's map back", function(){
+      var here = {}; here[PK] = true;
+      var db = page({}, moved("c5", { u1: true }, here), function(){ return true; });
+      return T.setArchived(T.studentByUid("u1"), false).then(function(){ eq("(it should have failed)", true, false); }, function(){
+        eq("nothing landed", db.log.length, 0);
+        eq("the old class holds her key again", held3(), '{"u1":true}');
+        eq("…and the current one", JSON.stringify(T.peek("classes", "c5").archived), '{"' + PK + '":true}');
+        eq("…so she is still hidden", T.studentUids().indexOf("u1"), -1);
+      });
+    });
+    guardA("a student in no class can be unarchived where their key is held", function(){
+      var db = page({}, moved("", { u1: true }));
+      T.open("u1"); T.renderDetail();
+      var b = body.querySelector("#tArchive");
+      eq("their page offers Unarchive", b && b.textContent, "Unarchive");
+      b.click();
+      return wait().then(function(){
+        eq("false in that class", db.log.map(arch).join(" | "), 'classes/c3 {"u1":false}');
+        eq("…and they are back", T.studentUids().indexOf("u1") !== -1, true);
+        eq("with no class and no key there is nothing to press", !!body.querySelector("#tArchive"), false);
+        return T.setArchived(T.studentByUid("u1"), true);
+      }).then(function(){ eq("(archiving with no class should be refused)", true, false); }, function(e){
+        eq("archiving with no class is refused", e.message, "not in a class");
+      });
+    });
+
+    /* ---- the note a co-teacher changed ----
+       `stored` is what the database holds, "Old." what this page loaded. */
+    var CLASH = "Not saved. Another teacher changed this note after this page loaded.";
+    function noteScene(stored, loaded, read, fail){
+      var notes = stored === null ? {} : { u1: { text: stored, classId: "c3", teachers: [ME] } };
+      // The students are stored too, so a Refresh reads them back.
+      var students = {};
+      ["u1", "u2"].forEach(function(id){ students[id] = { email: id + "@seq.org", name: id, classId: "c3", teachers: [ME] }; });
+      var db = page({ notes: notes, students: students }, { notes: loaded === null ? {} : { u1: { text: loaded } } }, fail);
+      if(read){
+        var base = db.collection;
+        db.collection = function(c){
+          var col = base(c), doc = col.doc;
+          if(c === "notes") col.doc = function(id){ var d = doc(id); d.get = function(){ var e = new Error("x"); e.code = read; return Promise.reject(e); }; return d; };
+          return col;
+        };
+      }
+      T.open("u1"); T.renderDetail(); body.querySelector("#stab-notes").click();
+      return db;
+    }
+    function q(id){ return body.querySelector("#" + id); }
+    function type(v){ var b = q("tNote"); b.focus(); b.value = v; b.dispatchEvent(new Event("input")); b.dispatchEvent(new Event("change")); }
+    function noteWrites(db){ return db.log.filter(function(w){ return w.col === "notes"; }).map(function(w){ return w.data.text; }); }
+    function shown(){ return [q("tNoteSave").hidden, q("tNoteBoth").hidden, q("tNoteMine").hidden, q("tNoteTheirsBox").hidden].join(" "); }
+    var ASKING = "true false false false", PLAIN = "false true true true";
+    var THEIRS = "<b>Theirs.</b>\nSecond line";
+
+    guardA("a note a co-teacher changed is not written over", function(){
+      var db = noteScene(THEIRS, "Old.");
+      type("Mine.");
+      return wait().then(function(){
+        eq("nothing written", noteWrites(db).length, 0);
+        eq("it says why", q("tNoteNote").textContent + " / " + q("tNoteNote").className, CLASH + " / saveNote err");
+        eq("…and shows their note, as text, line breaks kept", q("tNoteTheirs").textContent, THEIRS);
+        eq("…with no tags made from it", q("tNoteTheirs").children.length, 0);
+        eq("…labelled as theirs, only while it shows", q("tNoteTheirsBox").firstChild.textContent + " " + (q("tNoteTheirs").offsetParent !== null), "Their note: true");
+        eq("Keep both and Use only mine stand in for Save note", shown(), ASKING);
+        eq("…real buttons", q("tNoteBoth").tagName + " " + q("tNoteBoth").textContent + " / " + q("tNoteMine").textContent, "BUTTON Keep both / Use only mine");
+        eq("the box keeps what was typed, and its focus", q("tNote").value + " " + (document.activeElement === q("tNote")), "Mine. true");
+        eq("the page's copy is now theirs", T.noteOf("u1"), THEIRS);
+        eq("and leaving the tab would ask", T.noteUnsaved(), true);
+        type("Mine, longer.");
+        return wait();
+      }).then(function(){
+        eq("leaving the box again writes nothing", noteWrites(db).length, 0);
+        eq("…and the clash is still up", q("tNoteNote").textContent + " " + shown(), CLASH + " " + ASKING);
+        T.renderDetail();
+        eq("a redraw keeps it", q("tNoteNote").textContent + " " + shown() + " " + q("tNote").value, CLASH + " " + ASKING + " Mine, longer.");
+        eq("…their note too", q("tNoteTheirs").textContent, THEIRS);
+      });
+    });
+    guardA("Keep both saves their note, a blank line, then the box", function(){
+      var db = noteScene("Theirs.", "Old.");
+      type("Mine.");
+      return wait().then(function(){
+        q("tNoteBoth").focus(); q("tNoteBoth").click();
+        eq("focus goes to the button that takes its place", document.activeElement && document.activeElement.id, "tNoteSave");
+        return wait();
+      }).then(function(){
+        eq("one write", noteWrites(db).join("|"), "Theirs.\n\nMine.");
+        eq("…the box shows it", q("tNote").value, "Theirs.\n\nMine.");
+        eq("…and it is settled", q("tNoteNote").textContent + " " + shown() + " " + T.noteUnsaved(), "Saved. " + PLAIN + " false");
+      });
+    });
+    guardA("Use only mine saves the box", function(){
+      var db = noteScene("Theirs.", "Old.");
+      type("Mine.");
+      return wait().then(function(){
+        q("tNoteMine").click();
+        return wait();
+      }).then(function(){
+        eq("one write, of mine", noteWrites(db).join("|"), "Mine.");
+        eq("…and it is settled", q("tNoteNote").textContent + " " + shown() + " " + T.noteUnsaved(), "Saved. " + PLAIN + " false");
+      });
+    });
+    guardA("a third change is caught again", function(){
+      var db = noteScene("Theirs.", "Old.");
+      type("Mine.");
+      return wait().then(function(){
+        db.data.notes.u1.text = "Third.";
+        q("tNoteMine").click();
+        return wait();
+      }).then(function(){
+        eq("still nothing written", noteWrites(db).length, 0);
+        eq("…and the newest note is shown", q("tNoteTheirs").textContent + " " + shown(), "Third. " + ASKING);
+      });
+    });
+    guardA("a box typed to match their note has nothing to settle", function(){
+      var db = noteScene("Theirs.", "Old.");
+      type("Mine.");
+      return wait().then(function(){
+        type("Theirs.");
+        return wait();
+      }).then(function(){
+        eq("the clash is over, nothing written", shown() + " " + noteWrites(db).length + " " + T.noteUnsaved(), PLAIN + " 0 false");
+        eq("…and nothing is claimed unsaved", q("tNoteNote").textContent, "");
+      });
+    });
+    guardA("no clash when nothing of a co-teacher's would be lost", function(){
+      var cases = [["Old.", "Old.", "the stored note is the one this page loaded"],
+                   ["  \n ", "Old.", "the stored note is blank"],
+                   [null, "Old.", "there is no stored note"],
+                   ["Mine.", "Old.", "the stored note is what is being saved"]];
+      return cases.reduce(function(chain, c){
+        return chain.then(function(){
+          T.reset();
+          var db = noteScene(c[0], c[1]);
+          type("Mine.");
+          return wait().then(function(){
+            eq("written when " + c[2], noteWrites(db).join("|") + " " + shown(), "Mine. " + PLAIN);
+          });
+        });
+      }, Promise.resolve());
+    });
+    /* A second save that starts while the first is still reading, and reads
+       after the first has finished: the second read of the note (or read `n`)
+       is held until `db.release()`. */
+    function holdRead(db, n){
+      var base = db.collection, reads = 0;
+      db.collection = function(c){
+        var col = base(c), doc = col.doc;
+        if(c === "notes") col.doc = function(id){
+          var d = doc(id), get = d.get;
+          d.get = function(){
+            return ++reads !== (n || 2) ? get() : new Promise(function(done){ db.release = function(){ done(get()); }; });
+          };
+          return d;
+        };
+        return col;
+      };
+    }
+    guardA("two quick saves by one teacher do not clash", function(){
+      var db = noteScene("Old.", "Old.");
+      holdRead(db);
+      type("First.");
+      type("First. Second.");
+      return wait().then(function(){
+        eq("(the scene) the first is written, the second still reading", noteWrites(db).join("|"), "First.");
+        db.release();
+        return wait();
+      }).then(function(){
+        eq("both written, in order", noteWrites(db).join("|"), "First.|First. Second.");
+        eq("…and saved", q("tNoteNote").textContent + " " + shown(), "Saved. " + PLAIN);
+      });
+    });
+    guardA("a save still on its way when a clash lands writes nothing", function(){
+      var db = noteScene("Theirs.", "Old.");
+      holdRead(db);
+      type("First.");
+      type("First. Second.");
+      return wait().then(function(){
+        db.release();
+        return wait();
+      }).then(function(){
+        eq("nothing written", noteWrites(db).join("|"), "");
+        eq("…the clash is up, with the later text kept", q("tNoteTheirs").textContent + " " + shown() + " " + q("tNote").value,
+           "Theirs. " + ASKING + " First. Second.");
+      });
+    });
+    /* ---- Refresh ----
+       It puts a co-teacher's newer note into the page while the box still
+       shows the draft, so the page's copy is not what the teacher has seen. */
+    function refresh(){ T.refresh(); return wait(); }
+    function offline(){
+      var f = function(kind, col){ return f.on && col === "notes"; };
+      f.on = true;
+      return f;
+    }
+    guardA("a Refresh under a draft whose save failed does not let it write over a newer note", function(){
+      var off = offline(), db = noteScene("Old.", "Old.", null, off);
+      type("Mine.");
+      return wait().then(function(){
+        eq("(the scene) the save failed", noteWrites(db).length + " " + T.noteUnsaved(), "0 true");
+        off.on = false;
+        db.data.notes.u1.text = "Theirs.";
+        return refresh();
+      }).then(function(){
+        eq("(the scene) the page holds theirs, the box the draft", T.noteOf("u1") + " " + q("tNote").value, "Theirs. Mine.");
+        q("tNoteSave").click();
+        return wait();
+      }).then(function(){
+        eq("nothing written", noteWrites(db).length, 0);
+        eq("…theirs is shown, to be answered", q("tNoteTheirs").textContent + " " + shown() + " " + q("tNote").value, "Theirs. " + ASKING + " Mine.");
+      });
+    });
+    guardA("…nor after a failed save of a box nobody had typed in", function(){
+      var off = offline(), db = noteScene("Old.", "Old.", null, off);
+      q("tNoteSave").click();
+      return wait().then(function(){
+        off.on = false;
+        db.data.notes.u1.text = "Theirs.";
+        return refresh();
+      }).then(function(){
+        q("tNoteSave").click();
+        return wait();
+      }).then(function(){
+        eq("nothing written", noteWrites(db).length + " " + shown(), "0 " + ASKING);
+      });
+    });
+    guardA("a Refresh while a save is in flight does not let it write over a newer note", function(){
+      var db = noteScene("Old.", "Old.");
+      holdRead(db, 1);
+      type("Mine.");
+      return wait().then(function(){
+        db.data.notes.u1.text = "Theirs.";
+        return refresh();
+      }).then(function(){
+        db.release();
+        return wait();
+      }).then(function(){
+        eq("nothing written", noteWrites(db).length, 0);
+        eq("…theirs is shown", q("tNoteTheirs").textContent + " " + shown() + " " + q("tNote").value, "Theirs. " + ASKING + " Mine.");
+      });
+    });
+    guardA("a Refresh with no draft, then an edit, saves", function(){
+      var db = noteScene("Old.", "Old.");
+      db.data.notes.u1.text = "Theirs.";
+      return refresh().then(function(){
+        eq("(the scene) the box shows theirs", q("tNote").value, "Theirs.");
+        type("Theirs. And mine.");
+        return wait();
+      }).then(function(){
+        eq("written", noteWrites(db).join("|") + " " + shown(), "Theirs. And mine. " + PLAIN);
+      });
+    });
+    guardA("Use only mine answers the note a Refresh put on screen", function(){
+      var db = noteScene("Theirs.", "Old.");
+      type("Mine.");
+      return wait().then(function(){
+        db.data.notes.u1.text = "Third.";
+        return refresh();
+      }).then(function(){
+        eq("(the scene) the clash now shows the newest", q("tNoteTheirs").textContent + " " + shown(), "Third. " + ASKING);
+        q("tNoteMine").click();
+        return wait();
+      }).then(function(){
+        eq("one write, of mine", noteWrites(db).join("|") + " " + shown(), "Mine. " + PLAIN);
+        eq("…and the label has gone with their note", q("tNoteTheirsBox").hidden && q("tNoteTheirsBox").offsetHeight, 0);
+      });
+    });
+    guardA("words typed during a save go on from what it saved", function(){
+      var off = offline(), db = noteScene("Old.", "Old.", null, off);
+      off.on = false;
+      holdRead(db, 1);
+      type("First.");
+      return wait().then(function(){
+        var b = q("tNote"); b.value = "First. More."; b.dispatchEvent(new Event("input"));
+        db.release();
+        return wait();
+      }).then(function(){
+        off.on = true;
+        q("tNoteSave").click();
+        return wait();
+      }).then(function(){
+        off.on = false;
+        q("tNoteSave").click();
+        return wait();
+      }).then(function(){
+        // The failed write is now the last one handed over, so only the draft's base knows "First." is this teacher's.
+        eq("this teacher's own saved words are not a co-teacher's", noteWrites(db).join("|") + " " + shown(), "First.|First. More. " + PLAIN);
+      });
+    });
+    guardA("a note read the rules refuse leaves the write to go on as before", function(){
+      var db = noteScene("Theirs.", "Old.", "permission-denied");
+      type("Mine.");
+      return wait().then(function(){
+        eq("written", noteWrites(db).join("|"), "Mine.");
+      });
+    });
+    guardA("a note read that fails writes nothing", function(){
+      var db = noteScene("Theirs.", "Old.", "unavailable");
+      type("Mine.");
+      return wait().then(function(){
+        eq("nothing written", noteWrites(db).length, 0);
+        eq("…the network line, the text kept", q("tNoteNote").textContent + " " + q("tNote").value,
+           "Didn't save — check the network and try again. Mine.");
+      });
+    });
+    guardA("a joined note that is too long is refused, not cut", function(){
+      var theirs = new Array(601).join("a"), mine = new Array(501).join("b"), both = theirs + "\n\n" + mine;
+      var long = "Too long by " + (both.length - T.NOTE_MAX) + " characters. Shorten it, then press Save note.";
+      var db = noteScene(theirs, "Old.");
+      type(mine);
+      return wait().then(function(){
+        q("tNoteBoth").click();
+        return wait();
+      }).then(function(){
+        eq("nothing written", noteWrites(db).length, 0);
+        eq("it says by how much", q("tNoteNote").textContent + " / " + q("tNoteNote").className, long + " / saveNote err");
+        eq("the box holds every character", q("tNote").value === both, true);
+        eq("…with Save note back", shown(), PLAIN);
+        eq("…and it counts as unsaved", T.noteUnsaved(), true);
+        q("tNoteSave").click();
+        T.renderDetail();
+        eq("Save note says the same, and a redraw keeps the text", q("tNoteNote").textContent + " " + (q("tNote").value === both), long + " true");
+        type(both.slice(both.length - T.NOTE_MAX));
+        return wait();
+      }).then(function(){
+        eq("shortened, it saves", noteWrites(db).join("").length, T.NOTE_MAX);
+      });
+    });
+    guardA("a clash that lands after the teacher moved on draws nothing into the other page", function(){
+      var db = noteScene("Theirs.", "Old.");
+      type("Mine.");
+      T.open("u2"); T.renderDetail();
+      return wait().then(function(){
+        eq("nothing written", noteWrites(db).length, 0);
+        eq("Ben's panel is as it was", q("tNoteNote").textContent + "|" + q("tNoteTheirs").textContent + "|" + shown() + "|" + q("tNote").value, "||" + PLAIN + "|");
+        T.open("u1"); T.renderDetail();
+        eq("Ana's shows it when opened again", q("tNoteNote").textContent + " " + shown() + " " + q("tNote").value, CLASH + " " + ASKING + " Mine.");
+      });
+    });
+    guardA("deleting the student drops their clash", function(){
+      noteScene("Theirs.", "Old.");
+      T.feed({ me: ME, meUid: MEUID, admin: true, students: [kid("u1", "Ana Ruiz")], notes: { u1: { text: "Old." } }, classes: { c3: cls("Period 3", [ME]) } });
+      T.open("u1"); T.renderDetail();
+      type("Mine.");
+      return wait().then(function(){
+        eq("(the scene) a clash is up", shown(), ASKING);
+        return T.deleteStudent(T.studentByUid("u1"));
+      }).then(function(){
+        eq("nothing is left to warn about", T.noteUnsaved(), false);
+      });
+    });
+
+    /* ---- deleting a class that is not empty any more ----
+       The page was loaded while Period 9 was empty; `since` is what arrived
+       in the database afterwards. */
+    function delScene(since){
+      var classes = { c3: cls("Period 3", [ME]), c9: cls("Period 9", [ME]) };
+      var db = page(merge({ classes: clone(classes) }, since), { students: [], classes: classes });
+      T.switchView("groups");
+      return db;
+    }
+    function del9(){ return body.querySelector('[data-delclass="c9"]'); }
+    function row(email){ return { name: email, id: "1", importedAt: 1, classId: "c9", teachers: [ME] }; }
+    guardA("a class that is still empty is deleted", function(){
+      var db = delScene({});
+      del9().click();
+      return wait().then(function(){
+        eq("deleted", db.tried.join(), "delete classes/c9");
+        eq("…and gone from the page", body.querySelectorAll(".clsCard").length, 1);
+      });
+    });
+    guardA("a class somebody has joined since the page loaded is kept", function(){
+      var cases = [
+        [{ roster: { "p@seq.org": row("p@seq.org") } }, "Period 9 has 1 student now."],
+        [{ roster: { "p@seq.org": row("p@seq.org"), "q@seq.org": row("q@seq.org") } }, "Period 9 has 2 students now."],
+        [{ assignments: { "other-uid": { test: true, classId: "c9", teachers: [ME, "o@seq.org"] } },
+           classes: { c3: cls("Period 3", [ME]), c9: cls("Period 9", [ME, "o@seq.org"]) } }, "Another teacher’s test student is in Period 9."],
+        [{ assignments: { "me-uid": { test: true, classId: "c9", teachers: [ME] } } }, "Your test student is in Period 9 now."]
+      ];
+      return cases.reduce(function(chain, c){
+        return chain.then(function(){
+          T.reset();
+          var db = delScene(c[0]);
+          del9().click();
+          return wait().then(function(){
+            eq("nothing deleted: " + c[1], db.tried.join(), "");
+            eq("…and the redrawn page says so", (body.querySelector("#tClassNote") || {}).textContent, "Not deleted. " + c[1]);
+          });
+        });
+      }, Promise.resolve());
+    });
+    guardA("a test student left by a teacher who is off the class does not keep it", function(){
+      var db = delScene({ assignments: { "other-uid": { test: true, classId: "c9", teachers: [ME, "o@seq.org"] } } });
+      del9().click();
+      return wait().then(function(){
+        eq("deleted", !!(db.data.classes || {}).c9 + " " + body.querySelectorAll(".clsCard").length, "false 1");
+      });
+    });
+    guardA("a class already deleted elsewhere just goes from the page", function(){
+      var db = delScene({ classes: { c3: cls("Period 3", [ME]) } });
+      del9().click();
+      return wait().then(function(){
+        eq("nothing written", db.tried.join(), "");
+        eq("…redrawn without it, with no message", body.querySelectorAll(".clsCard").length + " " + body.querySelector("#tClassNote").textContent, "1 ");
+      });
+    });
+    guardA("a class is not deleted when the page can't be loaded again", function(){
+      var db = delScene({});
+      window.EIAuth.db = function(){ return Promise.reject(new Error("offline")); };
+      del9().click();
+      return wait().then(function(){
+        eq("nothing deleted", db.tried.join(), "");
+        eq("…it says so, and Delete can be pressed again", body.querySelector("#tClassNote").textContent + " " + del9().disabled,
+           "Didn't save — check the network and try again. false");
+      });
+    });
+
     chain = chain.then(function(){
       lsClear();
       try{ if(savedKey === null) sessionStorage.removeItem(KEY); else sessionStorage.setItem(KEY, savedKey); }catch(e){}

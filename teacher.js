@@ -234,17 +234,38 @@
   function placeableClasses(){
     return allClasses().filter(function(id){ return admin || teachesClass(id); });
   }
+  /* A class's name in a menu. It says whose the class is when the name
+     can't: one I don't teach, or one that shares its name with another in
+     the same list. The admin's list holds every teacher's "Period 3".
+     Plain text: escape it where it goes into HTML. */
+  function classLabel(id, list){
+    var name = className(id), c = classes[id];
+    if(!c) return name;
+    var mine = teachesClass(id);
+    var twin = list.some(function(o){ return o !== id && low(className(o)) === low(name); });
+    if(mine && !twin) return name;
+    var who = mine ? "you" : c.teachers.map(teacherName).join(", ");
+    return who ? name + " (" + who + ")" : name;
+  }
   function classOptions(selected, list, none){
+    list = list || placeableClasses();
     return (none ? '<option value=""' + (selected ? "" : " selected") + ">" + esc(none) + "</option>" : "") +
-      (list || placeableClasses()).map(function(id){
-        return '<option value="' + esc(id) + '"' + (id === selected ? " selected" : "") + ">" + esc(className(id)) + "</option>";
+      list.map(function(id){
+        return '<option value="' + esc(id) + '"' + (id === selected ? " selected" : "") + ">" + esc(classLabel(id, list)) + "</option>";
       }).join("");
   }
 
   /* ---------------- boot ---------------- */
+  /* Pure: what boot shows a signed-in account. "down" is the panel in the
+     catch below: the teacher list couldn't be read, and telling a teacher
+     "Not this account" for that sends them off to switch accounts. */
+  function bootScreen(isTeacher, unknown){ return isTeacher ? "load" : unknown ? "down" : "denied"; }
+
   EIAuth.ready().then(function(user){
     if(!user) return;
-    if(!EIAuth.isTeacher()){
+    var screen = bootScreen(EIAuth.isTeacher(), !!(EIAuth.teacherUnknown && EIAuth.teacherUnknown()));
+    if(screen === "down") throw new Error("couldn't check the teacher list");
+    if(screen === "denied"){
       EIAuth.unlock();
       $("tSub").textContent = "";
       $("tBody").innerHTML =
@@ -284,6 +305,14 @@
     return admin ? db.collection(col) : db.collection(col).where("teachers", "array-contains", me);
   }
 
+  /* Every read the dashboard and the backup are built from asks the SERVER.
+     With the database out of reach a query's plain .get() does not fail: it
+     answers, empty, from the local cache. A dropped network then looked like
+     a class with nobody in it: "No students have signed in yet", a backup
+     with nothing in it, and a roster import that moved everyone out of their
+     class. Asked of the server, the read rejects instead. */
+  var FROM_SERVER = { source: "server" };
+
   /* `pass` counts the maintenance reloads in one chain (see maintain):
      every outside caller starts at 0, so migration and self-heal run on
      every load and refresh, and stop after two passes whatever happens. */
@@ -293,30 +322,31 @@
       db = d;
       if(!db) throw new Error("no db");
       return Promise.all([
-        mine("students").get(),
-        mine("assignments").get(),
-        mine("classes").get(),
+        mine("students").get(FROM_SERVER),
+        mine("assignments").get(FROM_SERVER),
+        mine("classes").get(FROM_SERVER),
         // Teacher-only, by firestore.rules. A student reading this
         // collection gets nothing, which is the point of it existing
         // separately from assignments/{uid} — see the rules file.
-        mine("notes").get(),
+        mine("notes").get(FROM_SERVER),
         /* Its own catch. Every other collection failing means the
-           dashboard is broken; this one failing means the roster rules
-           have not been published yet, which is a state the site is
-           designed to survive — see firestore.rules. */
-        mine("roster").get().catch(function(){ return null; }),
+           dashboard is broken; this one being REFUSED means the roster
+           rules have not been published yet, which is a state the site is
+           designed to survive — see firestore.rules. The same for the
+           reads below: a refusal is an answer, any other failure isn't
+           (ifRefused). */
+        mine("roster").get(FROM_SERVER).catch(ifRefused(null)),
         // Any teacher may list these: the co-teacher picker shows names.
-        db.collection("teachers").get().catch(function(){ return null; }),
+        db.collection("teachers").get(FROM_SERVER).catch(ifRefused(null)),
         // The old shared periods doc, read only to migrate it.
-        admin ? db.collection("config").doc("class").get().catch(function(){ return null; }) : null,
+        admin ? db.collection("config").doc("class").get(FROM_SERVER).catch(ifRefused(null)) : null,
         // The teacher's own record, which is their test student's practice
-        // (see "The test student"). Always readable by its owner; a failure
-        // only means the test student shows no practice.
-        meUid ? db.collection("students").doc(meUid).get().catch(function(){ return null; }) : null,
+        // (see "The test student").
+        meUid ? db.collection("students").doc(meUid).get(FROM_SERVER).catch(ifRefused(null)) : null,
         /* Linked co-teachers: only the links that name me, admin included.
-           Its own catch, like the roster's: until the links rule is
-           published this fails, and the dashboard simply shows no links. */
-        db.collection("links").where("teachers", "array-contains", me).get().catch(function(){ return null; })
+           Until the links rule is published this is refused, and the
+           dashboard simply shows no links. */
+        db.collection("links").where("teachers", "array-contains", me).get(FROM_SERVER).catch(ifRefused(null))
       ]);
     }).then(function(snaps){
       teacherDocs = [];
@@ -414,7 +444,8 @@
      config/class listed the period names. Each distinct period becomes a
      class owned by the admin; every document without a classId gets its
      student's class and the period field is deleted; a student with no
-     period goes to a class called "No class yet"; and the first time
+     period goes to a class called "No class yet" (the admin's own, never
+     another teacher's of that name); and the first time
      there are no classes at all, every name in config/class becomes a
      class too, even an empty one. The admin then shares classes with
      co-teachers or moves students.
@@ -439,7 +470,11 @@
     adminAddr = low(adminAddr);
     teachersKnown = teachersKnown || {};
     var out = [], byName = {};
-    (classList || []).forEach(function(c){ if(!byName[c.name]) byName[c.name] = c; });
+    // Only a class of the admin's own is reused by name: another teacher's
+    // "No class yet" (or "3") is theirs, not a place for unplaced students.
+    (classList || []).forEach(function(c){
+      if((c.teachers || []).indexOf(adminAddr) !== -1 && !byName[c.name]) byName[c.name] = c;
+    });
     function classFor(name){
       if(byName[name]) return byName[name];
       var c = { id: newId(), name: name, teachers: [adminAddr] };
@@ -605,6 +640,11 @@
      self-heal can't see it to fix it; that first write is what brings it
      into this class. Refusing it would leave the student stuck. */
   function keepIfRefused(e){ if(!(e && e.code === "permission-denied")) throw e; }
+  /* For a read the page can do without: a refusal answers `instead`. A
+     dropped read must still fail, or it shows as "the roster rules aren't
+     published", or an empty teachers list lets the upkeep treat teachers
+     as students with no class. */
+  function ifRefused(instead){ return function(e){ keepIfRefused(e); return instead; }; }
   function freshen(list){
     return Promise.all(list.map(function(s){
       var email = low(s.email), reads = [];
@@ -647,9 +687,12 @@
     }
     return confirmCreates(writes).then(function(final){
       if(!final.length) return shareWithLinked(pass);
+      /* The reload fails the same quiet way: the first read worked, so the
+         page has good data, and a drop now must not turn it into "Couldn't
+         load the class". */
       return commitWrites(final).then(function(){
         return loadAll(pass + 1);
-      }, failed);
+      }).then(null, failed);
     }, failed);
   }
 
@@ -877,7 +920,9 @@
   function dropStudentLocal(s){
     var email = low(s.email), keys = [s.uid];
     if(email) keys.push(PENDING_PREFIX + email);
-    delete assignments[s.uid]; delete notes[s.uid]; delete noteDrafts[s.uid]; delete picked[s.uid];
+    delete assignments[s.uid]; delete notes[s.uid]; delete picked[s.uid];
+    delete noteDrafts[s.uid]; delete noteFailed[s.uid]; delete noteClash[s.uid];
+    delete noteBase[s.uid]; delete noteWrote[s.uid];
     if(email) delete roster[email];
     Object.keys(classes).forEach(function(id){
       var map = classes[id].archived;
@@ -1015,11 +1060,15 @@
      The teacher chooses: "match the file's period column" (the default),
      one of their classes, or a new class. Matching is by name: period 3
      matches a class called "3", "Period 3", "P3" or "P3 Intensive". A
-     period that matches nothing becomes a new class ("Period 3"). A row
-     with no period stays in the class it is already in, when that is one
-     of the importer's; otherwise it goes to "No class yet". Without that,
-     re-importing a file with no period column moved the whole class out
-     of its real class, and away from a co-teacher on it. */
+     period that matches nothing becomes a new class ("Period 3"). Only a
+     class the importer teaches is matched: the admin can place into every
+     class, and the first "Period 3" may be another teacher's. When more
+     than one matches, the one the student is already in wins, so "P3
+     Support" doesn't empty into "P3 Intensive". A row with no period stays
+     in the class it is already in, when that is one the importer can place
+     into; otherwise it goes to "No class yet". Without that, re-importing
+     a file with no period column moved the whole class out of its real
+     class, and away from a co-teacher on it. */
   function nameMatchesPeriod(name, p){
     var n = low(name).replace(/\s+/g, " ").trim(), q = low(p).trim();
     if(!q) return false;
@@ -1041,9 +1090,12 @@
 
   /* Pure: where each row goes. `choice` is "" (match the period column),
      a class id, or "+new" (into a new class called `newName`). Returns
-     { target: email → class id or "new:<name>", create: [names] }. Only
-     the classes in `ids` (the ones this account can place into) count. */
-  function importTargets(rows, choice, newName, ids){
+     { target: email → class id or "new:<name>", create: [names] }. `ids`
+     are the classes this account can place into (a row with no period may
+     stay in any of them); `mine`, the ones it teaches, are the only ones
+     matched by name. */
+  function importTargets(rows, choice, newName, ids, mine){
+    mine = mine || ids;
     var out = { target: {}, create: [] };
     function fresh(name){
       if(out.create.indexOf(name) === -1) out.create.push(name);
@@ -1057,9 +1109,11 @@
         if(cur && ids.indexOf(cur) !== -1){ out.target[r.email] = cur; return; }
       }
       function match(p){
-        return ids.filter(function(id){
+        var hits = mine.filter(function(id){
           return p ? nameMatchesPeriod(className(id), p) : low(className(id)) === low(NO_CLASS_NAME);
-        })[0];
+        });
+        var now = currentClassOf(r.email);
+        return hits.indexOf(now) !== -1 ? now : hits[0];
       }
       var hit = match(r.period);
       // "1A" (PowerSchool's 1(A), or an A-day section) goes to a class
@@ -1071,7 +1125,7 @@
     return out;
   }
   function targetLabel(key){
-    return key.indexOf("new:") === 0 ? key.slice(4) + " (new)" : className(key);
+    return key.indexOf("new:") === 0 ? key.slice(4) + " (new)" : classLabel(key, placeableClasses());
   }
 
   function importChoice(){
@@ -1101,22 +1155,35 @@
     }
     var plan = importPlan(p.rows);
     var ch = importChoice();
-    var targets = importTargets(plan.take, ch.choice, ch.newName, placeableClasses()).target;
+    var offered = placeableClasses();
+    var targets = importTargets(plan.take, ch.choice, ch.newName, offered, offered.filter(teachesClass)).target;
+    var hidden = archivedMap(), moving = 0, away = 0;
     var body = p.rows.map(function(r){
       var st = rosterStatus(r);
-      var to = targets[r.email];
+      var to = targets[r.email];   // none for a skipped row
+      var from = to ? currentClassOf(r.email) : "";
+      var moves = !!classes[from] && from !== to;
+      // Signed in or not; with neither, an archive kept under the address still hides them.
+      var kid = everyone.filter(function(s){ return s.email && s.email.toLowerCase() === r.email; })[0] || { email: r.email };
+      var gone = !!to && isArchived(kid, hidden);
+      if(moves) moving++;
+      if(gone) away++;
+      var status = (moves ? "moves from " + classLabel(from, offered) : st.text) + (gone ? " · archived" : "");
+      var pill = moves ? "warn" : st.key === "new" ? "good" : st.key === "update" ? "warn" : st.key === "other" ? "bad" : "";
       return "<tr><td>" + esc(r.name || "—") + "</td>" +
         '<td class="muted tiny">' + esc(r.email) + "</td>" +
         "<td>" + (r.period ? '<span class="pill">' + esc(r.period) + "</span>" : '<span class="muted tiny">—</span>') + "</td>" +
         "<td>" + (to ? esc(targetLabel(to)) : '<span class="muted tiny">—</span>') + "</td>" +
-        '<td><span class="pill ' + (st.key === "new" ? "good" : st.key === "update" ? "warn" : st.key === "other" ? "bad" : "") + '">' + esc(st.text) + "</span></td></tr>";
+        '<td><span class="pill ' + pill + '">' + esc(status) + "</span></td></tr>";
     }).join("");
     var taking = plan.take.length;
 
     box.innerHTML =
       "<p class=\"note\"><b>" + taking + (taking === 1 ? " student" : " students") + "</b> ready" +
+      (moving ? ", <b>" + moving + "</b> changing class" : "") +
       (p.errors.length ? ", <b>" + p.errors.length + "</b> " + (p.errors.length === 1 ? "row" : "rows") + " left out" : "") +
-      (p.hadHeader ? guessedNote(p.guessed) : " · no header row found, so the columns were guessed from their shape") +
+      (p.hadHeader ? guessedNote(p.guessed) : " · no header row found, so the columns were guessed from their shape" +
+        (p.guessed.last ? ". Names were read as last name, then first name" : "")) +
       ".</p>" +
       (p.errors.length ? '<div class="empty"><b>Left out:</b><br>' + p.errors.map(function(e){
         return "line " + e.line + (e.name ? " (" + esc(e.name) + ")" : "") + " — " + esc(e.message);
@@ -1124,6 +1191,8 @@
       '<div class="tableScroll" style="max-height:46vh"><table class="t"><thead><tr>' +
       "<th>Name</th><th>Signs in as</th><th>Period in file</th><th>Class</th><th>Status</th>" +
       "</tr></thead><tbody>" + body + "</tbody></table></div>" +
+      (away ? '<p class="note" style="margin-top:12px">Archived students stay hidden after the import. ' +
+        "To bring them back, go to Manage → Archived.</p>" : "") +
       (plan.skip.length ? '<p class="note" style="margin-top:12px">' + esc(skippedText(plan.skip)) + "</p>" : "");
     document.getElementById("riGo").disabled = !taking || importBusy;
     document.getElementById("riGo").textContent = "Import " + taking +
@@ -1401,7 +1470,8 @@
     return probeEmails(rows.map(function(r){ return r.email; })).then(function(){
       var plan = importPlan(rows);
       if(!plan.take.length) return plan.skip;
-      var t = importTargets(plan.take, choice, newName, placeableClasses());
+      var offered = placeableClasses();
+      var t = importTargets(plan.take, choice, newName, offered, offered.filter(teachesClass));
       return createClasses(t.create, made).then(function(){
         var body = importBody(plan.take, Date.now(), function(email){
           var key = t.target[email];
@@ -1426,6 +1496,20 @@
     });
   }
 
+  /* A write that WORKED, then a reload that didn't. It says both: told
+     "Nothing added", or told nothing, a teacher does it all again. */
+  function notReloaded(done, see){
+    return done + ", but this page couldn\u2019t reload. Press Refresh" + (see ? " to see " + see : "") + ".";
+  }
+
+  /* The note under the Students table after an import or quick add. In a big
+     class it is below the screen, and an import's dialog has just closed, so
+     an error there would go unseen. */
+  function showQuickError(err){
+    var n = $("tQuickNote");
+    if(err && n && n.scrollIntoView) n.scrollIntoView({ block: "center" });
+  }
+
   function commitImport(){
     var p = importParsed;
     if(!p || !p.rows.length || importBusy) return;
@@ -1446,12 +1530,19 @@
     writeImport(p.rows, ch.choice, ch.newName).then(function(skip){
       importBusy = false;
       closeImport();
-      return loadAll().then(function(){ return skip; });
-    }).then(function(skip){
-      view = "roster";
-      detailUid = null;
-      quickNote = { text: skippedText(skip), err: !!skip.length };
-      render();
+      function land(text, err){
+        view = "roster";
+        detailUid = null;
+        quickNote = { text: text, err: err };
+        render();
+        showQuickError(err);
+      }
+      // Its own two answers: the catch below is for the write alone.
+      var n = p.rows.length - skip.length;
+      loadAll().then(function(){ land(skippedText(skip), !!skip.length); }, function(){
+        land([n ? notReloaded("Imported " + n + (n === 1 ? " student" : " students"), "them") : "",
+              skippedText(skip)].filter(Boolean).join(" "), true);
+      });
     }).catch(function(){
       importBusy = false;
       if(importWrap) renderImportPreview();   // puts Import back
@@ -2169,9 +2260,13 @@
       var st = stampFor(cid);
       body.classId = st.classId; body.teachers = st.teachers;
       return db.collection("assignments").doc(meUid).set(body, { merge:true });
-    }).then(function(){ return loadAll(); }).then(function(){
-      render();
-      if($("tTestOpen")) $("tTestOpen").focus();
+    }).then(function(){
+      return loadAll().then(function(){
+        render();
+        if($("tTestOpen")) $("tTestOpen").focus();
+      }, function(){
+        testNote(notReloaded("Added", "the test student"), true);
+      });
     }, function(){
       testNote("Didn’t add — check the network and try again.", true);
     });
@@ -3562,10 +3657,11 @@
       "</div>" : "") +
 
       (s.test ? "" : '<div class="panel"><h2>Archive</h2><div class="rowActions">' +
-        (!myCls ? '<span class="muted tiny">Put them in a class to be able to archive them.</span>' :
-         isArchived(s, archivedMap())
+        // Unarchive first: a student in no class can still be hidden by a class that holds their key.
+        (isArchived(s, archivedMap())
           ? '<span class="pill warn">Archived</span> <button class="btn ghost sm" id="tArchive">Unarchive</button>' +
             '<span class="muted tiny">Hidden from every view until you unarchive them.</span>'
+          : !myCls ? '<span class="muted tiny">Put them in a class to be able to archive them.</span>'
           : '<button class="btn ghost sm" id="tArchive">Archive</button>' +
             '<span class="muted tiny">Hides them from every view. Nothing is deleted; Manage → Archived brings them back.</span>') +
         '<span class="saveNote" id="tArchiveNote"></span>' +
@@ -3677,7 +3773,9 @@
       note.className = "saveNote"; note.textContent = "Moving…";
       moveStudents([s], to).then(function(){
         // If the new class isn't one of mine, they leave this page.
-        if(!admin && !teachesClass(to)) return loadAll().then(function(){ detailUid = null; render(); });
+        if(!admin && !teachesClass(to)) return loadAll().then(function(){ detailUid = null; render(); }, function(){
+          note.className = "saveNote err"; note.textContent = notReloaded("Moved");
+        });
         render();
       }, function(){
         sel.value = from;
@@ -3693,9 +3791,10 @@
       var note = $("tRosterNote");
       note.className = "saveNote"; note.textContent = "Removing…";
       removeFromRoster(s).then(function(){
-        detailUid = null;
-        return loadAll();
-      }).then(function(){ render(); }).catch(function(){
+        return loadAll().then(function(){ detailUid = null; render(); }, function(){
+          note.className = "saveNote err"; note.textContent = notReloaded("Removed");
+        });
+      }, function(){
         note.className = "saveNote err"; note.textContent = "Didn't remove — check the network and try again.";
       });
     });
@@ -3718,17 +3817,36 @@
     if(!s.pending){
       var noteBox = $("tNote");
       noteBox.addEventListener("input", function(){
+        var was = !!noteClash[s.uid];
+        // The note a new draft is typed over, kept: a Refresh can change noteOf under it.
+        if(!Object.prototype.hasOwnProperty.call(noteDrafts, s.uid)) noteBase[s.uid] = noteOf(s.uid);
         noteDrafts[s.uid] = noteBox.value;
-        var nn = $("tNoteNote");
-        if(nn){ nn.className = "saveNote"; nn.textContent = "Not saved yet."; }
+        if(noteClashing(s.uid)) return;   // their note stays on the page until a button is pressed
+        var over = noteTooLong(noteBox.value);
+        // `was`: typed back to their note, so the clash is over and there is nothing to save.
+        showNote(s.uid, was ? "" : over || "Not saved yet.", over ? "err" : "");
       });
       // Fires when the box loses focus with the text changed: before the
       // click on whatever took the focus, so nothing that redraws the page
       // can throw the note away.
+      // While a clash is showing, leaving the box decides nothing: the two buttons do.
       noteBox.addEventListener("change", function(){
-        if(noteBox.value !== noteOf(s.uid)) saveNote(s.uid, noteBox.value);
+        if(!noteClashing(s.uid) && noteBox.value !== noteOf(s.uid)) saveNote(s.uid, noteBox.value);
       });
       $("tNoteSave").addEventListener("click", function(){ saveNote(s.uid, noteBox.value); });
+      // Either button is the teacher's answer, so the clash is over; a third change raises it again.
+      $("tNoteBoth").addEventListener("click", function(){
+        var mine = noteBox.value, both = mine.trim() ? noteOf(s.uid) + "\n\n" + mine : noteOf(s.uid);
+        delete noteClash[s.uid];
+        noteBase[s.uid] = noteOf(s.uid);   // the one on screen, which a Refresh may have moved on
+        noteBox.value = noteDrafts[s.uid] = both;
+        saveNote(s.uid, both);
+      });
+      $("tNoteMine").addEventListener("click", function(){
+        delete noteClash[s.uid];
+        noteBase[s.uid] = noteOf(s.uid);
+        saveNote(s.uid, noteBox.value);
+      });
     }
     wireTestPanel();
     bindPickers();
@@ -3758,12 +3876,34 @@
   // draft: a Refresh can bring back the failed text itself (the database
   // shows its own pending writes), and then draft and note look the same.
   var noteFailed = {};
+  /* uid → true while a save has stopped on a co-teacher's newer note and the
+     teacher has not yet said what to keep (saveNote). */
+  var noteClash = {};
+  /* uid → the stored text a draft was started from (the editor's d.sig). A
+     Refresh brings a co-teacher's newer note into the page while the box
+     still shows the draft, so the page's copy can't say what was seen. */
+  var noteBase = {};
+  var noteWrote = {};         // uid → the last text this page handed to set()
+  var NOTE_CLASH_TEXT = "Not saved. Another teacher changed this note after this page loaded.";
+  // Is a clash showing? One whose draft has become the stored note is over.
+  function noteClashing(uid){
+    if(noteClash[uid] && noteDrafts[uid] === noteOf(uid)){
+      delete noteClash[uid]; delete noteDrafts[uid]; delete noteFailed[uid]; delete noteBase[uid];
+    }
+    return !!noteClash[uid];
+  }
+  // What to say about a text that will not fit, or "".
+  function noteTooLong(text){
+    var n = String(text || "").length - NOTE_MAX;
+    return n > 0 ? "Too long by " + n + (n === 1 ? " character" : " characters") + ". Shorten it, then press Save note." : "";
+  }
   function noteDirty(uid){
-    return !!noteFailed[uid] ||
+    return noteClashing(uid) || !!noteFailed[uid] ||
       (Object.prototype.hasOwnProperty.call(noteDrafts, uid) && noteDrafts[uid] !== noteOf(uid));
   }
   function noteUnsaved(){
-    return Object.keys(noteFailed).length > 0 || Object.keys(noteDrafts).some(noteDirty);
+    return Object.keys(noteClash).some(noteClashing) ||
+      Object.keys(noteFailed).length > 0 || Object.keys(noteDrafts).some(noteDirty);
   }
 
   function noteOf(uid){
@@ -3779,16 +3919,41 @@
     return t.length > max ? t.slice(0, max - 1) + "…" : t;
   }
 
-  function saveNote(uid, text){
+  /* The note panel's state, drawn into the open page without redrawing the
+     box, so whoever is typing keeps their place. Only for the student whose
+     page is open: a save can finish after the teacher has gone to another. */
+  function showNote(uid, text, cls){
     var note = $("tNoteNote");
-    var before = notes[uid] ? JSON.parse(JSON.stringify(notes[uid])) : null;
-    text = String(text || "").slice(0, NOTE_MAX);
+    if(detailUid !== uid || !note) return;
+    var clash = noteClashing(uid), at = document.activeElement;
+    var save = $("tNoteSave"), both = $("tNoteBoth"), mine = $("tNoteMine"), theirs = $("tNoteTheirs");
+    var theirBox = $("tNoteTheirsBox");   // their note and whose it is, hidden as one
+    note.className = "saveNote" + (clash ? " err" : cls ? " " + cls : "");
+    note.textContent = clash ? NOTE_CLASH_TEXT : text;
+    theirs.textContent = clash ? noteOf(uid) : "";
+    theirBox.hidden = both.hidden = mine.hidden = !clash;
+    save.hidden = clash;
+    // A keyboard user on a button that has just gone is put on the one in its place. Focus anywhere else stays.
+    if(clash && at === save) both.focus();
+    else if(!clash && (at === both || at === mine)) save.focus();
+  }
+
+  function saveNote(uid, text){
+    // What this save goes on from: the draft's base, or with no draft the page's copy now.
+    var began = Object.prototype.hasOwnProperty.call(noteBase, uid) ? noteBase[uid] : noteOf(uid);
+    text = String(text || "");
+    // Never cut to fit: the end of two joined notes is somebody's words.
+    if(noteTooLong(text)){
+      noteDrafts[uid] = text;
+      showNote(uid, noteTooLong(text), "err");
+      return;
+    }
     // The same text already on its way (the box's own save on blur, then
     // the button's click a moment later): one write is enough.
     if(noteSaving[uid] === text) return;
     noteSaving[uid] = text;
-    var body = null, s = studentByUid(uid);
-    if(note){ note.className = "saveNote"; note.textContent = "Saving…"; }
+    var body = null, prev = null, s = studentByUid(uid);
+    showNote(uid, "Saving…");
     function settled(){ if(noteSaving[uid] === text) delete noteSaving[uid]; }
     /* Read the class again first (freshen): the stamp is a copy of its
        teachers and the rules refuse an old one, which a co-teacher change
@@ -3797,47 +3962,72 @@
        it is a guard against that changing, not a path anyone can reach). */
     (s ? freshen([s]) : Promise.resolve()).then(function(){
       if(rowGone(s)) throw goneError();
+      // The note too: a co-teacher may have written one since this page loaded.
+      return db.collection("notes").doc(uid).get().then(function(snap){
+        return snap.exists ? snap.data() || {} : {};
+      }, keepIfRefused);
+    }).then(function(doc){
+      var stored = doc && typeof doc.text === "string" ? doc.text : "";
+      /* A co-teacher's words this teacher has not seen are not written over.
+         Not theirs: the words being saved, what the draft was started from,
+         or what this page last wrote (this teacher's own earlier save). While
+         a clash is showing, a save still on its way from before it stops too. */
+      if(stored.trim() && stored !== text && (noteClash[uid] || (stored !== began && stored !== noteWrote[uid]))){
+        notes[uid] = doc;
+        if(!Object.prototype.hasOwnProperty.call(noteDrafts, uid)) noteDrafts[uid] = text;
+        noteBase[uid] = stored;   // shown to them now
+        noteClash[uid] = true;
+        return true;
+      }
+      prev = notes[uid];
       body = withStamp({ text: text, updatedAt: Date.now() }, uid);
       notes[uid] = body;
+      noteWrote[uid] = text;
       return db.collection("notes").doc(uid).set(body, { merge:true });
     })
-      .then(function(){
+      .then(function(clashed){
         settled();
+        if(clashed === true){ showNote(uid, ""); return; }
         delete noteFailed[uid];
         if(noteDrafts[uid] === text) delete noteDrafts[uid];
         // Typed more since this write left: that part is not saved yet.
         var newer = Object.prototype.hasOwnProperty.call(noteDrafts, uid);
-        if(note){
-          note.className = "saveNote" + (newer ? "" : " ok");
-          note.textContent = newer ? "Not saved yet." : text ? "Saved." : "Cleared.";
-        }
+        // It now goes on from what was just saved; a clash showing keeps theirs.
+        if(!newer) delete noteBase[uid];
+        else if(!noteClash[uid]) noteBase[uid] = text;
+        showNote(uid, newer ? "Not saved yet." : text ? "Saved." : "Cleared.", newer ? "" : "ok");
       })
       .catch(function(err){
         settled();
         noteFailed[uid] = true;
         // Roll back only if nothing newer has been written over it since.
-        if(body && notes[uid] === body){ if(before) notes[uid] = before; else delete notes[uid]; }
+        if(body && notes[uid] === body){ if(prev) notes[uid] = prev; else delete notes[uid]; }
         // Keep what was typed: the next drawing of the page shows it, not the old note.
         if(!Object.prototype.hasOwnProperty.call(noteDrafts, uid)) noteDrafts[uid] = text;
-        if(note){
-          note.className = "saveNote err";
-          note.textContent = err && err.gone ? "Not saved. " + GONE_TEXT : "Didn't save — check the network and try again.";
-        }
+        if(!Object.prototype.hasOwnProperty.call(noteBase, uid)) noteBase[uid] = began;
+        showNote(uid, err && err.gone ? "Not saved. " + GONE_TEXT : "Didn't save — check the network and try again.", "err");
       });
   }
 
   function notePanelHtml(uid){
-    var n = notes[uid] || {};
+    var n = notes[uid] || {}, clash = noteClashing(uid);
+    var text = Object.prototype.hasOwnProperty.call(noteDrafts, uid) ? noteDrafts[uid] : noteOf(uid);
+    var over = noteTooLong(text), off = clash ? "" : " hidden";
     return '<div class="panel"><h2>Notes</h2>' +
       '<p class="note">For the things the numbers don\'t say. <b>Students can\'t read this.</b> ' +
       "Every teacher on this class can, and so can the site admin.</p>" +
       '<textarea class="txt noteBox" id="tNote" rows="4" maxlength="' + NOTE_MAX +
         '" placeholder="e.g. Reads well, freezes when timed. Sounds words out under his breath — let him.">' +
-        esc(Object.prototype.hasOwnProperty.call(noteDrafts, uid) ? noteDrafts[uid] : noteOf(uid)) + "</textarea>" +
+        esc(text) + "</textarea>" +
+      // Labelled, so their words aren't taken for one's own. The label stays outside #tNoteTheirs.
+      '<div id="tNoteTheirsBox"' + off + '><div class="muted tiny">Their note:</div>' +
+        '<div class="noteTheirs" id="tNoteTheirs">' + (clash ? esc(noteOf(uid)) : "") + "</div></div>" +
       '<div class="rowActions">' +
-        '<button class="btn sm" id="tNoteSave">Save note</button>' +
-        '<span class="saveNote" id="tNoteNote">' +
-          (noteDirty(uid) ? "Not saved yet." : n.updatedAt ? "Last edited " + esc(ago(n.updatedAt)) : "") + "</span>" +
+        '<button type="button" class="btn sm" id="tNoteSave"' + (clash ? " hidden" : "") + ">Save note</button>" +
+        '<button type="button" class="btn sm" id="tNoteBoth"' + off + ">Keep both</button>" +
+        '<button type="button" class="btn ghost sm" id="tNoteMine"' + off + ">Use only mine</button>" +
+        '<span class="saveNote' + (clash || over ? " err" : "") + '" id="tNoteNote" role="status" aria-live="polite">' +
+          (clash ? NOTE_CLASH_TEXT : over || (noteDirty(uid) ? "Not saved yet." : n.updatedAt ? "Last edited " + esc(ago(n.updatedAt)) : "")) + "</span>" +
       "</div></div>";
   }
 
@@ -3922,6 +4112,22 @@
   // archived students in it is not empty.
   function membersOf(id){
     return everyone.filter(function(s){ return classIdOf(s) === id; });
+  }
+
+  /* Who is in the way of deleting class `id`, in words for the teacher, or
+     "" when nobody is. Another teacher's test student is on no list here, so
+     it is found by its assignment. It counts only while the class has a
+     teacher besides this one: a leftover from a teacher since taken off
+     strands nobody, and would block the delete for good. */
+  function inTheWay(id){
+    var n = membersOf(id).length;
+    if(n) return className(id) + " has " + n + (n === 1 ? " student" : " students") + " now.";
+    if(testStudent && classIdOf(testStudent) === id) return "Your test student is in " + className(id) + " now.";
+    var shared = classes[id].teachers.some(function(t){ return t !== me; });
+    var other = shared && Object.keys(assignments).some(function(uid){
+      return uid !== meUid && assignments[uid].test === true && assignments[uid].classId === id;
+    });
+    return other ? "Another teacher’s test student is in " + className(id) + "." : "";
   }
 
   /* Pure: the writes that put these students in class `id`. Four
@@ -4106,9 +4312,10 @@
   // The last step of maintain(): a no-op unless a partner is missing somewhere.
   function shareWithLinked(pass){
     if(!shareBody(classes, me, myPartners()).length) return;
+    // As in maintain: a reload that drops keeps the page already read.
     return shareMine().then(function(){
       return loadAll(pass + 1);
-    }, function(e){
+    }).then(null, function(e){
       if(window.console) console.warn("Sharing classes with a linked co-teacher didn't finish; it will retry next load.", e);
     });
   }
@@ -4317,8 +4524,9 @@
            it (the rules want me on the doc or the class), so it goes first. */
         (who === me && testStudent && classIdOf(testStudent) === id ? dropTestStudent() : Promise.resolve())
         .then(function(){ return setClassTeachers(id, left); }).then(function(){
-          return who === me && !admin ? loadAll() : null;
-        }).then(function(){ render(); }, fail);
+          if(who !== me || admin) return render();
+          return loadAll().then(function(){ render(); }, function(){ say(notReloaded("Saved"), true); });
+        }, fail);
       } else if(b.hasAttribute("data-rename")){
         var rid = b.getAttribute("data-rename");
         var name = window.prompt("New name for " + className(rid) + ":", classes[rid].name);
@@ -4332,9 +4540,19 @@
         var nSv = Object.keys(classes[did].sequences || {}).length;
         if(!window.confirm("Delete the empty class " + className(did) + "?" +
           (nSv ? "\n\nIts " + nSv + " saved " + (nSv === 1 ? "sequence goes" : "sequences go") + " with it." : ""))) return;
-        db.collection("classes").doc(did).delete().then(function(){
-          delete classes[did]; render();
-        }, fail);
+        /* This page may be hours old, and a class deleted from under a student
+           strands them. So load everything again, then look once more. */
+        b.disabled = true;
+        say("Checking…");
+        loadAll().then(function(){
+          if(!classes[did]){ render(); return; }
+          var why = inTheWay(did);
+          // Said after the redraw, into the page it made.
+          if(why){ render(); say("Not deleted. " + why, true); return; }
+          return db.collection("classes").doc(did).delete().then(function(){
+            delete classes[did]; render();
+          });
+        }).then(null, function(){ b.disabled = false; fail(); });
       }
     });
     bindLinksPanel();
@@ -4354,12 +4572,16 @@
   var quickNote = { text: "", err: false };
 
   function quickAddHtml(){
-    var ids = placeableClasses();
+    // My classes first, and my first one picked. An admin who teaches none
+    // gets a new class picked, not whichever teacher's sorts first.
+    var ids = placeableClasses(), mine = ids.filter(teachesClass);
+    var list = mine.concat(ids.filter(function(id){ return !teachesClass(id); }));
     return '<div class="rowActions" style="margin-bottom:16px">' +
       '<input class="txt" id="tQuickId" inputmode="numeric" autocomplete="off" ' +
         'placeholder="Add by student ID, e.g. 102345" aria-label="Student ID numbers to add"> ' +
       '<select class="sel" id="tQuickClass" aria-label="Class for the students being added">' +
-        (ids.length ? classOptions(ids[0], ids) : '<option value="">a new class (“My class”)</option>') +
+        (mine.length ? "" : '<option value="" selected>a new class (“My class”)</option>') +
+        classOptions(mine[0], list) +
       "</select> " +
       '<button class="btn sm" id="tQuickBtn">Add</button>' +
       '<span class="saveNote' + (quickNote.err ? " err" : "") + '" id="tQuickNote">' +
@@ -4396,13 +4618,19 @@
     say("Adding…");
     writeImport(rows, choice, "My class").then(function(taken){
       var added = rows.length - taken.length;
-      var msg = (added ? "Added " + added + (added === 1 ? " student" : " students") : "Nobody added") +
-        (skipped.length ? " · already on the roster: " + skipped.join(", ") : "") +
+      var head = added ? "Added " + added + (added === 1 ? " student" : " students") : "Nobody added";
+      var rest = (skipped.length ? " · already on the roster: " + skipped.join(", ") : "") +
         (bad.length ? " · left out: " + bad.join("; ") : "") +
-        (taken.length ? " · " + skippedText(taken) : ". Open a student to choose their lists.");
-      return loadAll().then(function(){
-        quickNote = { text: msg, err: !!taken.length };
+        (taken.length ? " · " + skippedText(taken) : "");
+      function land(text, err){
+        quickNote = { text: text, err: err };
         render();   // draws the note once, then wireQuickAdd clears it
+        showQuickError(err);
+      }
+      loadAll().then(function(){
+        land(head + rest + (taken.length ? "" : ". Open a student to choose their lists."), !!taken.length);
+      }, function(){
+        land((added ? notReloaded(head, "them") : head) + rest, true);
       });
     }).catch(function(){
       btn.disabled = false;
@@ -4414,7 +4642,8 @@
     var v = ($("tAddClass").value || "").trim();
     var note = $("tClassNote");
     if(!v){ note.className = "saveNote err"; note.textContent = "Type a name first."; return; }
-    var clash = placeableClasses().filter(function(id){ return low(className(id)) === low(v); })[0];
+    // Mine only: the admin may have a "Period 3" beside another teacher's.
+    var clash = allClasses().filter(teachesClass).filter(function(id){ return low(className(id)) === low(v); })[0];
     if(clash){ note.className = "saveNote"; note.textContent = "You already have a class called that."; return; }
     note.className = "saveNote"; note.textContent = "Saving…";
     createClass(v).then(function(){ render(); }, function(){
@@ -4559,20 +4788,32 @@
     students = splitArchived(full, archivedMap()).active;
   }
   /* Unarchiving writes false rather than deleting the key: a set-merge
-     can't delete without FieldValue, and false means the same thing. */
+     can't delete without FieldValue, and false means the same thing.
+
+     Archiving writes the student's current class. Unarchiving writes that one
+     and every other class on the page that holds `true` for either of their
+     keys: archivedMap reads them all, so a key left on a class they have
+     since been moved out of would hide them for good. One batch. */
   function setArchived(st, on){
-    var id = classIdOf(st), c = classes[id];
-    if(!c) return Promise.reject(new Error("not in a class"));
-    var patch = {};
-    patch[st.uid] = !!on;
-    var em = String(st.email || "").toLowerCase();
-    if(!on && em) patch[PENDING_PREFIX + em] = false;
-    var before = JSON.parse(JSON.stringify(c.archived || {}));
-    c.archived = c.archived || {};
-    for(var k in patch) c.archived[k] = patch[k];
+    var now = classIdOf(st), em = low(st.email), keys = [st.uid], writes = [];
+    if(!on && em) keys.push(PENDING_PREFIX + em);
+    Object.keys(classes).forEach(function(id){
+      var map = classes[id].archived || {}, patch = {}, any = false;
+      keys.forEach(function(k){
+        if(id === now || (!on && map[k] === true)){ patch[k] = !!on; any = true; }
+      });
+      if(any) writes.push({ col: "classes", id: id, data: { archived: patch } });
+    });
+    if(!writes.length) return Promise.reject(new Error("not in a class"));
+    var undo = writes.map(function(w){
+      var c = classes[w.id], was = c.archived, map = JSON.parse(JSON.stringify(was || {}));
+      for(var k in w.data.archived) map[k] = w.data.archived[k];
+      c.archived = map;
+      return function(){ c.archived = was; };
+    });
     applyArchive(everyone);
-    return db.collection("classes").doc(id).set({ archived: patch }, { merge:true }).catch(function(err){
-      c.archived = before;
+    return commitWrites(writes).catch(function(err){
+      undo.forEach(function(u){ u(); });
       applyArchive(everyone);
       throw err;
     });
@@ -5621,20 +5862,20 @@
   }
   function fetchBackup(){
     function docs(q){
-      return q.get().then(function(snap){
+      return q.get(FROM_SERVER).then(function(snap){
         var out = {};
         snap.forEach(function(d){ out[d.id] = d.data(); });
         return out;
       });
     }
     function one(ref){
-      return ref.get().then(function(d){ var o = {}; if(d.exists) o[d.id] = d.data(); return o; });
+      return ref.get(FROM_SERVER).then(function(d){ var o = {}; if(d.exists) o[d.id] = d.data(); return o; });
     }
     var cols = ["students", "assignments", "notes", "roster"];
     var jobs = cols.map(function(c){ return docs(mine(c)); });
     jobs.push(docs(mine("classes")));
-    jobs.push(docs(db.collection("teachers")).catch(function(){ return {}; }));
-    if(admin) jobs.push(one(db.collection("config").doc("class")).catch(function(){ return {}; }));
+    jobs.push(docs(db.collection("teachers")).catch(ifRefused({})));
+    if(admin) jobs.push(one(db.collection("config").doc("class")).catch(ifRefused({})));
     return Promise.all(jobs).then(function(r){
       var out = {};
       cols.forEach(function(c, i){ out[c] = r[i]; });
@@ -5780,7 +6021,7 @@
       teacherDocs = teacherDocs.filter(function(t){ return t.email !== email; });
       // Their links go too (only the admin may delete links it isn't in). Best effort:
       // a link to someone who is no longer a teacher shares nothing anyway.
-      return db.collection("links").where("teachers", "array-contains", email).get().then(function(snap){
+      return db.collection("links").where("teachers", "array-contains", email).get(FROM_SERVER).then(function(snap){
         var b = db.batch(), n = 0;
         snap.forEach(function(doc){ b.delete(doc.ref); n++; });
         return n ? b.commit() : null;
@@ -5834,10 +6075,13 @@
       summaryCounts: summaryCounts,
       isArchived: isArchived,
       splitArchived: splitArchived,
+      setArchived: setArchived,
       manageSections: manageSections,
       backupName: backupName,
       backupJson: backupJson,
       previewHref: previewHref,
+      loadAll: loadAll, fetchBackup: fetchBackup, bootScreen: bootScreen,
+      commitImport: commitImport, quickAdd: quickAdd,
       renderRoster: renderRoster,
       renderGroups: renderGroups,
       renderManage: renderManage,
@@ -5929,10 +6173,10 @@
       stepTitle: stepTitle, stepWays: stepWays, openText: openText, givePlan: givePlan, seqPanelHtml: seqPanelHtml, seqDirty: seqDirty,
       leaveDraftOk: leaveDraftOk,
       renderDetail: renderDetail, seqAct: seqAct, commitStudentBody: commitStudentBody,
-      switchView: switchView, render: render,
+      switchView: switchView, render: render, refresh: refresh,
       getDraft: function(k){ return drafts[k ? 1 : 0]; },
       getDraft2: function(){ return drafts[1]; },
-      reset: function(){ noteDrafts = {}; noteSaving = {}; noteFailed = {}; drafts = [null, null]; seqSaving = false; resetSeqUI(); detailTab = "lists"; lastDetailUid = null; detailUid = null; view = "roster"; picked = {}; closeGive(); svEditing = null; nameBusy = false; },
+      reset: function(){ noteDrafts = {}; noteSaving = {}; noteFailed = {}; noteClash = {}; noteBase = {}; noteWrote = {}; drafts = [null, null]; seqSaving = false; resetSeqUI(); detailTab = "lists"; lastDetailUid = null; detailUid = null; view = "roster"; picked = {}; closeGive(); svEditing = null; nameBusy = false; },
       open: function(uid){ view = "roster"; detailUid = uid; },
       setDb: function(d){ db = d; }
     }
