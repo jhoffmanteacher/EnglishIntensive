@@ -10413,6 +10413,268 @@
     });
   })();
 
+  /* ══════════════════════════════════════════════════════════════════
+     The dashboard's side of moving on (the teacher, 2026-12-22): the hard
+     words set aside in what it says about progress, a stuck line for Say
+     it, the "Say it words to check" panel with its mark and Undo, and the
+     "3 days" column.
+     ══════════════════════════════════════════════════════════════════ */
+  (function(){
+    var T = window.EITeacher._internals, A = window.Adaptive, W = window.WordLists, ST = window.EIStore._internals;
+    var body = document.getElementById("tBody");
+    var ME = "t@seq.org", MEUID = "me-uid", SAY = "red-1-say", CARDS = "red-1-cards";
+    var tot = ST.totalOf, w = W.wordsOf(SAY), title = W.byId(SAY).listTitle;
+    function key(i){ return SAY + "|" + w[i]; }
+    function merge(){ var out = {}, i, k; for(i=0;i<arguments.length;i++) for(k in arguments[i]) out[k] = arguments[i][k]; return out; }
+    function clone(o){ return JSON.parse(JSON.stringify(o)); }
+    function words(id, from, n, make){
+      var out = {};
+      W.wordsOf(id).slice(from, from + n).forEach(function(word, i){ out[id + "|" + word] = make(i); });
+      return out;
+    }
+    function solid(id, from, n){ return words(id, from, n, function(){ return A.sanitizeStat({ n:5, r:5, s:5, box:5, last:1 }); }); }
+    function hard(id, from, n){ return words(id, from, n, function(){ return A.sanitizeStat({ n:8, r:1, w:7, last:1 }); }); }
+    var stamp = { classId: "c3", teachers: [ME] };
+    function kid(uid, extra){
+      return merge({ uid: uid, name: "Ana Lopez", email: uid + "@seq.org", classId: "c3", stats: {}, heard: {}, fluency: {},
+                     totals: { n:0, r:0 }, recent: [], lastSeen: 0 }, extra || {});
+    }
+    function feed(o){ T.feed(merge({ me: ME, classes: { c3: { name: "Period 3", teachers: [ME] } }, students: [], assignments: {}, roster: {} }, o)); }
+    var PLAN = { steps: [{ ids: [SAY, CARDS] }, { ids: ["red-2-say"] }], bar: 0.9, at: 0, hold: false, setAt: 1000 };
+    function guard(name, fn){
+      try{ fn(); }
+      catch(e){ results.push({ pass:false, desc: name + " — threw", detail: String(e && e.stack || e) }); }
+      finally{ T.reset(); T.feed({}); body.innerHTML = ""; }
+    }
+    // 14 solid, 4 hard: 18, which is what 90 % of 20 asks for.
+    var made = merge(solid(SAY, 0, 14), hard(SAY, 14, 4));
+
+    guard("wayCount", function(){
+      function c(st){ var x = A.wayCount(st, SAY, 0.9, tot); return [x.solid, x.aside, x.need, x.total, x.reached].join(","); }
+      eq("solid, set aside, needed, total, reached", c(made), "14,4,18,20,true");
+      eq("…one hard word short", c(merge(solid(SAY, 0, 14), hard(SAY, 14, 3))), "14,3,18,20,false");
+      eq("…no more than a quarter of the list is set aside", c(merge(solid(SAY, 0, 12), hard(SAY, 12, 8))), "12,5,18,20,false");
+      eq("…and nothing for a new list", c({}), "0,0,18,20,false");
+      eq("a list the library does not have has nothing to wait for", A.wayCount({}, "gone", 0.9, tot).reached, true);
+      eq("wayReached is the same answer", A.wayReached(made, SAY, 0.9, tot), true);
+    });
+
+    guard("nextSteps: stuck on Say it", function(){
+      function say(extra){ return merge({ id: SAY, title: title, mode: "say", words: 20, attempts: 10, share: 0.7, accuracy: 0.9, hardWords: [] }, extra); }
+      function cards(){ return { id: CARDS, title: title, mode: "cards", words: 20, attempts: 40, share: 0.2, accuracy: 0.3, hasSay: true, sayId: SAY }; }
+      function step(lists, plan){ return A.nextSteps({ lists: lists, now: 1, plan: plan }); }
+      var two = ["said", "was"], five = ["said", "was", "put", "of", "to"], seq = { finished: false, movedAt: 0 };
+      eq("two hard words are not yet stuck", step([say({ hardWords: two })], seq), null);
+      var r = step([say({ hardWords: two.concat("put") })], seq);
+      eq("three are: the rule, the list, the words", r.rule + " " + r.listId + " " + r.words.join(), "stuck-say " + SAY + " said,was,put");
+      eq("…and the line names them", r.text, "Stuck on Say it, " + title + ": said, was, put. Listen to them read these.");
+      eq("…three, and a count of the rest", step([say({ hardWords: five })], seq).text,
+         "Stuck on Say it, " + title + ": said, was, put and 2 more. Listen to them read these.");
+      eq("…with a plain set too", step([say({ hardWords: five })]).rule, "stuck-say");
+      var numbers = say({ attempts: 40, share: 0.2, accuracy: 0.5 });
+      r = step([numbers], seq);
+      eq("stuck by the numbers, as cards are, with no hard word to name", r.rule + "|" + r.text,
+         "stuck-say|Stuck on Say it, " + title + ". Listen to them read it.");
+      eq("…one hard word is named", step([merge(numbers, { hardWords: ["said"] })], seq).text,
+         "Stuck on Say it, " + title + ": said. Listen to them read it.");
+      eq("…not at 85 % right or solid enough", [step([merge(numbers, { accuracy: 0.9 })], seq), step([merge(numbers, { share: 0.5 })], seq)].join(), ",");
+      eq("the first list it is true of wins: cards before Say it", step([cards(), say({ hardWords: five })], seq).rule, "stuck");
+      eq("…and Say it before cards", step([say({ hardWords: five }), cards()], seq).rule, "stuck-say");
+      eq("the cards line is what it was", step([cards()], seq).text, "Stuck on " + title + " — 20% solid after 40 answers.");
+    });
+
+    guard("the dashboard's progress counts the words set aside", function(){
+      eq("finished with hard words set aside", T.wayLine(made, SAY, 0.9).text,
+         "Say it: 14 of 20 solid, 4 hard words set aside. Finished (18 of 20).");
+      eq("…one word, and short", T.wayLine(merge(solid(SAY, 0, 15), hard(SAY, 15, 1)), SAY, 0.9).text,
+         "Say it: 15 of 20 solid, 1 hard word set aside. 2 more to finish (18 of 20).");
+      eq("without one, the line is what it was", T.wayLine(solid(SAY, 0, 14), SAY, 0.9).text, "Say it: 14 of 20 solid. 4 more to finish (18 of 20).");
+
+      feed({ students: [kid("u1", { stats: made })], assignments: { u1: merge({ plan: PLAN }, stamp) } });
+      var f = T.rowFacts(T.studentByUid("u1"));
+      eq("the row moves past a way finished that way, as the student's page does", f.count, "0 of 20 · Cards");
+      feed({ students: [kid("u1", { stats: merge(solid(SAY, 0, 14), hard(SAY, 14, 3)) })], assignments: { u1: merge({ plan: PLAN }, stamp) } });
+      f = T.rowFacts(T.studentByUid("u1"));
+      eq("the row's count names them", f.count, "14 of 20 · 3 set aside · Say it");
+      var box = document.createElement("div"); box.innerHTML = T.studentRowHtml(T.studentByUid("u1"));
+      eq("…the bar is filled with both", box.querySelector(".seqMeter span").style.width, "85%");
+      eq("…and says so", box.querySelector(".seqMeter").getAttribute("aria-label"), "14 of 20 solid, 3 set aside; finished at 18");
+      T.open("u1"); T.renderDetail();
+      eq("the student's page: the same line", body.querySelector(".seqRow.now .seqLine").textContent,
+         "Say it: 14 of 20 solid, 3 hard words set aside. 1 more to finish (18 of 20).");
+      eq("the row carries the flag", T.flagFor(T.studentByUid("u1")).rule, "stuck-say");
+    });
+
+    guard("Say it words to check", function(){
+      var heard = {}; heard[key(14)] = ["a", "b", "c", "d"];
+      var stats = merge(solid(SAY, 0, 14), hard(SAY, 14, 2), hard(CARDS, 0, 1));
+      stats[key(15)] = A.sanitizeStat({ n:10, r:0, w:10, last:1 });
+      stats[key(16)] = A.sanitizeStat({ n:12, r:12, s:12, box:5, d:3, dd:5, last:1 });
+      var marks = {}; marks[key(17)] = 5; stats[key(17)] = A.sanitizeStat({ n:9, r:1, w:8, last:1 });
+      stats[key(18)] = { n:9, r:1, w:8, ok: true };   // a mark the student wrote on their own record
+      feed({ students: [kid("u1", { stats: stats, heard: heard }), kid("u2", { stats: solid(SAY, 0, 5) })],
+             assignments: { u1: merge({ lists: [SAY], readOk: marks }, stamp) } });
+      var s = T.studentByUid("u1");
+      eq("the teacher's mark is laid over the stats, and only the teacher's",
+         [s.stats[key(17)].ok, "ok" in s.stats[key(18)]].join(), "true,false");
+      T.open("u1"); T.renderDetail();
+      var panel = body.querySelector("#sayCheck");
+      eq("it is the first panel of the numbers tab", body.querySelector("#stuPanel-data").firstChild === panel, true);
+      var on = Array.prototype.slice.call(panel.querySelectorAll('[data-on="1"]'));
+      eq("every hard Say it word, worst first, and no cards word",
+         on.map(function(b){ return b.getAttribute("data-readok"); }).join(), [key(15), key(18), key(14)].join());
+      eq("…right of tries, and the last three the mic heard",
+         on[2].closest("tr").textContent, w[14] + title + "1 / 8heard: b, c, dRead it right");
+      eq("…the button says which word", on[0].getAttribute("aria-label"), "Read it right: " + w[15] + ", " + title);
+      var undo = panel.querySelector('[data-on="0"]');
+      eq("a marked word sits under Marked as read right, with Undo",
+         panel.querySelector("h3").textContent + " / " + undo.getAttribute("aria-label"), "Marked as read right / Undo: " + w[17] + ", " + title);
+      var cells = Array.prototype.slice.call(body.querySelectorAll("#stuPanel-data th"))
+        .filter(function(th){ return th.textContent.indexOf("3 days") === 0; });
+      eq("By list has a 3 days column", cells.length, 1);
+      eq("…kept of the list: one right on three days, one marked",
+         cells[0].closest("table").querySelector("tbody tr").lastChild.textContent, "2 / 20");
+
+      T.open("u2"); T.renderDetail();
+      eq("no panel with no hard and no marked words", !!body.querySelector("#sayCheck"), false);
+      eq("…nor for a student who hasn't signed in", T.sayCheckHtml(kid("roster:x@seq.org", { pending: true, stats: stats })), "");
+      var ts = T.buildTestStudent(MEUID, { test: true, readOk: marks }, { words: stats });
+      eq("the test student is built with its marks", ts.stats[key(17)].ok, true);
+    });
+
+    guard("an assignment holding only a mark leaves the lists on the roster row", function(){
+      var a = merge({ readOk: {} }, stamp), row = { lists: [SAY], plan: PLAN, classId: "c3", teachers: [ME], name: "Ana" };
+      a.readOk[key(0)] = 5;
+      feed({ students: [kid("u1")], assignments: { u1: a }, roster: { "u1@seq.org": clone(row) } });
+      eq("the assignment decides nothing", T.assignmentDecides(a), false);
+      eq("the dashboard reads the row's sequence", T.planFor("u1") && T.planFor("u1").setAt, 1000);
+      eq("…and so does the student's page", ST.resolve(a, row, {}, [null, null], tot).ids.join(), SAY);
+      feed({ students: [kid("u1")], assignments: { u1: a }, roster: { "u1@seq.org": { lists: [CARDS], classId: "c3", teachers: [ME] } } });
+      eq("with plain lists too, on the dashboard", T.effectiveLists("u1").from + " " + T.effectiveLists("u1").ids.join(), "roster " + CARDS);
+      eq("…and on the student's page", ST.resolve(a, { lists: [CARDS] }, {}, [null, null], tot).ids.join(), CARDS);
+      eq("self-heal has nothing to do for it",
+         T.healBody({ students: [], assignments: { u1: { classId: "c3", teachers: [ME] } }, roster: {} },
+                    { c3: { teachers: [ME] } }, ME, false).length, 0);
+    });
+
+    // ---- the writes ----
+    var chain = Promise.all((window.__pendingTests || []).slice()).then(null, function(){});
+    var chrome = document.createElement("div");
+    chrome.hidden = true; chrome.innerHTML = '<h1 id="tTitle"></h1><p id="tSub"></p>';
+    // Everything here resolves on the microtask queue: no timers (the runner reads the page as soon as it has loaded).
+    function wait(){ var p = Promise.resolve(), i; for(i=0;i<300;i++) p = p.then(function(){}); return p; }
+    function fakeDb(fail){
+      var db = { log: [], reads: [] };
+      db.collection = function(c){ return { doc: function(id){
+        return { col: c, id: id, get: function(){
+          db.reads.push(c + "/" + id);
+          var d = T.peek(c, id);
+          return Promise.resolve({ id: id, exists: d !== undefined, data: function(){ return d && clone(d); } });
+        } };
+      } }; };
+      db.batch = function(){
+        var ops = [];
+        return { set: function(ref, data, opts){ ops.push({ col: ref.col, id: ref.id, data: data, opts: opts }); },
+                 delete: function(){},
+                 commit: function(){
+                   if(fail) return Promise.reject(new Error("offline"));
+                   ops.forEach(function(o){ db.log.push(o); });
+                   return Promise.resolve();
+                 } };
+      };
+      return db;
+    }
+    function guardA(name, fn){
+      chain = chain.then(function(){
+        document.body.appendChild(chrome); body.hidden = false;
+        var confirm0 = window.confirm; window.confirm = function(){ return true; };
+        window.firebase = { firestore: { FieldValue: { delete: function(){ return "DEL"; } } } };
+        var p; try{ p = Promise.resolve(fn()); }catch(e){ p = Promise.reject(e); }
+        return p.then(null, function(e){ results.push({ pass:false, desc: name + " — threw", detail: String(e && e.stack || e) }); })
+          .then(function(){
+            T.reset(); T.setDb(null); T.feed({});
+            delete window.firebase; body.innerHTML = ""; body.hidden = true; window.confirm = confirm0;
+            if(chrome.parentNode) chrome.parentNode.removeChild(chrome);
+          });
+      });
+      window.__pendingTests.push(chain);
+    }
+    function world(extra){
+      var heard = {}; heard[key(14)] = ["a"];
+      return merge({ students: [kid("u1", { stats: merge(solid(SAY, 0, 14), hard(SAY, 14, 2)), heard: heard })],
+                     assignments: { u1: merge({ lists: [SAY] }, stamp) } }, extra || {});
+    }
+    function button(word, on){ return body.querySelector('[data-readok="' + SAY + "|" + word + '"][data-on="' + on + '"]'); }
+    function stored(o){ return JSON.stringify([o.col, o.id, o.data, o.opts]); }
+    function openData(){ T.open("u1"); T.renderDetail(); body.querySelectorAll('[role="tab"]')[1].click(); }
+
+    guardA("Read it right, then Undo", function(){
+      feed(world()); var db = fakeDb(); T.setDb(db); openData();
+      button(w[14], 1).click();
+      return wait().then(function(){
+        var o = db.log[0], at = o && o.data.readOk && o.data.readOk[key(14)];
+        eq("one write, to the student's assignment", db.log.length + " " + (o && o.col + "/" + o.id), "1 assignments/u1");
+        eq("…after reading it again", db.reads.indexOf("assignments/u1") !== -1, true);
+        eq("…a merge of that one mark, its time, and the class stamp", stored(o),
+           stored({ col: "assignments", id: "u1", data: merge({ readOk: (function(){ var m = {}; m[key(14)] = at; return m; })() }, stamp), opts: { merge: true } }));
+        eq("…a real time", at > 0, true);
+        eq("the page holds the mark and counts the word", T.peek("assignments", "u1").readOk[key(14)] === at && T.studentByUid("u1").stats[key(14)].ok, true);
+        eq("…the lists are untouched", T.peek("assignments", "u1").lists.join(), SAY);
+        eq("the word has moved under Marked, and its Undo has the focus", !!button(w[14], 1) + " " + (document.activeElement === button(w[14], 0)), "false true");
+        eq("…said out loud", body.querySelector("#tReadNote").textContent, "Marked “" + w[14] + "” as read right.");
+        eq("…still on the numbers tab", body.querySelector("#stuPanel-data").hidden, false);
+        button(w[15], 1).click();
+        return wait();
+      }).then(function(){
+        eq("a second mark keeps the first", Object.keys(T.peek("assignments", "u1").readOk).length, 2);
+        button(w[14], 0).click();
+        return wait();
+      }).then(function(){
+        var o = db.log[db.log.length - 1];
+        eq("Undo deletes that one mark, merged, with the stamp", stored(o),
+           stored({ col: "assignments", id: "u1", data: merge({ readOk: (function(){ var m = {}; m[key(14)] = T.DELETE; return m; })() }, stamp), opts: { merge: true } })
+             .replace(JSON.stringify(T.DELETE), '"DEL"'));
+        eq("…the page keeps the other", Object.keys(T.peek("assignments", "u1").readOk).join(), key(15));
+        eq("…the word is not solid again, and its button has the focus",
+           ("ok" in T.studentByUid("u1").stats[key(14)]) + " " + (document.activeElement === button(w[14], 1)), "false true");
+      });
+    });
+
+    guardA("a mark that didn't save is put back", function(){
+      feed(world()); T.setDb(fakeDb(true)); openData();
+      button(w[14], 1).click();
+      return wait().then(function(){
+        eq("the assignment is as it was", "readOk" in T.peek("assignments", "u1"), false);
+        eq("…and so are the stats", "ok" in T.studentByUid("u1").stats[key(14)], false);
+        eq("…the page says so", body.querySelector("#tReadNote").textContent, "Didn’t save — check the network and try again.");
+        eq("…with the focus on the button to press again", document.activeElement === button(w[14], 1), true);
+      });
+    });
+
+    guardA("a mark for a student with no assignment makes one with no lists", function(){
+      feed(world({ assignments: {}, roster: { "u1@seq.org": { name: "Ana", lists: [SAY], classId: "c3", teachers: [ME] } } }));
+      var db = fakeDb(); T.setDb(db); openData();
+      button(w[14], 1).click();
+      return wait().then(function(){
+        eq("the new document: the mark and the class, nothing else", Object.keys(db.log[0].data).sort().join(), "classId,readOk,teachers");
+        eq("…and the lists are still the roster row's", T.effectiveLists("u1").from + " " + T.effectiveLists("u1").ids.join(), "roster " + SAY);
+      });
+    });
+
+    guardA("Reset practice clears the test student's marks", function(){
+      var a = merge({ test: true, lists: [SAY], readOk: {} }, stamp); a.readOk[key(0)] = 5;
+      var assignments = {}; assignments[MEUID] = a;
+      feed({ meUid: MEUID, assignments: assignments, testStudent: T.buildTestStudent(MEUID, a, { words: hard(SAY, 0, 2) }) });
+      var db = fakeDb(); T.setDb(db);
+      return Promise.resolve(T.resetTestStudent()).then(wait).then(function(){
+        var o = db.log.filter(function(x){ return x.col === "assignments"; })[0];
+        eq("with the practice, in the same batch", db.log.map(function(x){ return x.col; }).join(), "students,assignments");
+        eq("…the marks field is deleted, stamped", stored(o), stored({ col: "assignments", id: MEUID, data: merge({ readOk: "DEL" }, stamp), opts: { merge: true } }));
+        eq("…and gone from the page", "readOk" in T.peek("assignments", MEUID), false);
+      });
+    });
+  })();
+
   // ---- render ----
   function renderResults(){
   var rows = document.getElementById("rows");

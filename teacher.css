@@ -400,6 +400,8 @@ table.t tbody tr.pending .who .nm{font-weight:500;color:var(--muted)}
 table.t tbody tr.pending .who .init{background:var(--panel2);color:var(--muted)}
 table.t tbody tr.pending .who img{opacity:.6}
 
+/* Say it words to check: the marked ones sit under the panel's own heading, a size down. */
+#sayCheck h3{font-size:15px;margin:20px 0 4px}
 .wordchips{display:flex;flex-wrap:wrap;gap:8px}
 .wordchip{
   background:var(--panel2);border:1px solid var(--line);border-radius:var(--r-sm);

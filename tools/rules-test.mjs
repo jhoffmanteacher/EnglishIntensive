@@ -324,6 +324,35 @@ await ok("a teacher writes a plan on a roster row for a student who hasn't signe
   tA.doc("roster/101@seq.org").set({ plan: PLAN, ...inX }, { merge: true }));
 await ok("the student still reads their own assignment, plan and all", () => s1.doc("assignments/s1").get());
 
+/* ── the teacher's "read it right" marks ─────────────────────────────────
+   assignments/{uid}.readOk counts a word as solid, so the student must not
+   be able to write it, and Undo is a nested field delete in a merge. No
+   rule changed for this either. */
+const MARK = { "red-1-say|said": 1795563000000 };
+await ok("a teacher on the class marks a word read right on an existing assignment", () =>
+  tA.doc("assignments/s1").set({ readOk: MARK, ...inX }, { merge: true }));
+await ok("a teacher reads an assignment that isn't there yet (the dashboard reads before it writes)", () => tA.doc("assignments/mk1").get());
+await ok("…and marks a word on it: an assignment with no lists", () =>
+  tA.doc("assignments/mk1").set({ readOk: MARK, ...inX }, { merge: true }));
+await ok("a co-teacher adds another mark", () =>
+  tB.doc("assignments/s1").set({ readOk: { "red-1-say|was": 1795563000001 }, ...inX }, { merge: true }));
+if(deleteField) await ok("…and takes one off (Undo)", () =>
+  tB.doc("assignments/s1").set({ readOk: { "red-1-say|was": deleteField() }, ...inX }, { merge: true }));
+if(deleteField) await check("…which leaves the other mark", admin.doc("assignments/s1").get().then((snap) => {
+  const k = Object.keys(snap.data().readOk).join();
+  if(k !== "red-1-say|said") throw new Error("readOk is " + k);
+}));
+await no("a student can't mark a word on their own assignment", () =>
+  s1.doc("assignments/s1").set({ readOk: { "red-1-say|put": 1 } }, { merge: true }));
+await no("…or make one for themselves that says so", () =>
+  s3.doc("assignments/s3").set({ readOk: MARK, ...inX }));
+await no("a teacher not on the class can't mark it", () =>
+  tC.doc("assignments/s1").set({ readOk: MARK, ...inX }, { merge: true }));
+await no("…even stamping their own class", () =>
+  tC.doc("assignments/s1").set({ readOk: MARK, classId: "Y", teachers: YT }, { merge: true }));
+await no("…or create one in a class they aren't on", () =>
+  tC.doc("assignments/mk2").set({ readOk: MARK, ...inX }));
+
 /* The Assign board saves a whole class in ONE batch. Each write's stamp
    is checked with a get() of the same class doc, which Firestore counts
    once; this is the case that proves a class of thirty saves. */

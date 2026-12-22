@@ -1504,7 +1504,14 @@ student:
   one-sequence opening also plays first half the time. Two more make words
   hard (8 answers or more): *set-aside*, up to a quarter of the list hard and
   just enough solid, so the student moves on; and *too-hard*, more than a
-  quarter hard and one solid word too few, so they stay.
+  quarter hard and one solid word too few, so they stay. The teacher also marks every hard Say it
+  word through the panel's own button, or takes the marks off, and the key
+  counts a marked word as solid on both sides.
+- **S11 read it right** — the *Say it words to check* panel offers exactly the
+  words the key says are hard and lists what it says is marked, and after a
+  press the dashboard and the student's page still agree. The Now row's
+  progress lines and the Students row's count, set-aside words included, are
+  part of S1.
 
 Eight families (`--list`) play seeded schedules: one-sequence, two-sequences,
 teacher-steps-in, re-plan, bulk, roster-first, stop and hard-words. A student given Other
@@ -2663,6 +2670,29 @@ nothing. `ok` is **never written** to `students/{uid}` or the device's copy: an
 `ok` found on a stored stat is dropped, so a student cannot mark their own
 words.
 
+**The dashboard side.** `teacher.js` lays the same marks over `s.stats`
+(`overlayMarks`) when it loads a student or the test student, and again each
+time that student's assignment changes in memory, rollback included. Every
+number there then agrees with the student's own page. It writes no stats:
+backups read the database raw. The CSVs are made from `s.stats`, so a marked
+word reads as solid in them.
+
+The marking is done on *A student's page* → *All practice data*, first panel,
+**Say it words to check**: every hard Say it word on any list (8 answers or
+more, still not solid), worst first, with right out of tries and the last three
+things the mic heard. A word the mic keeps mishearing and a word the student
+can't read look the same in the numbers, and only an ear can tell them apart.
+**Read it right** merges one key into `readOk`, with the class stamp; **Undo**
+deletes that key. It saves like any other write about a student (read again
+first, shown at once, put back if it fails) and shares the sequence editor's
+"saving" flag, because each one's rollback puts the whole document back. A
+student who hasn't signed in has no panel: they have no practice.
+
+A mark can **create** `assignments/{uid}`, with no `lists` in it. That is safe
+because every reader asks for the array, not the document: the roster row's
+lists still decide. Every write to an assignment is a merge, so none drops the
+marks. **Reset** on the test student clears them too: they are practice.
+
 ### Speed
 
 A word decoded in three seconds is not a sight word, however reliably it
@@ -3361,8 +3391,11 @@ reached the bar (`Adaptive.wayReached`):
 pace. So 20 words at 90 % need 18, and up to 5 of those can be hard words: 13
 solid and 5 hard will do, 12 solid and 8 hard will not. 28 words need 26, with
 up to 7 hard. Whole words, never two fractions compared, and a float cannot
-decide it. The share and count a teacher is shown stay **solid words only**, so
-a student can have moved on at "13 of 20". "Every way the teacher ticked" means
+decide it. A teacher is shown the solid words and, beside them, how many hard
+words are set aside (*"14 of 20 · 4 set aside"*), so a finished list never reads
+as *"4 more to finish"*. `Adaptive.wayCount` is the one place that counts it;
+`wayReached` and the dashboard both ask it. A finished row in the editor still
+gives the solid words only. "Every way the teacher ticked" means
 a student ticked for Say it *and* Cards has to get both there. An id the library
 no longer has is skipped, not waited on. `stepFinished` and `openIds` both ask
 `wayReached`, so they cannot disagree.
@@ -3525,8 +3558,11 @@ row — and a **Student view** button for this student. Three tabs, a real
   save scrolling (teacher, 2026-12-18: *"managing lists has options all over
   the place and a lot of scrolling for each student"*): tight padding, one
   line per row, one toolbar per editor.
-- **All practice data.** The numbers, *What goes wrong*, *Hardest words*,
-  *Reading rate* and *By list* — what the page always held.
+- **All practice data.** *Say it words to check* first, when there are hard
+  or marked words (see *The teacher's mark*); then the numbers, *What goes
+  wrong*, *Hardest words*, *Reading rate* and *By list*. *By list* ends with
+  **3 days**: words right on three different days (or marked), out of the list.
+  *Solid* can come from one good afternoon; this column can't.
 - **Notes and class.** *Notes*, *Class*, *Roster row* and *Archive*, unchanged,
   and, for the admin only, *Delete* (see "Delete a student").
 
@@ -3569,7 +3605,9 @@ Cards"* when two are waiting; just *"Open: …"* once all are), from the same
 `Adaptive.openIds` the student's page runs — then a bar for each way of playing,
 in the teaching order, with a tick at the percent, and
 the count in whole words — *"Say it: 14 of 20 solid. 4 more to finish (18 of
-20). 2 more are right but slow."* — with **Move on now** (not on the last list,
+20). 2 more are right but slow."*, or with hard words set aside *"Say it: 14 of
+20 solid, 4 hard words set aside. Finished (18 of 20)."*; the bar fills with the
+solid and the set-aside words together — with **Move on now** (not on the last list,
 which finishes at the bar), **Assign activities** (the same panel as a later row's)
 and **Take out**; the Now row can't be moved. Changing the Now list's ways is an
 edit like any other: the walk starts where the student is (K1), so unticking a
@@ -3739,7 +3777,7 @@ teacher chooses per student.
 A row is: a tick box; the student (name, class, a ✎ if there is a note) with at
 most one **flag line** under it; **Now on**, the list they are on; **Progress**,
 a bar with a tick at that student's percent and the count in whole words
-(*"14 of 20"*; with more than one way ticked, the way the student is working
+(*"14 of 20"*, or *"14 of 20 · 4 set aside"*; with more than one way ticked, the way the student is working
 toward — the first in the step's order still below the bar, since the later ways
 open one at a time — named: *"14 of 20 · Say it"*); and **Place**, *"List 3 of 6"* (plus *· held*). A
 finished sequence reads *"Finished all 6"*. A student with games and no order
@@ -4101,7 +4139,7 @@ next action.
 
 `Adaptive.nextSteps` is pure and takes the first rule that fires:
 
-1. **Stuck on cards** — a card list under 40 % solid, and either under 60 %
+1. **Stuck on cards** (or on Say it, below) — a card list under 40 % solid, and either under 60 %
    right after two answers per word, or under 85 % right after five (each at
    least 30 answers). That student is being shown a word, saying "not yet",
    and being shown it again. The accuracy half is what keeps it honest: a word
@@ -4117,6 +4155,14 @@ next action.
    sequence: there the ways open one at a time in the site's order, so the line
    says only that they are stuck (*"Stuck on Red Words · List 1 — 20% solid after
    40 answers."*).
+   **Stuck on Say it** (`stuck-say`) is the same rule for a Say it list: the
+   same numbers, or three or more hard words on it (8 answers or more, still not
+   solid), however solid the rest. The line names up to three, worst first:
+   *"Stuck on Say it, Red Words · List 1: said, was, put and 2 more. Listen to
+   them read these."* Say it used to be flagged by nothing, so a student the mic
+   kept mishearing was stuck in silence. The answer is an ear, not more
+   practice, and the *Say it words to check* panel is where the mark goes. The
+   two halves share rule 1: the first list either is true of wins.
 2. **The two in the wrong order** — under 50 % on Match it for a list whose
    cards are under 60 % solid. Picking a word out of six look-alikes is
    harder than reading it, not easier. Not for a student in a sequence: there
@@ -4277,7 +4323,9 @@ gone, see *The class page*.)
 
 ### What actually gets stored
 
-A flat array of list ids in `assignments/{uid}` — or, for a student who
+A flat array of list ids in `assignments/{uid}` (beside it, the teacher's
+`readOk` marks, `{ "<listId>|<word>": <ms> }`; a document can hold those and no
+lists) — or, for a student who
 hasn't signed in yet, on their `roster/{email}` row — and beside it, for a
 student given sequences, `plan` (Red Words) and `plan2` (Other lists), either
 or both (see *Sequences*); their places in them are `seq` and `seq2` on their

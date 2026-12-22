@@ -298,6 +298,14 @@
       '<p class="note">The database didn\'t answer. Check the network, then reload.</p></div>';
   });
 
+  /* The teacher's "read it right" marks (assignments/{uid}.readOk) laid over
+     a student's stats, exactly as store.js does for their own page, so this
+     page can't call a word unfinished that their page counts as solid. In
+     memory only: nothing here writes stats, and backups read the database.
+     Run again whenever the assignment in memory changes (idempotent). */
+  function withReadOk(stats, a){ return Adaptive.withMarks(stats, Adaptive.sanitizeMarks(a && a.readOk)); }
+  function overlayMarks(s){ if(s) s.stats = withReadOk(s.stats, assignments[s.uid]); }
+
   /* A teacher's view of a collection: only the documents that name them.
      The where clause is not an optimisation — firestore.rules refuses a
      teacher's list query that doesn't carry it. The admin's has none. */
@@ -429,6 +437,7 @@
         return an < bn ? -1 : an > bn ? 1 : 0;
       });
       applyArchive(students);
+      everyone.forEach(overlayMarks);    // the test student's is done by buildTestStudent
       return raw;
     }).then(function(raw){ return maintain(raw, pass); });
   }
@@ -650,6 +659,7 @@
       var email = low(s.email), reads = [];
       if(!s.pending) reads.push(db.collection("assignments").doc(s.uid).get().then(function(snap){
         if(snap.exists) assignments[s.uid] = snap.data() || {}; else delete assignments[s.uid];
+        overlayMarks(s);
       }, keepIfRefused));
       // Until the roster rules are published there are no rows to read (loadAll).
       if(email && rosterReadable) reads.push(db.collection("roster").doc(email).get().then(function(snap){
@@ -2203,7 +2213,7 @@
     return {
       uid: uid, name: TEST_NAME, email: "", photo: "", test: true,
       classId: a.classId || "",
-      stats: Adaptive.sanitizeStats(d.words),
+      stats: withReadOk(Adaptive.sanitizeStats(d.words), a),
       heard: Adaptive.sanitizeHeard(d.heard),
       fluency: Adaptive.sanitizeFluency(d.fluency),
       totals: d.totals || { n:0, r:0 },
@@ -2277,8 +2287,13 @@
     if(!window.confirm("Reset the test student’s practice?\n\nTheir words, numbers and place in the sequence start over. " +
       "The lists you gave them stay.")) return;
     testNote("Resetting…");
-    return commitWrites([resetBody(meUid, meEmail)]).then(function(){
+    var writes = [resetBody(meUid, meEmail)];
+    // The "read it right" marks are practice too; they sit on the assignment.
+    var marked = !!(assignments[meUid] && assignments[meUid].readOk);
+    if(marked) writes.push({ col: "assignments", id: meUid, data: withStamp({ readOk: DELETE }, meUid) });
+    return commitWrites(writes).then(function(){
       forgetLocalTest();
+      if(marked) delete assignments[meUid].readOk;
       testStudent = buildTestStudent(meUid, assignments[meUid], null);
       render();
       testNote("Reset.");
@@ -2755,15 +2770,19 @@
   }
 
   /* One way of playing a list, against the bar, in whole words:
-     "Say it: 14 of 20 solid. 4 more to finish (18 of 20)." */
+     "Say it: 14 of 20 solid. 4 more to finish (18 of 20)." Counted by
+     Adaptive.wayCount, so the hard words set aside count here as they do
+     for the student: "14 of 20 solid, 4 hard words set aside. Finished
+     (18 of 20)." */
   function wayLine(stats, id, bar){
-    var total = listTotal(id), solid = Adaptive.listSolid(stats, id, listWords(id)), need = Adaptive.stepNeed(bar, total);
-    var slow = listProgress(stats, id).slow;
-    var t = modeTitleOf(id) + ": " + solid + " of " + total + " solid. " +
-      (solid >= need ? "Finished (" + need + " of " + total + ")."
-                     : (need - solid) + " more to finish (" + need + " of " + total + ").");
+    var w = Adaptive.wayCount(stats, id, bar, listWords);
+    var slow = listProgress(stats, id).slow, of = " (" + w.need + " of " + w.total + ").";
+    var t = modeTitleOf(id) + ": " + w.solid + " of " + w.total + " solid" +
+      (w.aside ? ", " + w.aside + " hard " + (w.aside === 1 ? "word" : "words") + " set aside" : "") + ". " +
+      (w.reached ? "Finished" + of : (w.need - w.solid - w.aside) + " more to finish" + of);
     if(slow) t += " " + slow + " more " + (slow === 1 ? "is" : "are") + " right but slow.";
-    return { text: t, solid: solid, need: need, total: total };
+    w.text = t;
+    return w;
   }
   function dayText(ms){
     try{ return new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short" }); }catch(e){ return ""; }
@@ -2807,9 +2826,11 @@
      had; Other lists' end in 2, so two editors on one page never share one. */
   function sid(which, base){ return base + (which ? "2" : ""); }
   function seqMeter(w){
-    var pct = w.total ? Math.min(100, Math.round(w.solid / w.total * 100)) : 0;
+    // Filled with everything that counts toward the tick: solid and set aside.
+    var pct = w.total ? Math.min(100, Math.round((w.solid + w.aside) / w.total * 100)) : 0;
     var mark = w.total ? Math.round(w.need / w.total * 100) : 100;
-    return '<div class="seqMeter" role="img" aria-label="' + esc(w.solid + " of " + w.total + " solid; finished at " + w.need) +
+    var said = w.solid + " of " + w.total + " solid" + (w.aside ? ", " + w.aside + " set aside" : "") + "; finished at " + w.need;
+    return '<div class="seqMeter" role="img" aria-label="' + esc(said) +
       '"><span style="width:' + pct + '%"></span><i style="left:' + mark + '%"></i></div>';
   }
   function waysEditorHtml(d, i, which){
@@ -3130,6 +3151,14 @@
   }
 
   // ---- saving ----
+  // A readOk write names only the marks it changes: merge them as the server's set-merge does.
+  function patchMarks(had, patch){
+    var out = {}, k;
+    for(k in had) out[k] = had[k];
+    for(k in patch){ if(patch[k] === DELETE) delete out[k]; else out[k] = patch[k]; }
+    return out;
+  }
+
   /* Merge `data` into this student's own copy of their lists document —
      their assignment, or their roster row if they haven't signed in — and
      return what puts it back. A DELETE marker removes a field. */
@@ -3140,9 +3169,15 @@
     var row = store[id] || (store[id] = pending ? rosterRowOf(id, {}) : {});
     for(var k in data){
       if(!Object.prototype.hasOwnProperty.call(data, k)) continue;
-      if(data[k] === DELETE) delete row[k]; else row[k] = data[k];
+      if(data[k] === DELETE) delete row[k];
+      else if(k === "readOk") row[k] = patchMarks(row[k], data[k]);
+      else row[k] = data[k];
     }
-    return function(){ if(before) store[id] = before; else delete store[id]; };
+    overlayMarks(studentByUid(uid));
+    return function(){
+      if(before) store[id] = before; else delete store[id];
+      overlayMarks(studentByUid(uid));
+    };
   }
   /* One merge-write per student, all in one batch: either every student is
      written or none is, and a failure puts every local copy back exactly as
@@ -3500,6 +3535,96 @@
     });
   }
 
+  // ---- Say it words to check ----
+  /* A word the mic keeps mishearing looks the same in the numbers as one the
+     student can't read. Only an ear can tell them apart, so the teacher gets
+     the hard Say it words (Adaptive.isHard) with what the mic heard, and one
+     button for "they read it". The mark is stored on the assignment, the
+     teacher's document, never on the student's record (Adaptive.withMarks). */
+  function hardSayRows(s){
+    var hard = {};
+    WordLists.all.forEach(function(l){
+      if(l.mode !== "say") return;
+      listWords(l.id).forEach(function(w){
+        var k = Adaptive.keyFor(l.id, w);
+        if(s.stats[k] && Adaptive.isHard(s.stats[k])) hard[k] = s.stats[k];
+      });
+    });
+    return Adaptive.rank(hard);    // worst first; .word is the whole key
+  }
+  function sayCheckHtml(s){
+    if(s.pending) return "";
+    var hard = hardSayRows(s);
+    var marks = Object.keys(Adaptive.sanitizeMarks((assignments[s.uid] || {}).readOk)).sort();
+    if(!hard.length && !marks.length) return "";
+    function title(id){ var l = WordLists.byId(id); return l ? l.listTitle : String(id); }
+    function cells(p){ return "<td><b>" + esc(p.word) + "</b></td><td>" + esc(title(p.listId)) + "</td>"; }
+    function button(key, on){
+      var p = Adaptive.parseKey(key), what = on ? "Read it right" : "Undo";
+      return '<td class="num"><button type="button" class="btn ghost sm" data-readok="' + esc(key) + '" data-on="' + (on ? 1 : 0) +
+        '" aria-label="' + esc(what + ": " + p.word + ", " + title(p.listId)) + '">' + what + "</button></td>";
+    }
+    function table(head, rows){
+      return '<div class="tableScroll"><table class="t"><thead><tr><th>Word</th><th>List</th>' + head +
+        '<th><span class="vh">Mark</span></th></tr></thead><tbody>' + rows + "</tbody></table></div>";
+    }
+    var toCheck = hard.map(function(r){
+      var h = (s.heard || {})[r.word];
+      return "<tr>" + cells(Adaptive.parseKey(r.word)) + '<td class="num">' + r.stat.r + " / " + r.stat.n + "</td>" +
+        '<td class="muted">' + (h && h.length ? "heard: " + esc(h.slice(-3).join(", ")) : "") + "</td>" +
+        button(r.word, true) + "</tr>";
+    }).join("");
+    var marked = marks.map(function(key){ return "<tr>" + cells(Adaptive.parseKey(key)) + button(key, false) + "</tr>"; }).join("");
+    return '<div class="panel" id="sayCheck"><h2 id="sayCheckHead" tabindex="-1">Say it words to check</h2>' +
+      '<p class="note">Tried ' + Adaptive._constants.HARD_TRIES + " times or more in Say it and still not solid. " +
+      "Listen to the student read each one. If they read it right, mark it: the word counts as solid and stops coming back.</p>" +
+      '<p class="saveNote" id="tReadNote" role="status" aria-live="polite"></p>' +
+      (toCheck ? table('<th class="num">Right</th><th>Mic</th>', toCheck) : "") +
+      (marked ? "<h3>Marked as read right</h3>" + table("", marked) : "") +
+      "</div>";
+  }
+  // What "Read it right" (on) and Undo write, as data: that one mark and the class stamp.
+  function readOkBody(uid, key, on, now){
+    var patch = {};
+    patch[key] = on ? now : DELETE;
+    return withStamp({ readOk: patch }, uid);
+  }
+  /* Saved like every other write about a student: read again first, shown at
+     once, put back if it fails. It shares seqSaving, so it and a sequence
+     write are never on the wire together: each one's rollback puts the whole
+     document back. */
+  function markRead(key, on){
+    var uid = detailUid, s = studentByUid(uid);
+    if(!s || s.pending || seqSaving) return;
+    var note = $("tReadNote");
+    if(note){ note.className = "saveNote"; note.textContent = "Saving…"; }
+    seqSaving = true;
+    function done(failed){
+      seqSaving = false;
+      // An untouched draft is a copy of where the student was before this.
+      [0, 1].forEach(function(k){ if(drafts[k] && !draftDirty(drafts[k])) drafts[k] = null; });
+      render();
+      if(detailUid === uid) readSaved(key, on, failed);
+    }
+    return freshen([s]).then(function(){
+      return commitStudentBody(uid, readOkBody(uid, key, on, Date.now()));
+    }).then(function(){ done(false); }, function(){ done(true); });
+  }
+  // The page was drawn again: say what happened and keep a keyboard user there.
+  function readSaved(key, on, failed){
+    if(detailTab !== "data") return;
+    var note = $("tReadNote"), word = Adaptive.parseKey(key).word;
+    if(note){
+      note.className = "saveNote " + (failed ? "err" : "ok");
+      note.textContent = failed ? "Didn’t save — check the network and try again."
+        : on ? "Marked “" + word + "” as read right." : "Took the mark off “" + word + "”.";
+    }
+    // The button pressed if it failed, its twin if it worked; else the heading, else the tab.
+    var b = document.querySelector('#tBody [data-readok="' + cssq(key) + '"][data-on="' + ((failed ? on : !on) ? 1 : 0) + '"]');
+    var f = b || $("sayCheckHead") || $("stab-data");
+    if(f && f.focus) f.focus();
+  }
+
   // ---- the page ----
   var STU_TABS = [["lists", "Word lists"], ["data", "All practice data"], ["notes", "Notes and class"]];
 
@@ -3543,12 +3668,14 @@
       var ls = Adaptive.summarize(st);
       if(!ls.attempts) return "";
       var total = WordLists.wordsOf(l.id).length;
+      var kept = Object.keys(st).filter(function(w){ return Adaptive.isKept(st[w]); }).length;
       return "<tr><td>" + esc(l.title) + "</td>" +
         '<td class="num">' + ls.attempts + "</td>" +
         '<td class="num">' + accCell(ls.accuracy) + "</td>" +
         '<td class="num">' + ls.mastered + " / " + total +
           (ls.slow ? ' <span class="muted tiny">(' + ls.slow + " slow)</span>" : "") + "</td>" +
-        '<td class="num">' + (ls.struggling ? '<span class="pill bad">' + ls.struggling + "</span>" : '<span class="muted">0</span>') + "</td></tr>";
+        '<td class="num">' + (ls.struggling ? '<span class="pill bad">' + ls.struggling + "</span>" : '<span class="muted">0</span>') + "</td>" +
+        '<td class="num">' + kept + " / " + total + "</td></tr>";
     }).filter(Boolean).join("");
 
     /* The chips carry what the mic heard, where Say It logged any. A word
@@ -3588,7 +3715,7 @@
     var clsList = placeableClasses();
     if(myCls && clsList.indexOf(myCls) === -1) clsList = [myCls].concat(clsList);
 
-    var dataPanel =
+    var dataPanel = sayCheckHtml(s) +
       '<div class="panel"><h2>This student’s numbers</h2>' +
         '<div class="statRow">' +
           '<div class="stat"><div class="k">Answers</div><div class="v">' + sum.attempts + "</div></div>" +
@@ -3625,6 +3752,7 @@
 
       (perList ? '<div class="panel"><h2>By list</h2><div class="tableScroll"><table class="t"><thead><tr>' +
         '<th>List</th><th class="num">Answers</th><th class="num">Accuracy</th><th class="num">Solid</th><th class="num">Shaky</th>' +
+        '<th class="num" title="Right on three different days">3 days<span class="vh">: right on three different days</span></th>' +
         "</tr></thead><tbody>" + perList + "</tbody></table></div></div>" : "");
 
     var notesPanel =
@@ -3695,6 +3823,9 @@
         "</div></div>";
 
     bindSeq();
+    Array.prototype.forEach.call(document.querySelectorAll("#tBody [data-readok]"), function(b){
+      b.addEventListener("click", function(){ markRead(b.dataset.readok, b.dataset.on === "1"); });
+    });
     $("tBack").addEventListener("click", function(){
       if(!leaveDraftOk("Go back to the list")) return;
       focusRow = detailUid;
@@ -4879,7 +5010,9 @@
         sayId: WordLists.idFor(l.family, l.listNum, "say"),
         matchId: WordLists.idFor(l.family, l.listNum, "match"),
         cardsId: cardsId,
-        cardsShare: cardsId ? listProgress(s.stats, cardsId).share : null
+        cardsShare: cardsId ? listProgress(s.stats, cardsId).share : null,
+        hardWords: l.mode === "say" ? Adaptive.rank(st).filter(function(r){ return Adaptive.isHard(r.stat); })
+                                        .map(function(r){ return r.word; }) : []
       };
     }).filter(Boolean);
     var info = {
@@ -4912,10 +5045,11 @@
     var step = pos.plan.steps[pos.state.index];
     // The first way below the bar, in step order; with none below (a held step), the first way.
     var ways = step.ids.map(function(id){ return { id: id, w: wayLine(s.stats, id, pos.plan.bar) }; });
-    var next = ways.filter(function(x){ return x.w.solid < x.w.need; })[0] || ways[0];
+    var next = ways.filter(function(x){ return !x.w.reached; })[0] || ways[0];
     return {
       kind: "seq", title: stepTitle(step), w: next.w,
-      count: next.w.solid + " of " + next.w.total + (step.ids.length > 1 ? " · " + modeTitleOf(next.id) : ""),
+      count: next.w.solid + " of " + next.w.total + (next.w.aside ? " · " + next.w.aside + " set aside" : "") +
+             (step.ids.length > 1 ? " · " + modeTitleOf(next.id) : ""),
       place: "List " + (pos.state.index + 1) + " of " + n + (pos.state.hold ? " · held" : "")
     };
   }
@@ -6118,6 +6252,8 @@
         // the dashboard does: signed-in students and roster rows together.
         if(st.roster) addPendingStudents();
         applyArchive(students);
+        everyone.forEach(overlayMarks);
+        overlayMarks(testStudent);
         picked = {};
         filterState.cls = st.filter || "";      // set directly: no localStorage in tests
       },
@@ -6139,6 +6275,7 @@
       scopeSelection: scopeSelection,
       bindPickers: bindPickers,
       // the class page
+      sayCheckHtml: sayCheckHtml, readOkBody: readOkBody, markRead: markRead,
       lastMove: lastMove, flagFor: flagFor, rowFacts: rowFacts, studentRowHtml: studentRowHtml,
       giveBody: giveBody, giveSequence: giveSequence, replacedCount: replacedCount, giveSources: giveSources,
       giveCounts: giveCounts, giveWarning: giveWarning, giveConfirm: giveConfirm,

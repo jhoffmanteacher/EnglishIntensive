@@ -102,9 +102,15 @@
         way the student has played never disappears from the home page while they are on that list (read from the
         pages one load to the next, not from the key's rule — "slip" practice drops an earlier way below the bar to
         try it); and the Now row's "Open: …" names exactly the ways the home page shows of that list.
+     S11 read it right. The student page's "Say it words to check" offers exactly the hard Say it words of the
+        key, and under "Marked as read right" exactly the marked ones; "Read it right" and Undo are pressed there,
+        the assignment holds those marks and the student's record holds none. A marked word is solid from then on,
+        on the dashboard (at once) and on the student's own page (S1 holds both to the key). Every sequence's way
+        lines and the Students row's progress count (part of S1) are written again here from the README.
 
    THE FAMILIES (round robin): one-sequence, two-sequences, teacher-steps-in, re-plan, bulk, roster-first, stop,
-   hard-words (words missed eight times and more: too many of them to move on, then few enough).
+   hard-words (words missed eight times and more: too many of them to move on, then few enough; and the teacher
+   marking some of the Say it ones read right, or undoing that).
    Each case has 1-3 students, a class with three saved sequences (one of red lists, one of other lists, one of any
    — random lists, ways and percents), some students
    already solid on a list or two, some with games and no order; then 7-10 steps of the family's kind of mix.
@@ -537,11 +543,13 @@
   // `run`: right first tries in a row, back to 0 on a miss.
   function answerStat(st, right){
     st = st || { n: 0, r: 0, run: 0, box: 0 };
-    st = { n: st.n + 1, r: st.r + (right ? 1 : 0), run: right ? st.run + 1 : 0,
-           box: right ? Math.min(TOP_BOX, st.box + 1) : Math.max(0, st.box - 1) };
-    return st;
+    var next = { n: st.n + 1, r: st.r + (right ? 1 : 0), run: right ? st.run + 1 : 0,
+                 box: right ? Math.min(TOP_BOX, st.box + 1) : Math.max(0, st.box - 1) };
+    if(st.ok) next.ok = true;    // the teacher's mark stays whatever is answered after it
+    return next;
   }
-  function solid(st){ return !!st && st.box >= TOP_BOX && st.n > 0 && (st.run >= SOLID_RUN || st.r / st.n >= SOLID_ACC); }
+  // `ok`: the teacher marked it read right (README "The teacher's mark"), so it is solid, and never hard.
+  function solid(st){ return !!st && (!!st.ok || st.box >= TOP_BOX && st.n > 0 && (st.run >= SOLID_RUN || st.r / st.n >= SOLID_ACC)); }
   function solidCount(stats, id){ return words(id).filter(function(w){ return solid(stats[id + "|" + w]); }).length; }
   // ceil(bar × total) in whole words; bar is a whole number of percent, so this is exact.
   function needOf(bar, tot){ var pct = Math.round(bar * 100); return Math.floor((pct * tot + 99) / 100); }
@@ -670,6 +678,22 @@
     return "now [" + h.current.join(", ") + "]" + (h.fold ? " · finished (" + h.foldCount + ") [" + h.fold.join(", ") + "]" : "") +
       (h.notice ? ' · notice "' + h.notice + '"' : "") + (h.empty ? " · empty" : "");
   }
+  /* What the dashboard says about progress (README "Sequences" and "The class page"): each way of the list they are
+     on in whole words, and on the Students row the first way still short of the bar. Nothing here is timed, so no
+     word is ever "right but slow". */
+  function asideOf(stats, id){ return Math.min(hardCount(stats, id), asideCap(id)); }
+  function keyWayLine(stats, id, bar){
+    var tot = total(id), have = solidCount(stats, id), aside = asideOf(stats, id), need = needOf(bar, tot);
+    var of = " (" + need + " of " + tot + ").";
+    return modeTitle(id) + ": " + have + " of " + tot + " solid" +
+      (aside ? ", " + aside + " hard " + (aside === 1 ? "word" : "words") + " set aside" : "") + ". " +
+      (reachedBar(bar, stats, id) ? "Finished" + of : (need - have - aside) + " more to finish" + of);
+  }
+  function keyCount(stats, step, bar){
+    var id = step.ids.filter(function(x){ return !reachedBar(bar, stats, x); })[0] || step.ids[0], aside = asideOf(stats, id);
+    return solidCount(stats, id) + " of " + total(id) + (aside ? " · " + aside + " set aside" : "") +
+      (step.ids.length > 1 ? " · " + modeTitle(id) : "");
+  }
   /* What the dashboard should state, per sequence. */
   function expectDash(s){
     var ps = s.plansList();
@@ -684,14 +708,17 @@
                label: ps.length > 1 ? SECTION_NAME[k] : "",
                pct: Math.round(p.bar * 100), titles: p.steps.map(function(st){ return titleOf(st.ids[0]); }),
                // README "A student's page": the Now row of a list with more than one way says which are open.
-               openLine: now && now.ids.length > 1 ? openLineOf(now, s.open(k)) : "" };
+               openLine: now && now.ids.length > 1 ? openLineOf(now, s.open(k)) : "",
+               lines: now ? now.ids.map(function(id){ return keyWayLine(s.stats, id, p.bar); }) : [],
+               count: now ? keyCount(s.stats, now, p.bar) : null };
     }) };
   }
   function seqText(q, withTitles){
     if(!q) return "none";
     if(q.other) return "unreadable: " + q.other;
     var t = q.finished ? "finished all " + q.n : "List " + (q.index + 1) + " of " + q.n + (q.held ? " · held" : "");
-    if(withTitles && q.titles) t += " · " + q.pct + "% · [" + q.titles.join(" | ") + "]" + (q.openLine ? " · " + q.openLine : "");
+    if(withTitles && q.titles) t += " · " + q.pct + "% · [" + q.titles.join(" | ") + "]" + (q.openLine ? " · " + q.openLine : "") +
+      (q.lines && q.lines.length ? " · " + q.lines.join(" / ") : "");
     return t;
   }
   function dashText(d, withTitles){
@@ -865,6 +892,12 @@
     return { other: nowText + " | " + placeText };
   }
   function readRow(c, s){
+    var row = readRowPlace(c, s);
+    var tr = tq(c, '#tBody tr.clickable[data-uid="' + CSS.escape(s.dashUid()) + '"]');
+    if(tr) row.counts = Array.prototype.map.call(tr.querySelectorAll(".stCount"), function(x){ return x.textContent; });
+    return row;
+  }
+  function readRowPlace(c, s){
     var tr = tq(c, '#tBody tr.clickable[data-uid="' + CSS.escape(s.dashUid()) + '"]');
     if(!tr) return { kind: "missing" };
     if(tr.classList.contains("pending")) return { kind: "pending" };
@@ -898,6 +931,7 @@
                titles: rows.map(function(r){ return r.querySelector(".seqName").textContent; }),
                nowTitles: rows.filter(function(r, i){ return kinds[i] === "now"; }).map(function(r){ return r.querySelector(".seqName").textContent; }),
                openLine: (ed.querySelector(".seqRow.now .seqOpen") || {}).textContent || "",
+               lines: Array.prototype.map.call(ed.querySelectorAll(".seqRow.now .seqLine"), function(x){ return x.textContent; }),
                finTitles: rows.filter(function(r, i){ return kinds[i] === "fin"; }).map(function(r){ return r.querySelector(".seqName").textContent; }) };
     }).filter(function(q){ return q.n > 0; });
     if(!seqs.length) return { kind: "none" };
@@ -1093,6 +1127,8 @@
       c.check("S1", label + " Students row of " + s.letter, "pending", row.kind);
     } else {
       c.check("S1", label + " Students row of " + s.letter, dashText(exp, false), dashText(row, false));
+      if(exp.seqs) c.check("S1", label + " progress on the Students row of " + s.letter,
+        exp.seqs.map(function(q){ return q.count; }).filter(Boolean).join(" ; "), (row.counts || []).join(" ; "));
     }
     // The page's editors carry their names as headings, not as labels: compared without them.
     var page = exp.seqs ? { kind: exp.kind, seqs: exp.seqs.map(function(q){ var o = Object.assign({}, q); o.label = ""; return o; }) } : exp;
@@ -1964,9 +2000,11 @@
        (on the same list) enough solid beside a quarter of them to move on; and again on what opens next. */
     if(c.fam === "hard-words"){
       var hardly = function(what){ return function(){ return withPlan(0)() ? { kind: "practise", s: s0, what: what, k: 0 } : null; }; };
+      var mark = function(undo){ return function(){
+        return live() && (undo ? markedKeys(s0) : hardSayKeys(s0)).length ? { kind: "mark", s: s0, undo: undo } : null; }; };
       return [
         function(){ return live() && !s0.plans[0] ? { kind: "edit", s: s0, edits: [{ k: 0, op: "give-red" }], label: "Give Red Words to " + s0.letter + ", Save" } : null; },
-        hardly("too-hard"), hardly("set-aside"), hardly("too-hard"), hardly("set-aside"), hardly("replay-last")
+        hardly("too-hard"), hardly("set-aside"), hardly("too-hard"), mark(false), hardly("set-aside"), mark(true), hardly("replay-last")
       ];
     }
     if(c.fam === "stop" && r.chance(0.6)) return [
@@ -2009,6 +2047,8 @@
     if(!s.plansList().length && fam !== "bulk") return { kind: "start", s: s, two: fam === "two-sequences" || fam === "stop" };
     switch(fam){
       case "hard-words":
+        if(hardSayKeys(s).length && r.chance(0.3)) return { kind: "mark", s: s, undo: false };
+        if(markedKeys(s).length && r.chance(0.15)) return { kind: "mark", s: s, undo: true };
         return r.chance(0.8) ? practiceAction(c, s) : teacherEditAction(c, s, ["bar", "moveon", "later"]);
       case "one-sequence":
         return r.chance(0.8) ? practiceAction(c, s) : teacherEditAction(c, s, ["bar", "add", "later", "ways", "takeout", "wipe"]);
@@ -2060,6 +2100,48 @@
     return said.length + " rounds of finishing in " + SECTION_NAME[k];
   }
 
+  /* "Say it words to check", on the student's All practice data tab: what it offers against the key, then a few
+     "Read it right" presses (or one Undo), each through the panel's own button. */
+  function hardSayKeys(s){
+    return Object.keys(s.stats).filter(function(k){
+      var id = k.split("|")[0], w = k.slice(id.length + 1), l = W.byId(id);
+      return l && l.mode === "say" && words(id).indexOf(w) !== -1 && hard(s.stats[k]);
+    });
+  }
+  function markedKeys(s){ return Object.keys(s.stats).filter(function(k){ return !!s.stats[k].ok; }); }
+  function offered(c, on){
+    return Array.prototype.map.call(tdoc(c).querySelectorAll('#sayCheck [data-on="' + on + '"]'), function(b){ return b.getAttribute("data-readok"); });
+  }
+  function checkPanel(c, s, when){
+    c.check("S11", when + ", hard Say it words offered for " + s.letter, sorted(hardSayKeys(s)).join(), sorted(offered(c, 1)).join());
+    c.check("S11", when + ", marked words listed for " + s.letter, sorted(markedKeys(s)).join(), sorted(offered(c, 0)).join());
+  }
+  async function markWords(c, s, undo){
+    if(!openStudent(c, s)){ c.fail("S11", "marking for " + s.letter, "the student's page opens", "no row"); return; }
+    var tab = tq(c, '#tBody [data-stab="data"]'); click(tab);
+    checkPanel(c, s, "before");
+    var times = undo ? 1 : c.rng.int(1, 6), done = [];
+    for(var i = 0; i < times; i++){
+      var keys = offered(c, undo ? 0 : 1);
+      if(!keys.length) break;
+      var key = c.rng.pick(keys);
+      click(tq(c, '#sayCheck [data-readok="' + CSS.escape(key) + '"]'));
+      await sleep(5);
+      await teacherQuiet(c);
+      c.n.teacherActions++;
+      var st = Object.assign({}, s.stats[key]);
+      if(undo) delete st.ok; else st.ok = true;
+      s.stats[key] = st;
+      done.push(key);
+      checkPanel(c, s, "after " + (undo ? "Undo" : "Read it right"));
+    }
+    c.log("teacher: " + (undo ? "Undo" : "Read it right") + " for " + s.letter + " — " + (done.join(", ") || "nothing to press"));
+    var a = SV.read("assignments/" + s.uid) || {}, d = SV.read("students/" + s.uid) || {};
+    c.check("S11", "stored marks of " + s.letter, sorted(markedKeys(s)).join(), sorted(Object.keys(a.readOk || {})).join());
+    c.check("S11", "no mark on " + s.letter + "'s own record", "", Object.keys(d.words || {}).filter(function(k){ return "ok" in d.words[k]; }).join());
+    await afterAction(c, s, undo ? "Undo" : "Read it right");
+  }
+
   async function perform(c, a){
     var touched = {};
     c.students.forEach(function(s){ touched[s.k] = []; });
@@ -2080,6 +2162,12 @@
       touched[a.s.k] = said.indexOf("noise") === 0 ? "all" : [a.s.disp(a.k)];
       a.replayAt = a.s.disp(a.k);
       a.replayFrom = a.what === "replay" && /^replay/.test(said) ? (before && before.row.seqs ? before.row.seqs[a.replayAt] : null) : null;
+      return touched;
+    }
+    if(a.kind === "mark"){
+      c.stepName = (a.undo ? "Undo a mark" : "Read it right") + " for " + a.s.letter;
+      await markWords(c, a.s, a.undo);
+      touched[a.s.k] = "all";
       return touched;
     }
     if(a.kind === "signin"){ c.stepName = "first sign-in of " + a.s.letter; await signIn(c, a.s); touched[a.s.k] = "all"; return touched; }

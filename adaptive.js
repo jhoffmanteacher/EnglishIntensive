@@ -688,16 +688,25 @@ window.Adaptive = (function(){
     return hard;
   }
 
-  /* Has one way of playing a list reached the bar? Its solid words plus
-     its hard ones, the hard ones capped at HARD_SHARE of the list. The one
-     place this is decided: stepFinished and openIds both ask here, so they
-     cannot disagree. A list with no words (gone from the library) has
-     nothing to wait for. */
-  function wayReached(stats, listId, bar, totalOf){
+  /* One way of playing a list against the bar, in whole words: its solid
+     words, the hard ones set aside (capped at HARD_SHARE of the list), what
+     the bar asks for, and whether the two make it. The one place this is
+     counted: wayReached and the dashboard's progress both read it, so the
+     dashboard can't ask for more words of a list the student has finished.
+     A list with no words (gone from the library) has nothing to wait for. */
+  function wayCount(stats, listId, bar, totalOf){
     var m = listMeasure(totalOf, listId);
-    if(m.total <= 0) return true;
+    var solid = listSolid(stats, listId, m.words);
     var aside = Math.min(listHard(stats, listId, m.words), Math.floor(HARD_SHARE * m.total));
-    return listSolid(stats, listId, m.words) + aside >= stepNeed(bar, m.total);
+    var need = stepNeed(bar, m.total);
+    return { solid: solid, aside: aside, need: need, total: m.total,
+             reached: m.total <= 0 || solid + aside >= need };
+  }
+
+  /* Has one way of playing a list reached the bar? stepFinished and openIds
+     both ask here, so they cannot disagree. */
+  function wayReached(stats, listId, bar, totalOf){
+    return wayCount(stats, listId, bar, totalOf).reached;
   }
 
   /* ── a sequence: one student's lists, in order ─────────────────────
@@ -951,13 +960,19 @@ window.Adaptive = (function(){
 
        nextSteps({
          lists: [{ id, title, mode, family, words, attempts, share, accuracy,
-                   hasSay, hasMatch, sayId, cardsId, cardsShare }],
+                   hasSay, hasMatch, sayId, cardsId, cardsShare,
+                  hardWords }],   // a Say it list's isHard words, worst first
          lastRound,        // epoch ms of their last finished round
          now,
          plan              // only for a student in a sequence:
                            //   { finished, movedAt }  (movedAt: ms, or 0)
        })
-       -> { rule, text, listId, addId } | null
+       -> { rule, text, listId, addId, words } | null
+
+     Stuck is said of Say it too (rule "stuck-say"). It used not to be, and
+     a student the mic kept mishearing sat stuck in silence: nothing on the
+     cards is wrong, so nothing was ever flagged. The line names the words,
+     because the fix is the teacher listening to them.
 
      A student in a sequence is judged on the list they are on now — the
      caller passes only that step's open ways of playing as `lists` (what
@@ -981,6 +996,7 @@ window.Adaptive = (function(){
   var STUCK_LATE_PER_WORD = MAX_BOX;  // or: five answers per word (a perfect student is solid by then)
   var STUCK_LATE_ACC = 0.85;   // …and under 85 % right
   var STUCK_SHARE    = 0.4;    // either way, under 40 % solid
+  var STUCK_HARD     = 3;      // Say it: or this many hard words, however solid the rest
   var MATCH_ACC      = 0.5;
   var CARDS_READY    = 0.6;
   var COASTING       = 0.9;
@@ -1005,12 +1021,34 @@ window.Adaptive = (function(){
     return count;
   }
 
+  // Stuck by the numbers, for a cards or a Say it list: rule 1 below.
+  function stuckByNumbers(l){
+    if(l.share >= STUCK_SHARE || l.accuracy == null) return false;
+    var words = Math.max(0, num(l.words, 0));
+    var early = l.attempts >= Math.max(STUCK_ATTEMPTS, STUCK_PER_WORD * words) && l.accuracy < STUCK_ACC;
+    // The later line needs the list's size: without it there is no telling
+    // when a perfect student would have been solid.
+    var late  = words > 0 && l.attempts >= Math.max(STUCK_ATTEMPTS, STUCK_LATE_PER_WORD * words) && l.accuracy < STUCK_LATE_ACC;
+    return early || late;
+  }
+
+  // Rule 1's Say it half: { rule: "stuck-say", ... } for this list, or null.
+  function stuckSay(l){
+    var hard = Array.isArray(l.hardWords) ? l.hardWords.slice() : [];
+    if(hard.length < STUCK_HARD && !stuckByNumbers(l)) return null;
+    var named = hard.slice(0, 3).join(", ") + (hard.length > 3 ? " and " + (hard.length - 3) + " more" : "");
+    return { rule: "stuck-say", listId: l.id, words: hard,
+      text: "Stuck on Say it, " + l.title + (hard.length ? ": " + named : "") +
+            ". Listen to them read " + (hard.length > 1 ? "these." : "it.") };
+  }
+
   function nextSteps(info){
     info = info || {};
     var lists = info.lists || [];
     var now = num(info.now, 0);
 
-    /* 1. Stuck on cards. Plenty of answers, under 40 % solid AND mostly
+    /* 1. Stuck on cards, or on Say it (stuckSay), whichever list comes
+          first. Cards: plenty of answers, under 40 % solid AND mostly
           wrong is a student who is being shown a word, saying "not yet",
           and being shown it again — for as long as anyone leaves them
           there. The answer is almost never more cards.
@@ -1030,14 +1068,11 @@ window.Adaptive = (function(){
           each word of a long one. */
     for(var i=0;i<lists.length;i++){
       var l = lists[i];
-      if(l.mode !== "cards") continue;
-      if(l.share >= STUCK_SHARE || l.accuracy == null) continue;
-      var words = Math.max(0, num(l.words, 0));
-      var early = l.attempts >= Math.max(STUCK_ATTEMPTS, STUCK_PER_WORD * words) && l.accuracy < STUCK_ACC;
-      // The later line needs the list's size: without it there is no telling
-      // when a perfect student would have been solid.
-      var late  = words > 0 && l.attempts >= Math.max(STUCK_ATTEMPTS, STUCK_LATE_PER_WORD * words) && l.accuracy < STUCK_LATE_ACC;
-      if(!early && !late) continue;
+      if(l.mode === "say"){
+        var said = stuckSay(l);
+        if(said) return said;
+      }
+      if(l.mode !== "cards" || !stuckByNumbers(l)) continue;
       /* Inside a sequence the ways of a list open one at a time in the site's
          order, so "try Say It" or "Match it first" is advice the teacher
          cannot take: the plain line only. */
@@ -1167,6 +1202,7 @@ window.Adaptive = (function(){
     sanitizeMarks: sanitizeMarks,
     withMarks: withMarks,
     pickReview: pickReview,
+    wayCount: wayCount,
     wayReached: wayReached,
     listShare: listShare,
     listSolid: listSolid,
@@ -1199,7 +1235,7 @@ window.Adaptive = (function(){
       MASTERED_ACC: MASTERED_ACC, MASTERED_RUN: MASTERED_RUN, DAY: DAY,
       KEPT_DAYS: KEPT_DAYS, HARD_TRIES: HARD_TRIES, HARD_SHARE: HARD_SHARE, MARKS_CAP: MARKS_CAP,
       SLOW_MS: SLOW_MS, SLOW_BOOST: SLOW_BOOST, LAT_ALPHA: LAT_ALPHA, MAX_LAT_MS: MAX_LAT_MS,
-      STUCK_ATTEMPTS: STUCK_ATTEMPTS, STUCK_PER_WORD: STUCK_PER_WORD, STUCK_SHARE: STUCK_SHARE, STUCK_ACC: STUCK_ACC,
+      STUCK_ATTEMPTS: STUCK_ATTEMPTS, STUCK_PER_WORD: STUCK_PER_WORD, STUCK_SHARE: STUCK_SHARE, STUCK_ACC: STUCK_ACC, STUCK_HARD: STUCK_HARD,
       STUCK_LATE_PER_WORD: STUCK_LATE_PER_WORD, STUCK_LATE_ACC: STUCK_LATE_ACC,
       MATCH_ACC: MATCH_ACC, CARDS_READY: CARDS_READY,
       COASTING: COASTING, QUIET_DAYS: QUIET_DAYS
