@@ -61,6 +61,34 @@ export const loops = [
     },
   },
   {
+    name: "progress: Home straight after an answer loses nothing",
+    async run(t) {
+      const [ana] = await scene(t);
+      const c = await t.computer("chromebook");
+      await c.signIn(ANA);
+      await c.unlocked();
+      const pressHome = async () => {
+        await c.click("a.home");
+        await c.wait(`/index[.]html$/.test(location.pathname)`, "the home page");
+        await c.unlocked();
+      };
+      const tally = {};
+      for (let i = 1; i <= 3; i++) {
+        await playCards(c, LIST, [true], tally);
+        await pressHome();
+        await waitStored(t, ana, tally, `Home at once, time ${i}`);
+      }
+      /* Pressing Home does not lose the write every time. So lose it for certain, once: from here on this
+         page's set() sends nothing. The answer is only on the computer, and the next page must send it. */
+      await playCards(c, LIST, [false], tally, "", () =>
+        c.eval(`firebase.firestore.DocumentReference.prototype.set = function(){ return new Promise(function(){}); }; true`));
+      await pressHome();
+      await waitStored(t, ana, tally, "after an answer whose save never left the page");
+      await sleep(2000);
+      same((await t.backend.stored(`students/${ana.uid}`)).totals.n, 4, "the total number of answers, none counted twice");
+    },
+  },
+  {
     name: "progress: the next student on the same computer gets none of it",
     async run(t) {
       const [ana, ben] = await scene(t);

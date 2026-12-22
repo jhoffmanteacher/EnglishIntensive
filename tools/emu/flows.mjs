@@ -41,10 +41,12 @@ export async function homeLists(c) {
 }
 
 /* Play flash cards with the real buttons. `got` is one true/false per card.
+   `onLoad` runs once the game page is ready, before the first card.
    Returns what was answered, counted here and not by the site: { word: {n, r} }. */
-export async function playCards(c, listId, got, tally = {}, query = "") {
+export async function playCards(c, listId, got, tally = {}, query = "", onLoad) {
   await c.goto(`/cards-game.html?list=${listId}${query}`);
   await c.unlocked();
+  if (onLoad) await onLoad();
   await c.click("#btnStart");
   const shown = (id) => `(function(){ var b = document.getElementById("${id}"); return !!b && getComputedStyle(b).display !== "none" && b.offsetParent !== null; })()`;
   let last = "";

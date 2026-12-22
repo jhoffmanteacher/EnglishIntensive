@@ -1265,8 +1265,8 @@ Chromebooks — answers, finished rounds, tabs hidden and closed, the network
 dropping and stalling, Sign out and the next student signing in — does each
 student's `students/{uid}` hold what that student did, does nobody see or
 receive anyone else's work, and does Sign out always finish? Node 22, no
-dependencies, no browser, about a second for the default 160 cases (plus
-the directed one).
+dependencies, no browser, about two seconds for the default 160 cases (plus
+the directed ones).
 
 **What is real:** `firebase-config.js`, `auth.js`, `adaptive.js`,
 `word-lists.js` and `store.js`, unmodified, loaded into one Node `vm`
@@ -1284,21 +1284,30 @@ writes from a single queue in `set()` order — `store.js` relies on that and
 hands each write over at once rather than chaining it behind the last. The
 fake checks itself at the start of every run, and `--fake-fault=merge`,
 `--fake-fault=clock` and `--fake-fault=order` break it on purpose to show
-the run goes red. One limit: a write issued at `pagehide` here is on the
-wire and lands; a real browser may never send it (no keepalive), so a green
-close-fast means the save was handed to the SDK in time, not that it is
-certainly stored.
+the run goes red. A write issued at `pagehide` here is on the wire and lands
+unless a case says to drop it (`close-fast` half the time, `lost-write`): a
+real browser may never send it (no keepalive), and what is checked then is
+that the next page does.
 
-It plays eight families of seeded schedules (`--list`), then two directed
+It plays eight families of seeded schedules (`--list`), then seven directed
 cases (`first-fails`: two writes outstanding, the first refused, the second
 landing, and the retry must not put anything back; `class-refused`: the
 roster row changes after the page loads, the first save's class stamp is
-refused, and the rest must still be sent and stored), and compares the
+refused, and the rest must still be sent and stored; `lost-write`: a page's
+last write never leaves it, for an old record and a first-ever save, plus one
+that lands with no reply heard and a word answered again while on the wire;
+`dead-signout`: answers left by a sign-out with the network down are stored
+after the student signs in again; `deleted`: a computer's copy does not bring
+a deleted record back; `failed-history`: words answered on a failed-load page
+leave the server's history of them alone; `second-tab`: a sign-out and another
+student's sign-in in one tab reload the other), and compares the
 stored documents with its own ledger of what each virtual student did:
 
 - **C1 saved** — an answer on a page that loaded, followed by 6 s open with
   the network up or by a hide, close, reload or Sign out with the network
-  up, is in `words[key]` with the right `n` and `r`. The 6 s is what the
+  up, is in `words[key]` with the right `n` and `r`. So is one that was not,
+  once a later page of that student on that computer has stayed open 6 s with
+  the network up (not promised with two tabs: one mirror between them). The 6 s is what the
   store promises (a save within 5 s of the first unsent answer) plus the
   slowest fake write and a margin — `OWED_OPEN_MS` in the tool.
 - **C2 no leak** — a student's doc holds only keys they answered, and a
@@ -1494,8 +1503,8 @@ controls and reads the result back another way.
 
 | file | what goes in | what it is compared with |
 |---|---|---|
-| `tools/emu/signin.loop.mjs` | school, outside, look-alike and unverified accounts | the sign-in screen, and separately what the rules let each one read and write |
-| `tools/emu/progress.loop.mjs` | flash cards rated with the real buttons, counted by the loop | the stored record, after a reload, after sign-out and in, on a second computer; the next student on the same computer |
+| `tools/emu/signin.loop.mjs` | school, outside, look-alike and unverified accounts; two tabs, signing out in one and in as another student | the sign-in screen, and separately what the rules let each one read and write; whose page the other tab shows |
+| `tools/emu/progress.loop.mjs` | flash cards rated with the real buttons, counted by the loop | the stored record, after a reload, after sign-out and in, on a second computer, after Home pressed straight after an answer (and after one whose save never left the page); the next student on the same computer |
 | `tools/emu/teacher.loop.mjs` | dashboard actions: class, add, games, note, co-teacher, linked co-teachers (and a class another teacher made, which the link must not pass on), move, remove (also after a sequence given before sign-in; the student stays in their class, and another teacher's import skips them), a student in a class with no roster row (given a class-only entry; the import skips them), the admin's migration giving a placed student that entry, archive, Delete student (the admin's; a teacher is refused and not offered it), sequence, Student view, test student, teacher view saving nothing (only test-student mode saves); a stored name that isn't text; two teachers saving from pages loaded at different times; a student who arrived from another teacher's class | the student's home page, the stored documents, and who else can read them |
 | `tools/emu/downloads.loop.mjs` | known class data | the two spreadsheets and the backup, read back |
 
@@ -2646,15 +2655,63 @@ rules in that file matter before touching it:
 
 There's also a per-device mirror in `localStorage`, scoped by uid so a
 shared Chromebook can't leak one student's deck into the next student's
-session. It keeps word selection sensible if the network drops mid-round;
-it is never merged back up. Sign-out removes it, along with the "new list"
+session. It keeps word selection sensible if the network drops mid-round,
+and it is how **an answer that never reached Firestore is sent later**. Two
+things used to lose answers: a student who pressed Home within about a second
+of an answer lost it about 4 times in 10 with the real SDK (the write is
+handed over on `pagehide`, then the page dies before it leaves), and answers
+left behind by a sign-out on a dead network were overwritten by the next load.
+Both were in the mirror all along, so the mirror now says which words are not
+yet stored:
+
+```
+{ "words": { …every stat… }, "unsent": { "<listId>|<word>": 1 }, "had": true }
+```
+
+- A word is `unsent` from `record()` until the write that carried its
+  **current** value is acknowledged. One answered again while its write is on
+  the wire stays unsent; a refused write leaves its words unsent.
+- A good load (`afterLoad`, `mergeUnsent`), before the sequence position is
+  worked out, takes an unsent word when the server has none of it, or the
+  device has more answers and a last answer no older. It adds the difference
+  to the totals and sends it with the on-load save. Anything else is dropped:
+  the write did land, or another device has more. Running it twice adds
+  nothing. Words not marked are never merged back up. A preview, teacher view
+  and the developer bypass send nothing.
+- **Rule 1 holds.** A page whose load failed works from the mirror or from
+  nothing, so a word can look brand new while the server holds a term of it.
+  Such a page never adds to `unsent`; it keeps what was already there.
+- `had` is true once the student's document has been seen or a write
+  acknowledged. No document but `had: true` means the admin deleted the
+  student: the page starts with nothing. `had: false` is a first save that
+  never landed, and its words are sent. A mirror from before this has only
+  `words` and behaves as it did.
+
+What it does not cover. What the mic heard, reading rates and round history
+are not in the mirror and are not recovered (a round or a run is sent the
+moment it ends, with the page still there, and in the same test those were
+stored every time). And there is one mirror per student, written whole, so
+with two tabs of one student open, one tab's unsent words drop out of it when
+the other writes: only a single tab's answers are sure to be recovered.
+
+Sign-out removes the mirror, along with the "new list"
 notes (`ei.plan.seen:<uid>`, `ei.plan.seen2:<uid>`, practice.js) and the games'
 missed-word piles (`blend|card|matchComeback:<uid>:<list>`, game-core.js) for
 that uid, **but only when everything had been saved** (`EIStore.unsaved()` is
 false after the flush): a timed-out flush, a refused write or a failed load
-keeps them, because the mirror is then the only copy of those answers. The
-key list is `EIAuth.forgetDeviceData`, which the test student's reset uses
+keeps them, because the mirror is then the only copy of those answers. An
+acknowledged write never puts a removed mirror back (a second tab's reply can
+arrive after the sign-out). The key list is `EIAuth.forgetDeviceData`, which the test student's reset uses
 too. A new per-student `localStorage` key goes in that function.
+
+**A second tab follows the sign-in.** Once a page has had a signed-in
+student, a later change to nobody or to another account reloads it (`auth.js`,
+`onAuthStateChanged`), unless it is doing its own sign-out (which reloads
+anyway) or is on the developer bypass. Without this the old student's page
+stayed loaded behind the wall, and after someone else signed in it sat on
+"Loading your words…" for ever, because `EIStore.ready()` had already settled
+for the first student. A page that never had a student does not reload, so
+there is no loop and the personal-account message still shows.
 
 A refused write that carried the class stamp (`dirtyClass`, copied from the
 roster row, which the rules compare for equality) drops the stamp rather than
@@ -2932,24 +2989,19 @@ same address is no longer on any roster, so they join no class until a teacher
 imports them again. Two things this does not reach, both on the student's own
 computer and both in `store.js`:
 
-- **The offline mirror, and what sign-out does about it.** `load()` reads
-  `localStorage["eiStats:" + uid]` first (`stats = readLocal()`) and only
-  replaces it when the `students/{uid}` doc exists (`if(d){ … }`). With the
-  doc gone, any mirror still on the device would stay in memory, be written
-  back, and a word answered again would be written up with its **old history
-  plus the new answer**. Sign-out now removes the mirror, the "new list" notes
+- **The offline mirror.** Sign-out removes the mirror, the "new list" notes
   and the missed-word piles of the student signing out
   (`EIAuth.forgetDeviceData(uid)`), so after a normal sign-out there is
-  nothing on the Chromebook to bring back, and "starts with nothing" is true.
-  It does so **only when the last flush really settled with nothing left
-  unsaved** (`EIStore.unsaved()` is false): if sign-out timed out after
-  4 s, a write was refused, or the page's load had failed, the mirror is the
-  one copy of the answers that never reached Firestore, and it stays. So a
-  student who closed the tab or the lid instead of signing out, or signed out
-  with the network down, may still have a mirror on that computer, and the
-  old behaviour holds for them. Not changed here: clearing the mirror when
-  the doc is missing would also drop the mirror of a student whose
-  first-ever save never landed.
+  nothing on the Chromebook to bring back. It does so only when the last flush
+  settled with nothing left unsaved, so a student who closed the lid or signed
+  out with the network down may still have a mirror there. That mirror says
+  the student `had` a document, so a load that finds none starts with nothing
+  and sends nothing ("Per-student tracking"). Two cases still reach it: a
+  mirror written before the `had` flag existed behaves the old way (the words
+  stay on the page and are written up with their old history if answered
+  again); and if the student first signs in on another computer, there is a
+  document again, so words still unsent on the old computer are sent to it
+  with their old history.
 - **A tab left open writes the record back.** A student playing while the
   admin deletes them recreates `students/{uid}` at their next save (a
   merge-write makes the doc), with only what changed since. Delete when they

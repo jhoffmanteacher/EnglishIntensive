@@ -39,7 +39,7 @@
    lets the microtasks run, then kills the page. The debounce, the flush and its writes, the retry, rule 1, settle() and
    the high-water mark all run as written, on the virtual clock.
 
-   WHAT IS FAKE (self-tested at the start of every run: T1-T9).
+   WHAT IS FAKE (self-tested at the start of every run: T1-T11).
    - The clock: virtual. setTimeout/clearTimeout/setInterval, Date.now() and new Date() inside the pages run on it.
      After each timer the tool drains microtasks (one real setImmediate), so promise chains advance in a fixed order.
    - The DOM: stub elements that take any property. getElementById/querySelector('#id') find elements by id; an
@@ -70,14 +70,18 @@
      red-word lists, or `plan` + `plan2`. Students are made up (uid-…, 1002xx@seq.org).
 
    THE FAMILIES (round robin): plain, offline, close-fast, signout-ok, signout-stalled, failed-load, two-tabs,
-   sequence — see FAMILY below; each says what it plays. Then each DIRECTED case once (first-fails: two writes
-   outstanding, the first refused and the second landing) — a schedule chance does not reach; see DIRECTED below.
+   sequence — see FAMILY below; each says what it plays. Then each DIRECTED case once, for schedules chance does not
+   reach: first-fails, class-refused, lost-write, dead-signout, deleted, failed-history, second-tab; see DIRECTED below.
 
    THE CHECKS. The answer key is the tool's own ledger of every answer (student, key, right first try, page, time)
    and of every tab event, network change and page load; it never asks store.js what was saved.
      C1 saved. An answer is OWED when it was recorded on a page whose load succeeded and afterwards EITHER the page
         stayed open OWED_OPEN_MS (6 s: store.js's 5 s max wait + the slowest fake write + a margin) of virtual time
-        with the network ok, OR the tab was hidden, closed, reloaded or signed out while the network was ok. For every
+        with the network ok, OR the tab was hidden, closed, reloaded or signed out while the network was ok, OR
+        (not two-tabs) a LATER page of the same student on the same device loaded and then stayed open OWED_OPEN_MS
+        with the network ok: the device's mirror keeps what no write has carried, and that page sends it. Two tabs
+        cannot promise this (one mirror per student, each tab writes it whole, so one tab's unsent words drop out
+        of it when the other writes). For every
         key with owed answers students/{uid}.words[key] exists; when every answer to the key is owed its n and r equal
         the count of answers and of first-try-right answers, otherwise they lie between the owed counts and all the
         counts. (two-tabs: words only.)
@@ -100,6 +104,17 @@
         (C1 and C6 then judge what was stored).
      D2 directed class-refused: the first write carried the class stamp and was refused (the roster row changed after
         the page loaded); a later write landed without the stamp and the student's words were stored. (C1 judges them.)
+     D3 directed lost-write: the answers really were not stored when the first page closed (else nothing was
+        recovered), for an old record and for a student whose first save never landed. A write that landed with
+        no page left to hear of it is not counted again (C1, C6).
+     D4 directed dead-signout: answers left behind by a sign-out on a dead network are not stored when it finishes,
+        and are after the student signs in again (C1, C6 judge the counts).
+     D5 directed deleted: after the student's document is deleted, a computer that still holds its copy brings none
+        of it back: the new record holds only what was answered since.
+     D6 directed failed-history: words answered on a page whose load failed, more often than the server has seen
+        them, leave the server's history of them exactly as it was.
+     D7 directed second-tab: one tab signs out and another student signs in there; the other tab reloads, and no
+        page is left open for the first student.
 
    KNOWN (printed as "~ known", not failed).
      K1 two-tabs: totals are last-writer-wins. Each tab sends its own running totals whole, so the stored totals are
@@ -111,8 +126,8 @@
 
    NOT MODELLED. A write issued at pagehide or on a closed lid is, here, on the wire and lands even if its tab
    closes; a real browser may never let it leave the machine (Firestore's write has no keepalive, and the page's
-   process can be gone before the request is sent). So close-fast passing means the save was HANDED TO THE SDK in
-   time, not that it is guaranteed stored. A second tab of the signed-out student left open while the next student signs in; the Firestore
+   process can be gone before the request is sent). That loss happens here only where a case asks for it
+   (page.dropWrites: close-fast half the time, lost-write). Recovery with two tabs of one student open. The Firestore
    memory cache (a get() offline never answers from it); a stalled get() that fails after a while (here it waits
    for the network, like the real one); clock skew; the browser's 'online'/'offline' events (the site has no
    listener); the teacher's pages, preview and the test student; recordHeard and recordFluency.
@@ -125,7 +140,7 @@ import { fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FAMILIES = ["plain", "offline", "close-fast", "signout-ok", "signout-stalled", "failed-load", "two-tabs", "sequence"];
-const DIRECTED_NAMES = ["first-fails", "class-refused"];   // run once each after the round robin — see DIRECTED below
+const DIRECTED_NAMES = ["first-fails", "class-refused", "lost-write", "dead-signout", "deleted", "failed-history", "second-tab"];   // run once each after the round robin — see DIRECTED below
 const FAKE_FAULTS = {
   merge: "set(…, {merge:true}) replaces top-level maps instead of merging them (a save of one word wipes the rest)",
   clock: "the pages get the real clock (real setTimeout and Date), so the debounce never fires inside a case",
@@ -417,7 +432,9 @@ class Page {
       op.res = res; op.rej = rej;
       if (op.kind === "set" && this.refuseNext) { op.refuse = this.refuseNext; this.refuseNext = null; }
       if (op.kind === "set") { this.writes.push(op); this.c.writes.push(op); w.log(`${this.name} write ${op.path} issued (${this.dev.net}) ${JSON.stringify(Object.keys(op.body))}`); }
-      if (this.dev.net === "ok") this.send(op);
+      // Handed to the SDK and never out of the browser: never lands, never settles.
+      if (op.kind === "set" && this.dropWrites) { op.state = "lost-closed"; w.log(`${this.name} write ${op.path} NEVER SENT`); }
+      else if (this.dev.net === "ok") this.send(op);
       else if (this.dev.net === "offline" && op.kind === "get") w.at(w.now + 5, () => { w.log(`${this.name} read ${op.path} → unavailable`); rej({ code: "unavailable", message: "client is offline" }); }, this);
       else this.pending.push(op);
     });
@@ -619,6 +636,7 @@ class Case {
 
   /* ── what the checks look at as the case runs ── */
   onReady(p) {
+    p.readyAt = this.w.now;
     try { p.student = p.ctx.EIAuth.uid(); } catch (e) { p.student = null; }
     this.w.log(`${p.name} ready ${JSON.stringify(p.ready)} as ${p.student}`);
     this.checkStats(p, "load");
@@ -666,7 +684,10 @@ class Case {
     const p = a.page, dev = p.dev, end = p.endAt ?? this.w.now;
     if (!(p.ready && p.ready.ok)) return false;
     if (dev.okWindow(a.t, end)) return true;
-    return p.events.some((e) => e.t >= a.t && dev.netAt(e.t) === "ok");
+    if (p.events.some((e) => e.t >= a.t && dev.netAt(e.t) === "ok")) return true;
+    // A later page sends what the mirror still holds as unsent (not promised with two tabs: one mirror between them).
+    return this.fam !== "two-tabs" && this.pages.some((q) => q.openAt > a.t && q.dev === dev && q.student === a.uid &&
+      q.ready && q.ready.ok && dev.okWindow(q.readyAt, q.endAt ?? this.w.now));
   }
   finish() {
     for (const p of this.pages) if (!p.dead) { p.endAt = this.w.now; if (p.ready && p.student) this.checkStats(p, "the end"); }
@@ -742,14 +763,20 @@ const FAMILY = {
     await c.w.advance(4000);
     await c.close(p);
   },
-  // The tab is hidden and closed within 1 s of the last answer, network ok.
+  // The tab is hidden and closed within 1 s of the last answer, network ok. Half the time what was handed over at
+  // the end never leaves the browser, and the student opens the site again.
   async "close-fast"(c) {
     const r = c.rng, S = c.student(), p = await c.signIn(c.device().newTab(), S);
     await c.practise(p, r.int(3, 12));
     await c.answer(p);
     await c.w.advance(r.int(50, 700));
+    const lost = r.chance(0.5);
+    if (lost) p.dropWrites = true;
     if (r.chance(0.5)) { c.hide(p); await c.w.advance(r.int(0, 200)); }
     await c.close(p);
+    if (!lost) return;
+    await c.waitReady(c.boot(p.tab));
+    await c.w.advance(OWED_OPEN_MS);
   },
   // A practises and signs out; B signs in on the same tab and practises.
   async "signout-ok"(c) {
@@ -762,7 +789,7 @@ const FAMILY = {
     await c.practise(q, r.int(3, 10));
     await c.w.advance(r.int(4000, 12000));
   },
-  // A's network is offline or stalled when A clicks Sign out; it comes back 10-25 s later; then B.
+  // A's network is offline or stalled when A clicks Sign out; it comes back 10-25 s later; then B; then A again.
   async "signout-stalled"(c) {
     const r = c.rng, A = c.student(), B = c.student(), d = c.device();
     const p = await c.signIn(d.newTab(), A);
@@ -778,6 +805,10 @@ const FAMILY = {
     const q = await c.signIn(p.tab, B);
     await c.practise(q, r.int(2, 8));
     await c.w.advance(4000);
+    c.signOut(q);
+    await c.w.until(() => p.tab.page !== q, 15000);
+    await c.signIn(p.tab, A);
+    await c.w.advance(SIGNOUT_LIMIT_MS);      // long enough for B's sign-out to be judged, too
   },
   // Page 1 saves; the network drops; the reloaded page's first read fails (rule 1); back online; a good reload.
   async "failed-load"(c) {
@@ -885,9 +916,118 @@ const DIRECTED = {
     else if (!ws.some((x) => x.state === "landed" && x.at > refused.at)) c.fail("D2", "saves after the refusal", "one lands", "none landed");
     else c.ok("D2", "the stamped write was refused, later saves went without it and landed");
   },
+  /* LOST WRITE. A page dies before its last write leaves it (Home pressed just after an answer): for a student with a
+     record already, and for one whose very first save never landed. The next page must send what the mirror holds as
+     unsent. The third student's write did leave, but the page died before hearing of it: the next page must not count
+     those answers again. The fourth answers a word again while its first answer is on the wire, and only the first
+     write gets out: the reply to it must not mark the second answer as stored. C1 and C6 judge the counts. */
+  async "lost-write"(c) {
+    for (const how of ["history", "first-save", "no-reply", "answered-again"]) {
+      const S = c.student("lists"), tab = c.device().newTab(), p = await c.signIn(tab, S);
+      if (how === "first-save") p.dropWrites = true;       // before the load's own save goes out
+      const id = c.myLists(p).find((x) => p.ctx.WordLists.exists(x)), ws = Array.from(p.ctx.WordLists.wordsOf(id));
+      const say = (k, correct) => c.answer(p, { lists: [id], word: ws[k], correct });
+      await say(0, true); await say(1, false);
+      await c.w.advance(OWED_OPEN_MS);
+      if (how === "history" || how === "first-save") p.dropWrites = true;
+      await say(0, true); await say(2, true);
+      if (how === "no-reply" || how === "answered-again") { p.ctx.EIStore.flush(); await tick(); }
+      if (how === "answered-again") { p.dropWrites = true; await say(0, true); await c.w.advance(WRITE_RTT_MAX_MS * 2); }
+      await c.close(p);
+      const stored = (c.server.read(`students/${S.uid}`) || {}).totals;
+      if (how === "history" || how === "first-save") {
+        if (!stored || stored.n < 4) c.ok("D3", `${how}: ${stored ? stored.n : 0} of 4 answers stored when the page closed`);
+        else c.fail("D3", `${how}: the page closes`, "its last answers not stored", `totals n=${stored.n}`);
+      }
+      const q = c.boot(tab);
+      await c.waitReady(q);
+      await c.w.advance(OWED_OPEN_MS);
+      await c.reload(q);                                   // and once more: nothing is counted twice
+      await c.w.advance(OWED_OPEN_MS);
+    }
+  },
+  /* DEAD SIGN-OUT. Answers on a dead network, Sign out, the network back, the same student again. */
+  async "dead-signout"(c) {
+    const S = c.student("lists"), d = c.device(), p = await c.signIn(d.newTab(), S);
+    await c.practise(p, 4, { gap: [300, 900] });
+    await c.w.advance(OWED_OPEN_MS);
+    d.setNet("offline");
+    await c.practise(p, 3, { gap: [200, 500] });
+    c.signOut(p);
+    await c.w.advance(SIGNOUT_LIMIT_MS + 1000);
+    d.setNet("ok");
+    const stored = () => ((c.server.read(`students/${S.uid}`) || {}).totals || {}).n || 0;
+    if (stored() === 4) c.ok("D4", "3 answers not stored when sign-out finished");
+    else c.fail("D4", "sign-out on a dead network", "4 of 7 answers stored", `totals n=${stored()}`);
+    const q = await c.signIn(p.tab, S);
+    await c.w.advance(OWED_OPEN_MS);
+    if (stored() === 7) c.ok("D4", "all 7 stored after the student signed in again");
+    else c.fail("D4", "the student signs in again", "all 7 answers stored", `totals n=${stored()}`);
+    await c.reload(q);
+    await c.w.advance(OWED_OPEN_MS);
+  },
+  /* DELETED. The admin deletes the student's document; this computer still has its copy of the old record. */
+  async deleted(c) {
+    const S = c.student("lists"), tab = c.device().newTab(), p = await c.signIn(tab, S);
+    const id = c.myLists(p).find((x) => p.ctx.WordLists.exists(x)), ws = Array.from(p.ctx.WordLists.wordsOf(id));
+    for (const k of [0, 0, 0, 1]) await c.answer(p, { lists: [id], word: ws[k], correct: true });
+    await c.w.advance(OWED_OPEN_MS);
+    await c.close(p);
+    c.server.docs.delete(`students/${S.uid}`);
+    c.answers = c.answers.filter((a) => a.uid !== S.uid);  // gone with the record: owed no longer, and not to return
+    if (tab.device.local.getItem(`eiStats:${S.uid}`) === null) c.fail("D5", "delete", "a copy left on the computer", "none, so nothing was tried");
+    const q = c.boot(tab);
+    await c.waitReady(q);
+    await c.w.advance(OWED_OPEN_MS);
+    await c.answer(q, { lists: [id], word: ws[0], correct: true });
+    await c.w.advance(OWED_OPEN_MS);
+    const doc = c.server.read(`students/${S.uid}`) || {}, stats = Object.values(doc.words || {});
+    const got = `words n=[${stats.map((x) => x.n)}], totals n=${doc.totals && doc.totals.n}`;
+    if (stats.length === 1 && stats[0].n === 1 && doc.totals && doc.totals.n === 1) c.ok("D5", "the new record holds only the answer given since");
+    else c.fail("D5", "one answer after the delete", "words n=[1], totals n=1", got);
+  },
+  /* FAILED LOAD, LONG HISTORY. This computer has no copy, the load fails, and words the server knows well are
+     answered here, so they look brand new. One is answered more often than the server has seen it. The next good
+     load must leave the server's history of both alone (store.js rule 1). */
+  async "failed-history"(c) {
+    const S = c.student("lists"), d = c.device();
+    d.setNet("offline");
+    const p = await c.signIn(d.newTab(), S);
+    const id = S.assignment.lists.find((x) => p.ctx.WordLists.exists(x)), ws = Array.from(p.ctx.WordLists.wordsOf(id));
+    const key = (k) => p.ctx.Adaptive.keyFor(id, p.ctx.WordLists.plain(ws[k]));
+    const stat = (n) => ({ n, r: n, w: 0, s: n, box: 3, last: EPOCH - 86400000, lat: 0, k: {} });
+    const words = { [key(0)]: stat(12), [key(1)]: stat(3) };
+    c.server.docs.set(`students/${S.uid}`, { email: S.email, words: clone(words), totals: { n: 15, r: 15 } });
+    await c.answer(p, { lists: [id], word: ws[0], correct: false });
+    for (let k = 0; k < 5; k++) await c.answer(p, { lists: [id], word: ws[1], correct: false });
+    d.setNet("ok");
+    await c.reload(p);
+    await c.w.advance(OWED_OPEN_MS);
+    const doc = c.server.read(`students/${S.uid}`);
+    const got = JSON.stringify([doc.words[key(0)], doc.words[key(1)], doc.totals]);
+    if (got === JSON.stringify([words[key(0)], words[key(1)], { n: 15, r: 15 }])) c.ok("D6", "the server's history of both words is unchanged");
+    else c.fail("D6", "a good load after a failed one", "both words and the totals as they were", got);
+  },
+  /* SECOND TAB. Two tabs of A; A signs out in one and B signs in there. The other tab must not stay A's. */
+  async "second-tab"(c) {
+    const A = c.student("lists"), B = c.student("lists"), d = c.device();
+    const p1 = await c.signIn(d.newTab(), A);
+    await c.practise(p1, 3, { gap: [300, 900] });
+    await c.w.advance(OWED_OPEN_MS);
+    const p2 = await c.signIn(d.newTab(), A);
+    c.signOut(p2);
+    await c.w.until(() => p2.tab.page !== p2, 15000);
+    await c.signIn(p2.tab, B);
+    await c.w.advance(SIGNOUT_LIMIT_MS);
+    const q = p1.tab.page;
+    if (q !== p1 && !q.dead && q.ready && q.ready.ok && q.student === B.uid) c.ok("D7", "the other tab reloaded and shows the second student");
+    else return c.fail("D7", "B signs in on the second tab", "the first tab reloaded, ready as B", q === p1 ? "no reload: still the first student's page" : `ready ${JSON.stringify(q.ready)} as ${q.student}`);
+    await c.practise(q, 3, { gap: [300, 900] });
+    await c.w.advance(OWED_OPEN_MS);
+  },
 };
 
-/* ── the self-test of the fake (T1-T9) ──────────────────────────────── */
+/* ── the self-test of the fake (T1-T11) ──────────────────────────────── */
 async function selfTest(fault) {
   const out = [];
   const t = (id, what, ok) => out.push({ id, what, ok: !!ok });
@@ -937,6 +1077,10 @@ async function selfTest(fault) {
   await w.advance(1000);
   t("T10", "a class stamp that is not the roster row's is refused whole; the row's lands",
     cd === "permission-denied" && cok === "ok" && s.read("students/u1").m === undefined && s.read("students/u1").n === 1);
+  let dr = "pending"; p5.dropWrites = true;
+  db5.collection("students").doc("u1").set({ d: 1 }, { merge: true }).then(() => (dr = "ok"), () => (dr = "rejected"));
+  await w.advance(1000);
+  t("T11", "a page told to drop its writes: the write never lands and never settles", dr === "pending" && s.read("students/u1").d === undefined);
   return out;
 }
 
