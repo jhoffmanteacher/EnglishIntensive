@@ -242,9 +242,16 @@
   }
 
   /* ---------------- boot ---------------- */
+  /* Pure: what boot shows a signed-in account. "down" is the panel in the
+     catch below: the teacher list couldn't be read, and telling a teacher
+     "Not this account" for that sends them off to switch accounts. */
+  function bootScreen(isTeacher, unknown){ return isTeacher ? "load" : unknown ? "down" : "denied"; }
+
   EIAuth.ready().then(function(user){
     if(!user) return;
-    if(!EIAuth.isTeacher()){
+    var screen = bootScreen(EIAuth.isTeacher(), !!(EIAuth.teacherUnknown && EIAuth.teacherUnknown()));
+    if(screen === "down") throw new Error("couldn't check the teacher list");
+    if(screen === "denied"){
       EIAuth.unlock();
       $("tSub").textContent = "";
       $("tBody").innerHTML =
@@ -284,6 +291,14 @@
     return admin ? db.collection(col) : db.collection(col).where("teachers", "array-contains", me);
   }
 
+  /* Every read the dashboard and the backup are built from asks the SERVER.
+     With the database out of reach a query's plain .get() does not fail: it
+     answers, empty, from the local cache. A dropped network then looked like
+     a class with nobody in it: "No students have signed in yet", a backup
+     with nothing in it, and a roster import that moved everyone out of their
+     class. Asked of the server, the read rejects instead. */
+  var FROM_SERVER = { source: "server" };
+
   /* `pass` counts the maintenance reloads in one chain (see maintain):
      every outside caller starts at 0, so migration and self-heal run on
      every load and refresh, and stop after two passes whatever happens. */
@@ -293,30 +308,31 @@
       db = d;
       if(!db) throw new Error("no db");
       return Promise.all([
-        mine("students").get(),
-        mine("assignments").get(),
-        mine("classes").get(),
+        mine("students").get(FROM_SERVER),
+        mine("assignments").get(FROM_SERVER),
+        mine("classes").get(FROM_SERVER),
         // Teacher-only, by firestore.rules. A student reading this
         // collection gets nothing, which is the point of it existing
         // separately from assignments/{uid} — see the rules file.
-        mine("notes").get(),
+        mine("notes").get(FROM_SERVER),
         /* Its own catch. Every other collection failing means the
-           dashboard is broken; this one failing means the roster rules
-           have not been published yet, which is a state the site is
-           designed to survive — see firestore.rules. */
-        mine("roster").get().catch(function(){ return null; }),
+           dashboard is broken; this one being REFUSED means the roster
+           rules have not been published yet, which is a state the site is
+           designed to survive — see firestore.rules. The same for the
+           reads below: a refusal is an answer, any other failure isn't
+           (ifRefused). */
+        mine("roster").get(FROM_SERVER).catch(ifRefused(null)),
         // Any teacher may list these: the co-teacher picker shows names.
-        db.collection("teachers").get().catch(function(){ return null; }),
+        db.collection("teachers").get(FROM_SERVER).catch(ifRefused(null)),
         // The old shared periods doc, read only to migrate it.
-        admin ? db.collection("config").doc("class").get().catch(function(){ return null; }) : null,
+        admin ? db.collection("config").doc("class").get(FROM_SERVER).catch(ifRefused(null)) : null,
         // The teacher's own record, which is their test student's practice
-        // (see "The test student"). Always readable by its owner; a failure
-        // only means the test student shows no practice.
-        meUid ? db.collection("students").doc(meUid).get().catch(function(){ return null; }) : null,
+        // (see "The test student").
+        meUid ? db.collection("students").doc(meUid).get(FROM_SERVER).catch(ifRefused(null)) : null,
         /* Linked co-teachers: only the links that name me, admin included.
-           Its own catch, like the roster's: until the links rule is
-           published this fails, and the dashboard simply shows no links. */
-        db.collection("links").where("teachers", "array-contains", me).get().catch(function(){ return null; })
+           Until the links rule is published this is refused, and the
+           dashboard simply shows no links. */
+        db.collection("links").where("teachers", "array-contains", me).get(FROM_SERVER).catch(ifRefused(null))
       ]);
     }).then(function(snaps){
       teacherDocs = [];
@@ -605,6 +621,11 @@
      self-heal can't see it to fix it; that first write is what brings it
      into this class. Refusing it would leave the student stuck. */
   function keepIfRefused(e){ if(!(e && e.code === "permission-denied")) throw e; }
+  /* For a read the page can do without: a refusal answers `instead`. A
+     dropped read must still fail, or it shows as "the roster rules aren't
+     published", or an empty teachers list lets the upkeep treat teachers
+     as students with no class. */
+  function ifRefused(instead){ return function(e){ keepIfRefused(e); return instead; }; }
   function freshen(list){
     return Promise.all(list.map(function(s){
       var email = low(s.email), reads = [];
@@ -1426,6 +1447,12 @@
     });
   }
 
+  /* A write that WORKED, then a reload that didn't. It says both: told
+     "Nothing added", or told nothing, a teacher does it all again. */
+  function notReloaded(done, see){
+    return done + ", but this page couldn\u2019t reload. Press Refresh" + (see ? " to see " + see : "") + ".";
+  }
+
   function commitImport(){
     var p = importParsed;
     if(!p || !p.rows.length || importBusy) return;
@@ -1446,12 +1473,18 @@
     writeImport(p.rows, ch.choice, ch.newName).then(function(skip){
       importBusy = false;
       closeImport();
-      return loadAll().then(function(){ return skip; });
-    }).then(function(skip){
-      view = "roster";
-      detailUid = null;
-      quickNote = { text: skippedText(skip), err: !!skip.length };
-      render();
+      function land(text, err){
+        view = "roster";
+        detailUid = null;
+        quickNote = { text: text, err: err };
+        render();
+      }
+      // Its own two answers: the catch below is for the write alone.
+      var n = p.rows.length - skip.length;
+      loadAll().then(function(){ land(skippedText(skip), !!skip.length); }, function(){
+        land([n ? notReloaded("Imported " + n + (n === 1 ? " student" : " students"), "them") : "",
+              skippedText(skip)].filter(Boolean).join(" "), true);
+      });
     }).catch(function(){
       importBusy = false;
       if(importWrap) renderImportPreview();   // puts Import back
@@ -2169,9 +2202,13 @@
       var st = stampFor(cid);
       body.classId = st.classId; body.teachers = st.teachers;
       return db.collection("assignments").doc(meUid).set(body, { merge:true });
-    }).then(function(){ return loadAll(); }).then(function(){
-      render();
-      if($("tTestOpen")) $("tTestOpen").focus();
+    }).then(function(){
+      return loadAll().then(function(){
+        render();
+        if($("tTestOpen")) $("tTestOpen").focus();
+      }, function(){
+        testNote(notReloaded("Added", "the test student"), true);
+      });
     }, function(){
       testNote("Didn’t add — check the network and try again.", true);
     });
@@ -3677,7 +3714,9 @@
       note.className = "saveNote"; note.textContent = "Moving…";
       moveStudents([s], to).then(function(){
         // If the new class isn't one of mine, they leave this page.
-        if(!admin && !teachesClass(to)) return loadAll().then(function(){ detailUid = null; render(); });
+        if(!admin && !teachesClass(to)) return loadAll().then(function(){ detailUid = null; render(); }, function(){
+          note.className = "saveNote err"; note.textContent = notReloaded("Moved");
+        });
         render();
       }, function(){
         sel.value = from;
@@ -3693,9 +3732,10 @@
       var note = $("tRosterNote");
       note.className = "saveNote"; note.textContent = "Removing…";
       removeFromRoster(s).then(function(){
-        detailUid = null;
-        return loadAll();
-      }).then(function(){ render(); }).catch(function(){
+        return loadAll().then(function(){ detailUid = null; render(); }, function(){
+          note.className = "saveNote err"; note.textContent = notReloaded("Removed");
+        });
+      }, function(){
         note.className = "saveNote err"; note.textContent = "Didn't remove — check the network and try again.";
       });
     });
@@ -4317,8 +4357,9 @@
            it (the rules want me on the doc or the class), so it goes first. */
         (who === me && testStudent && classIdOf(testStudent) === id ? dropTestStudent() : Promise.resolve())
         .then(function(){ return setClassTeachers(id, left); }).then(function(){
-          return who === me && !admin ? loadAll() : null;
-        }).then(function(){ render(); }, fail);
+          if(who !== me || admin) return render();
+          return loadAll().then(function(){ render(); }, function(){ say(notReloaded("Saved"), true); });
+        }, fail);
       } else if(b.hasAttribute("data-rename")){
         var rid = b.getAttribute("data-rename");
         var name = window.prompt("New name for " + className(rid) + ":", classes[rid].name);
@@ -4396,13 +4437,18 @@
     say("Adding…");
     writeImport(rows, choice, "My class").then(function(taken){
       var added = rows.length - taken.length;
-      var msg = (added ? "Added " + added + (added === 1 ? " student" : " students") : "Nobody added") +
-        (skipped.length ? " · already on the roster: " + skipped.join(", ") : "") +
+      var head = added ? "Added " + added + (added === 1 ? " student" : " students") : "Nobody added";
+      var rest = (skipped.length ? " · already on the roster: " + skipped.join(", ") : "") +
         (bad.length ? " · left out: " + bad.join("; ") : "") +
-        (taken.length ? " · " + skippedText(taken) : ". Open a student to choose their lists.");
-      return loadAll().then(function(){
-        quickNote = { text: msg, err: !!taken.length };
+        (taken.length ? " · " + skippedText(taken) : "");
+      function land(text, err){
+        quickNote = { text: text, err: err };
         render();   // draws the note once, then wireQuickAdd clears it
+      }
+      loadAll().then(function(){
+        land(head + rest + (taken.length ? "" : ". Open a student to choose their lists."), !!taken.length);
+      }, function(){
+        land((added ? notReloaded(head, "them") : head) + rest, true);
       });
     }).catch(function(){
       btn.disabled = false;
@@ -5621,20 +5667,20 @@
   }
   function fetchBackup(){
     function docs(q){
-      return q.get().then(function(snap){
+      return q.get(FROM_SERVER).then(function(snap){
         var out = {};
         snap.forEach(function(d){ out[d.id] = d.data(); });
         return out;
       });
     }
     function one(ref){
-      return ref.get().then(function(d){ var o = {}; if(d.exists) o[d.id] = d.data(); return o; });
+      return ref.get(FROM_SERVER).then(function(d){ var o = {}; if(d.exists) o[d.id] = d.data(); return o; });
     }
     var cols = ["students", "assignments", "notes", "roster"];
     var jobs = cols.map(function(c){ return docs(mine(c)); });
     jobs.push(docs(mine("classes")));
-    jobs.push(docs(db.collection("teachers")).catch(function(){ return {}; }));
-    if(admin) jobs.push(one(db.collection("config").doc("class")).catch(function(){ return {}; }));
+    jobs.push(docs(db.collection("teachers")).catch(ifRefused({})));
+    if(admin) jobs.push(one(db.collection("config").doc("class")).catch(ifRefused({})));
     return Promise.all(jobs).then(function(r){
       var out = {};
       cols.forEach(function(c, i){ out[c] = r[i]; });
@@ -5780,7 +5826,7 @@
       teacherDocs = teacherDocs.filter(function(t){ return t.email !== email; });
       // Their links go too (only the admin may delete links it isn't in). Best effort:
       // a link to someone who is no longer a teacher shares nothing anyway.
-      return db.collection("links").where("teachers", "array-contains", email).get().then(function(snap){
+      return db.collection("links").where("teachers", "array-contains", email).get(FROM_SERVER).then(function(snap){
         var b = db.batch(), n = 0;
         snap.forEach(function(doc){ b.delete(doc.ref); n++; });
         return n ? b.commit() : null;
@@ -5838,6 +5884,8 @@
       backupName: backupName,
       backupJson: backupJson,
       previewHref: previewHref,
+      loadAll: loadAll, fetchBackup: fetchBackup, bootScreen: bootScreen,
+      commitImport: commitImport, quickAdd: quickAdd,
       renderRoster: renderRoster,
       renderGroups: renderGroups,
       renderManage: renderManage,

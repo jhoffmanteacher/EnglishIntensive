@@ -81,7 +81,12 @@ Teachers) — no teacher address is hard-coded anywhere else. `auth.js` reads
 that one document at sign-in, before `EIAuth.ready()` resolves, so
 `EIAuth.isTeacher()` stays a plain synchronous call; any failure reads as
 "not a teacher", which at worst costs a teacher their dashboard for one
-load. `EIAuth.isAdmin()` is the config check alone.
+load. But "couldn't check" is not "no": when the read fails (or there is no
+database to ask) `EIAuth.teacherUnknown()` is true, and the dashboard shows
+*Couldn't load the class* instead of *Not this account*, which used to send a
+teacher off to switch accounts over a network drop. A refusal from the rules
+is a real no. Student pages ask only `isTeacher()`. `EIAuth.isAdmin()` is the
+config check alone.
 
 **A class replaced the period.** A class (`classes/{classId}`, auto id) is
 `{name, teachers: [emails], archived, createdAt, createdBy}` — "P3
@@ -2722,6 +2727,25 @@ teacher can tell at a glance which side of the site they are on.
 - **Student view** opens a small chooser (defaulting to the student whose
   page is open), then `index.html?preview=<uid | roster:email>` in a new
   tab — see *Previewing a student* below.
+
+**A dropped network must not look like an empty class.** With the database out
+of reach, the SDK's plain `.get()` on a collection or query does not fail: it
+answers, empty, from the local cache. Refresh then said *No students have
+signed in yet*, Backup saved a file with nothing in it and said *Downloaded*,
+and a roster import on top of that empty page moved everybody out of their real
+class. So every read in `loadAll()` and `fetchBackup()` asks the server
+(`{ source: "server" }`), which rejects instead: Refresh alerts and keeps the
+page as it was, the first load says *Couldn't load the class*, and Backup saves
+nothing. The optional reads (roster, teachers, config, the teacher's own
+record, links) forgive only a **refusal** by the rules (`ifRefused()`), the
+state the site is designed to survive; a dropped one fails the load, or it
+would read as "the roster rules aren't published", or an empty teachers list
+would let the upkeep treat teachers as students with no class.
+
+A write that worked, followed by a reload that didn't (import, add by ID, add
+the test student, a move or a removal on a student's page, taking yourself off
+a class), says it was saved and to press Refresh (`notReloaded()`). Saying
+*Nothing added*, or nothing, gets it all done a second time.
 
 The views:
 

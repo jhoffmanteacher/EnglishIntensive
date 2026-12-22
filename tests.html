@@ -8797,6 +8797,202 @@
         });
       });
     });
+    /* ---- a network drop must not look like an empty class ----
+       Offline, the real SDK answers a query's plain .get() with an EMPTY
+       snapshot from the cache; only a read that asks the server rejects.
+       netDb is memDb with that network: `down(path)` names the error a read
+       meets ("unavailable" or "permission-denied"), and `reads` notes where
+       each read asked. */
+    function netDb(initial, down){
+      var db = memDb(initial), real = db.collection;
+      db.reads = [];
+      function wrap(ref, path){
+        var get = ref.get, doc = ref.doc, where = ref.where;
+        ref.get = function(opts){
+          var server = !!(opts && opts.source === "server"), code = down && down(path);
+          db.reads.push(path + (server ? " server" : " cache"));
+          if(!code) return get();
+          // From the cache: a document that was read before, or an empty query.
+          if(code === "unavailable" && !server) return doc || where ? Promise.resolve({ docs: [], forEach: function(){} }) : get();
+          var e = new Error(code); e.code = code; return Promise.reject(e);
+        };
+        if(doc) ref.doc = function(id){ var d = doc(id); return wrap(d, path + "/" + (id === undefined ? d.id : id)); };
+        if(where) ref.where = function(f, op, v){ return wrap(where(f, op, v), path); };
+        return ref;
+      }
+      db.collection = function(c){ return wrap(real(c), c); };
+      return db;
+    }
+    var OPTIONAL = ["roster", "teachers", "config/class", "students/" + MEUID, "links"];
+    function netData(){
+      return { classes: { c3: cls("Period 3", [ME]) }, students: { u1: { email: "u1@seq.org", name: "Ana Ruiz", classId: "c3", teachers: [ME] } },
+               assignments: {}, roster: { "7@seq.org": { name: "Seven", classId: "c3", teachers: [ME] } }, teachers: {}, links: {} };
+    }
+    function netScene(down, extra){
+      var st = { me: ME, meUid: MEUID, admin: true, students: [kid("old1", "Old One"), kid("old2", "Old Two")], classes: { c3: cls("Period 3", [ME]) } };
+      for(var k in (extra || {})) st[k] = extra[k];
+      T.feed(st);
+      var db = netDb(netData(), down); useDb(db);
+      return db;
+    }
+    function only(path){ return function(p){ return p === path ? "unavailable" : ""; }; }
+    function outcome(p){ return p.then(function(){ return "loaded"; }, function(e){ return "rejected " + e.code; }); }
+
+    guardA("loadAll asks the server for every read", function(){
+      var db = netScene();
+      return T.loadAll(2).then(function(){
+        eq("loadAll: nine reads, every one of them asked of the server", db.reads.length + " " + db.reads.filter(function(r){ return !/ server$/.test(r); }).join(","), "9 ");
+      });
+    });
+    guardA("with the database out of reach the page keeps what it had", function(){
+      netScene(function(){ return "unavailable"; });
+      return outcome(T.loadAll(2)).then(function(o){
+        eq("loadAll: out of reach, it rejects", o, "rejected unavailable");
+        eq("…and the students on the page stay", T.studentUids().join(), "old1,old2");
+      });
+    });
+    guardA("a refused optional read still loads; a dropped one does not", function(){
+      var chain = Promise.resolve();
+      OPTIONAL.forEach(function(path){
+        chain = chain.then(function(){
+          netScene(function(p){ return p === path ? "permission-denied" : ""; });
+          return outcome(T.loadAll(2)).then(function(o){
+            eq("loadAll: " + path + " refused, it still loads", o + " " + (T.studentUids().indexOf("u1") !== -1), "loaded true");
+            netScene(only(path));
+            return outcome(T.loadAll(2));
+          }).then(function(o){
+            eq("loadAll: " + path + " dropped, it rejects and keeps the old students", o + " " + T.studentUids().join(), "rejected unavailable old1,old2");
+          });
+        });
+      });
+      return chain;
+    });
+    guardA("the backup never saves a file out of nothing", function(){
+      var db = netScene();
+      return T.fetchBackup().then(function(data){
+        eq("fetchBackup: every read asks the server", db.reads.length + " " + db.reads.filter(function(r){ return !/ server$/.test(r); }).join(","), "7 ");
+        eq("…and holds what is stored", Object.keys(data.students).join(), "u1");
+        netScene(function(){ return "unavailable"; });
+        return outcome(T.fetchBackup());
+      }).then(function(o){
+        eq("fetchBackup: out of reach, it rejects", o, "rejected unavailable");
+        netScene(only("teachers"));
+        return outcome(T.fetchBackup());
+      }).then(function(o){
+        eq("fetchBackup: a dropped teachers read rejects too", o, "rejected unavailable");
+        netScene(only("config/class"));
+        return outcome(T.fetchBackup());
+      }).then(function(o){
+        eq("…and a dropped config read", o, "rejected unavailable");
+        netScene(function(p){ return p === "teachers" || p === "config/class" ? "permission-denied" : ""; });
+        return T.fetchBackup();
+      }).then(function(data){
+        eq("fetchBackup: refused ones are saved empty", JSON.stringify([data.teachers, data.config]), "[{},{}]");
+      });
+    });
+
+    guardA("boot: couldn't check is not no", function(){
+      eq("boot: a teacher loads the class", T.bootScreen(true, false), "load");
+      eq("boot: a clear no is Not this account", T.bootScreen(false, false), "denied");
+      eq("boot: couldn't check is Couldn't load the class", T.bootScreen(false, true), "down");
+      var A = window.EIAuth, resolve = A._internals.resolveTeacher;
+      function ask(answer){
+        var d = answer === null ? null : { collection: function(){ return { doc: function(){ return { get: function(){
+          if(typeof answer === "boolean") return Promise.resolve({ exists: answer });
+          var e = new Error(answer); e.code = answer; return Promise.reject(e);
+        } }; } }; } };
+        return resolve({ email: "new@seq.org" }, function(){ return Promise.resolve(d); }).then(function(t){ return t + " " + A.teacherUnknown(); });
+      }
+      return ask("unavailable").then(function(r){
+        eq("resolveTeacher: a dropped read is not a teacher, and unknown", r, "false true");
+        return ask(true);
+      }).then(function(r){
+        eq("…an answer clears the unknown", r, "true false");
+        return ask(false);
+      }).then(function(r){
+        eq("…no teachers doc is a real no", r, "false false");
+        return ask("permission-denied");
+      }).then(function(r){
+        eq("…so is a refusal", r, "false false");
+        return ask(null);
+      }).then(function(r){
+        eq("…no database at all is unknown", r, "false true");
+      });
+    });
+
+    /* A write that worked, then a reload that didn't: say both. Only the
+       students list is out of reach, so every write lands. */
+    var RELOAD = ", but this page couldn’t reload. Press Refresh";
+    function typeRoster(){
+      T.openImport();
+      var paste = document.getElementById("riPaste");
+      paste.value = "Student ID,Name\n828758,Ana Ruiz\n828759,Sam Lee"; paste.dispatchEvent(new Event("input", { bubbles: true }));
+      return wait().then(function(){ document.getElementById("riGo").click(); return wait(); });
+    }
+    function quickNoteText(){ var n = body.querySelector("#tQuickNote"); return n ? n.textContent : "(no note drawn)"; }
+    guardA("Import: written, but the reload failed", function(){
+      var db = netScene(only("students"));
+      return typeRoster().then(function(){
+        eq("Import: both rows were written", !!db.data.roster["828758@seq.org"] && !!db.data.roster["828759@seq.org"], true);
+        eq("Import: …and the page says so, not nothing", quickNoteText(), "Imported 2 students" + RELOAD + " to see them.");
+        eq("…with the dialog closed", !!document.querySelector(".riBox"), false);
+        netScene(only("students"), { students: [] });
+        return typeRoster();
+      }).then(function(){
+        eq("Import: said on a dashboard with no students yet too", /Get started/.test(body.textContent) + " " + quickNoteText(), "true Imported 2 students" + RELOAD + " to see them.");
+        T.closeImport();
+      });
+    });
+    function typeId(){
+      T.renderRoster();
+      body.querySelector("#tQuickId").value = "828758";
+      body.querySelector("#tQuickBtn").click();
+      return wait();
+    }
+    guardA("Quick add: written, but the reload failed", function(){
+      var db = netScene(only("students"));
+      return typeId().then(function(){
+        eq("Add by ID: the row was written", !!db.data.roster["828758@seq.org"], true);
+        eq("Add by ID: …and it says Added, not Nothing added", quickNoteText(), "Added 1 student" + RELOAD + " to see them.");
+        eq("…with the button on again", body.querySelector("#tQuickBtn").disabled, false);
+        netScene();
+        var bad = memDb(netData(), function(){ return true; }); useDb(bad);
+        return typeId();
+      }).then(function(){
+        eq("Add by ID: a write that failed says what it always did", quickNoteText(), "Nothing added — check the network and try again.");
+      });
+    });
+    guardA("Add test student: written, but the reload failed", function(){
+      var db = netScene(only("students"));
+      T.renderRoster();
+      body.querySelector("#tTestAdd").click();
+      return wait().then(function(){
+        eq("Add test student: written", !!db.data.assignments[MEUID], true);
+        eq("Add test student: …and it says so", body.querySelector("#tTestNote").textContent, "Added" + RELOAD + " to see the test student.");
+      });
+    });
+    guardA("Remove from roster: written, but the reload failed", function(){
+      var row = { name: "Ana Ruiz", id: "1", classId: "c3", teachers: [ME] };
+      netScene(only("students"), { students: [kid("u1", "Ana Ruiz")], roster: { "u1@seq.org": clone(row) } });
+      var db = netDb({ classes: { c3: cls("Period 3", [ME]) }, roster: { "u1@seq.org": row } }, only("students")); useDb(db);
+      T.open("u1"); T.renderDetail();
+      body.querySelector("#tRosterOut").click();
+      return wait().then(function(){
+        eq("Remove from roster: …says it was removed", (body.querySelector("#tRosterNote") || {}).textContent, "Removed" + RELOAD + ".");
+      });
+    });
+    guardA("leaving a class: written, but the reload failed", function(){
+      var two = cls("Period 3", [ME, "b@seq.org"]);
+      T.feed({ me: ME, meUid: MEUID, students: [], classes: { c3: clone(two) } });
+      var db = netDb({ classes: { c3: two } }, only("students")); useDb(db);
+      T.renderGroups();
+      body.querySelector('[data-unco="c3|' + ME + '"]').click();
+      return wait().then(function(){
+        eq("Leaving a class: written", db.data.classes.c3.teachers.join(), "b@seq.org");
+        eq("Leaving a class: …and it says so", body.querySelector("#tClassNote").textContent, "Saved" + RELOAD + ".");
+      });
+    });
+
     chain = chain.then(function(){
       lsClear();
       try{ if(savedKey === null) sessionStorage.removeItem(KEY); else sessionStorage.setItem(KEY, savedKey); }catch(e){}
