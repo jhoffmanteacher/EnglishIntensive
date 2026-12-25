@@ -521,7 +521,10 @@ var ENDINGS_RULE =
    One map for every family that has a key, not one each: a finished
    list's words come back inside another family's round (canShare) and are
    judged by that round's config, so "herd" in a Vowel Teams round still
-   needs its entry. A key that isn't the word on screen does nothing. */
+   needs its entry. For the same reason the cards of Blend Words, oi / oy
+   and Multisyllable have it too: they have no key of their own, but their
+   decks can take in a key word. Their Say it rounds never do, so they
+   don't. A key that isn't the word on screen does nothing. */
 var PATTERN_SOUNDALIKES = {
   // Vowel Teams
   "wait":    ["weight"],
@@ -617,6 +620,7 @@ window.LIST_FAMILIES = [
     pages: { say: "blend-words-game.html" },
     modeConfig: {
       say: { blend: "end" },
+      cards: { soundalikes: PATTERN_SOUNDALIKES },
       spell: { rule: BLENDS_END_RULE }
     },
     lists: [{ n: 1, ids: { say: "final-blends" },
@@ -843,7 +847,7 @@ window.LIST_FAMILIES = [
       // The cards use them for something different from Match it: once a
       // word is solid, one card in three shows it inside its sentence
       // instead of alone. See card-game.js.
-      cards: { sentences: OI_OY_SENTENCES },
+      cards: { sentences: OI_OY_SENTENCES, soundalikes: PATTERN_SOUNDALIKES },
       match: { choices: 6, sentences: OI_OY_SENTENCES }
     },
     lists: [{ n: 1, ids: { say: "oi-oy-read", spell: "oi-oy-spell" }, words: OI_OY_WORDS }]
@@ -917,6 +921,7 @@ window.LIST_FAMILIES = [
     <p>Long words have parts: <b>fan·tas·tic</b>.</p>`
       },
       cards: {
+        soundalikes: PATTERN_SOUNDALIKES,
         note: `
     <p>Read long words one part at a time: <b>fan·tas·tic</b>.</p>`
       }

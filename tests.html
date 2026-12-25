@@ -2328,9 +2328,13 @@
       function hasWord(l, w){ return WL.wordsOf(l.id).indexOf(w) !== -1; }
       function listWith(mode, w){ return listsOf(mode).filter(function(l){ return hasWord(l, w); })[0]; }
 
-      eq("exactly the Say it and Cards lists of those families get the map",
+      // No key of their own, but a key word can come back into their decks.
+      var HOSTS = ["blends-end", "oi-oy", "multi"];
+      var hostCards = WL.all.filter(function(l){ return l.mode === "cards" && HOSTS.indexOf(l.family) !== -1; });
+      eq("exactly the Say it and Cards lists of those families, and the hosts' Cards, get the map",
          WL.all.filter(function(l){ return l.config.soundalikes === PA; }).map(function(l){ return l.id; }).sort().join(","),
-         listsOf("say").concat(listsOf("cards")).map(function(l){ return l.id; }).sort().join(","));
+         listsOf("say").concat(listsOf("cards"), hostCards).map(function(l){ return l.id; }).sort().join(","));
+      eq("…three of them hosts", hostCards.length, 3);
       eq("…which is one of each per family", listsOf("say").length + "," + listsOf("cards").length, "6,6");
       eq("Match it does not get it",
          listsOf("match").filter(function(l){ return l.config.soundalikes !== undefined; }).length, 0);
@@ -2386,6 +2390,15 @@
         });
       });
       eq("every Say it round a key word can come back into has the map", bare.join(","), "");
+      var bareCards = [];
+      WL.all.forEach(function(h){
+        if(h.mode !== "cards" || h.family === "red") return;
+        Object.keys(PA).forEach(function(k){
+          var d = listWith("cards", k);
+          if(WL.canShare(h.id, d.id) && h.config.soundalikes !== PA && bareCards.indexOf(h.id) === -1) bareCards.push(h.id);
+        });
+      });
+      eq("…and every Cards deck one can come back into", bareCards.join(","), "");
       eq("…herd can come back in a Vowel Teams round", WL.canShare("vowel-teams-1-say", "r-vowels-1-say"), true);
     })();
 

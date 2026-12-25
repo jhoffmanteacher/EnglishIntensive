@@ -1025,13 +1025,14 @@ miss, or a spelling that is a word on the same list.
 It is **one map, not one per family**, because a finished list's words come
 back inside another family's round (`canShare`) and are judged by that
 round's config: *herd* reviewed in a Vowel Teams round still needs its
-entry. An entry only fires when its key is the word on screen. One gap: the
-cards of Blend Words, oi / oy and Multisyllable have no map, so a key word
-that comes back into one of those decks can have Listen point at "Not yet".
-The student still picks the rating. To add a pair, add it here and run the
-listen loop: its virtual reader reads this map, so it also starts
-"mishearing" the new key that way (compare with `--root=` an older copy of
-the site to separate the reads that changed from the verdicts that did).
+entry. An entry only fires when its key is the word on screen. The cards of
+Blend Words, oi / oy and Multisyllable have the map for that reason alone:
+they have no key of their own, but a key word can come back into one of those
+decks. Their Say it rounds never host those words, so they don't have it. To
+add a pair, add it here and run the listen loop: its virtual reader reads this
+map, so it also starts "mishearing" the new key that way (compare with
+`--root=` an older copy of the site to separate the reads that changed from the
+verdicts that did).
 
 **Contractions.** "they'd" said aloud *is* "they would", and the recogniser
 writes down whichever it likes. `GameCore.normalize` folds the expansion to
