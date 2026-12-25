@@ -2323,6 +2323,29 @@ window.GameCore = (function(){
     };
   }
 
+  /* One round's writes to the deck. It is written as the round goes, not
+     only at the end: a student who presses Home at the bell never reaches
+     the end screen, and lost the round's missed words.
+
+     The stored deck is read once, when the round starts, and every save is
+     worked out from that copy: (base minus mastered) plus missed. So a
+     save after every answer is safe to repeat, and n still counts rounds,
+     not saves. Not on pagehide or unload instead: a write made while the
+     page is going away could land after sign-out has cleared the computer
+     for the next student. */
+  function comebackRound(store){
+    var base = store.read();
+    return {
+      save: function(mastered, missed, at){
+        if(!mastered.length && !missed.length) return;
+        var out = base;
+        // Removals first, then misses: a word in both stays in the deck.
+        mastered.forEach(function(w){ out = comebackMastered(out, w); });
+        store.write(comebackMerge(out, missed, at));
+      }
+    };
+  }
+
   /* ---------------- voice ----------------
      Which voice the site speaks with, picked once and re-picked when Chrome
      finishes loading its list. Every engine reads this; each one keeps its
@@ -2579,6 +2602,7 @@ window.GameCore = (function(){
     comebackMastered: comebackMastered,
     comebackDeck: comebackDeck,
     comebackStore: comebackStore,
+    comebackRound: comebackRound,
     comebackKey: comebackKey,
 
     voice: currentVoice,

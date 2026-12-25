@@ -774,14 +774,10 @@ window.CardGame = (function(){
     var comebackList = [];    // the deck the button will play, built at render time
 
     var comeback = Core.comebackStore(comebackKey);
-    // Mastered words are cleared BEFORE the round's misses are merged in, so
-    // a word read right and then missed again later in the same round (only
-    // possible in a list that repeats it) ends up correctly still in the deck.
-    function persistComeback(){
-      var store = comeback.read();
-      mastered.forEach(function(w){ store = Core.comebackMastered(store, w); });
-      comeback.write(Core.comebackMerge(store, missed, Date.now()));
-    }
+    // Written after every answer, so leaving mid-round keeps it. The round's
+    // own copy of the deck, made in startGame (Core.comebackRound).
+    var deckRound = null;
+    function persistComeback(){ deckRound.save(mastered, missed, Date.now()); }
 
     /* ---------------- render ---------------- */
     function renderCombo(){
@@ -941,6 +937,7 @@ window.CardGame = (function(){
       queue = shuffleOn ? shuffled(list) : list.slice();
       idx = 0; score = 0; streak = 0; best = 0; right = 0;
       missed = []; mastered = []; busy = false; waiting = false;
+      deckRound = Core.comebackRound(comeback);
       fastCount = 0;
       ctxTick = 0;
       show("s-play");
@@ -1035,6 +1032,7 @@ window.CardGame = (function(){
         var milestone = streak % 5 === 0;
         score += pts;
         if(mastered.indexOf(word) === -1) mastered.push(word);
+        persistComeback();
         $("flipCard").className = "flip flipped rated-yes";
         $("uiBackHint").innerHTML = "<b>+" + pts + " points</b>" + (mult > 1 ? " (×" + mult + " combo)" : "") +
           " — now say it out loud.";
@@ -1054,6 +1052,7 @@ window.CardGame = (function(){
         $("uiStreak").textContent = 0;
         renderCombo();
         if(missed.indexOf(word) === -1) missed.push(word);
+        persistComeback();
         $("flipCard").className = "flip flipped rated-no";
         // The gaps the student marked and didn't need go red where they
         // are; the ones they missed slide in gold. Both stay on the front
@@ -1116,6 +1115,7 @@ window.CardGame = (function(){
         var milestone = streak % 5 === 0;
         score += pts;
         if(mastered.indexOf(word) === -1) mastered.push(word);
+        persistComeback();
         $("flipCard").className = "flip flipped rated-yes";
         $("uiBackHint").innerHTML = "<b>+" + pts + " points</b>" + (mult > 1 ? " (×" + mult + " combo)" : "");
         $("uiScore").textContent = score;
@@ -1136,6 +1136,7 @@ window.CardGame = (function(){
         // "fast" beside a miss reads as praise for it. The count still has it.
         $("uiFast").hidden = true;
         if(missed.indexOf(word) === -1) missed.push(word);
+        persistComeback();
         // Only on a miss: a transcript that matched teaches nobody anything.
         reportHeard(word, heardText);
         $("flipCard").className = "flip flipped rated-no";
@@ -1470,6 +1471,7 @@ window.CardGame = (function(){
       if(busy) return;
       var t = queue[idx];
       if(missed.indexOf(t) === -1) missed.push(t);
+      persistComeback();
       report(t, false);
       streak = 0;
       next();

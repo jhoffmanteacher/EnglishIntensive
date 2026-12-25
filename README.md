@@ -1081,7 +1081,17 @@ when it's missed twice or skipped in a round, and **leaves the deck the
 moment it's read correctly on the first try** in any later round. When the
 deck has words, the start screen grows a "Words you missed (N)" button (a repeat icon)
 that runs just those words — most-missed first, capped at 15 so it stays a
-warm-up. The storage layer treats localStorage as untrusted (versioned,
+warm-up.
+
+The deck is written after every answer and Skip, and again when the round
+ends, so a student who presses Home at the bell keeps the words they missed.
+`GameCore.comebackRound` reads the stored deck once, as the round starts, and
+every write is that copy minus the words mastered plus the words missed, so
+writing it again and again still counts a missed word once per round. It is
+not written as the page is left (`pagehide`, `unload`): that write could land
+after sign-out has cleared the computer for the next student.
+
+The storage layer treats localStorage as untrusted (versioned,
 sanitized on read, silently absent if storage is unavailable), and the pure
 deck logic (`comebackMerge` / `comebackMastered` / `comebackDeck`) lives in
 `game-core.js` and is covered by `tests.html`. The session-level "Practice

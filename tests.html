@@ -577,6 +577,37 @@
     eq("mastering doesn't mutate the store it was given", countOf(before), 1);
   })();
 
+  // ---- a round writes the deck as it goes (GameCore.comebackRound) ----
+  (function(){
+    function fake(start){
+      var held = window.GameCore.sanitizeComeback(start), f = { reads: 0, writes: 0 };
+      f.read = function(){ f.reads++; return held; };
+      f.write = function(s){ f.writes++; held = s; };
+      f.now = function(){ return held; };
+      return f;
+    }
+    var s = fake({words:{golf:{n:2,t:5}}}), r = window.GameCore.comebackRound(s);
+    r.save([], ["soft"], 100); r.save([], ["soft"], 200); r.save([], ["soft"], 300);
+    eq("saving again and again in one round counts a miss once", s.now().words.soft.n, 1);
+    eq("…with the latest time", s.now().words.soft.t, 300);
+    eq("…reading the stored deck once", s.reads, 1);
+    r.save(["golf"], ["soft"], 400);
+    eq("a word mastered mid-round leaves the stored deck", deckOf(s.now()), "soft");
+    r.save(["golf","soft"], ["soft"], 500);
+    eq("a word mastered and missed in one round stays, counted once", deckOf(s.now()) + " " + s.now().words.soft.n, "soft 1");
+    s = fake(null); r = window.GameCore.comebackRound(s);
+    r.save(["vest"], [], 100);
+    r.save(["vest"], ["vest"], 200);
+    eq("a word mastered then missed is in the deck", deckOf(s.now()), "vest");
+    s = fake({words:{soft:{n:3,t:9}}}); r = window.GameCore.comebackRound(s);
+    r.save(["soft"], [], 100);
+    eq("mastering clears a word the round started with", countOf(s.now()), 0);
+    s = fake({words:{soft:{n:3,t:9}}}); window.GameCore.comebackRound(s).save([], [], 100);
+    eq("a round with nothing to say writes nothing", s.writes, 0);
+    window.GameCore.comebackRound(s).save([], ["soft"], 100);
+    eq("the next round's miss adds one more", s.now().words.soft.n, 4);
+  })();
+
   // ---- building the deck: most-missed first, capped ----
   eq("an empty store makes an empty deck", I.comebackDeck(null, 15).length, 0);
   eq("the deck is most-missed first",
@@ -10450,6 +10481,39 @@
       t.eq("Play again starts with no Next", t.shown("#btnNext"), false);
       miss();
       t.eq("…and waits again on a miss", t.shown("#btnNext"), true);
+    });
+
+    // ---- the deck is stored mid-round, before any end screen ----
+    function stored(kind){
+      var C = window.GameCore, s = C.comebackStore(C.comebackKey(kind, "test-fix-miss")).read();
+      return C.comebackDeck(s, 99).map(function(w){ return w + " " + s.words[w].n; }).join(",");
+    }
+    engineTest("match deck mid-round", window.MatchGame, { words: WORDS }, function(t){
+      var wrong = Array.prototype.slice.call(t.q("#uiTiles").querySelectorAll(".tile"))
+        .filter(function(b){ return b.dataset.word !== "cat"; });
+      wrong[0].click(); wrong[1].click();
+      t.eq("a word missed twice is stored at once", stored("match") + " " + t.finished, "cat 1 null");
+      t.click("#btnSkip"); t.click("#btnSkip");
+      t.eq("…and a skipped one, the first still counted once", stored("match"), "cat 1,cot 1");
+      t.click("#btnQuit");
+      t.eq("…and the end of the round adds nothing", stored("match"), "cat 1,cot 1");
+    });
+    engineTest("cards deck mid-round", window.CardGame, { words: ["cat","dog","pig"] }, function(t){
+      t.click("#btnFlip"); t.click("#btnMiss");
+      t.eq("Not yet is stored at once", stored("card") + " " + t.finished, "cat 1 null");
+      t.tick(600); t.click("#btnNext"); t.click("#btnSkip");
+      t.eq("…and Skip, the first still counted once", stored("card"), "cat 1,dog 1");
+      t.click("#btnQuit");
+      t.eq("…and the end of the round adds nothing", stored("card"), "cat 1,dog 1");
+    });
+    engineTest("say deck mid-round", window.BlendGame, { words: ["vab","rup","sug"], selfCheck: true, speak: false }, function(t){
+      var first = t.text("#uiWord");
+      t.click("#btnCheck"); t.click("#btnMiss");
+      t.eq("Not yet is stored at once", stored("blend"), first + " 1");
+      t.tick(1600);
+      var second = t.text("#uiWord");
+      t.click("#btnSkip");
+      t.eq("…and Skip, the first still counted once", stored("blend").split(",").sort().join(), [first + " 1", second + " 1"].sort().join());
     });
 
     // ---- cards: the word after a tapped part, and the fast pill ----
