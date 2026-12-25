@@ -872,7 +872,7 @@ estimate, not measured on the carts). At full size every round ran past it,
 so after a miss the "I heard" chip, the hint and the buttons were out of
 sight. The `@media (max-height: 760px)` block at the end of `blend-game.css`
 tightens the game pages there: score tiles on one line, less padding, a
-smaller mic beside its label. Taller screens don't see it, and neither does
+smaller mic. Taller screens don't see it, and neither does
 anything narrower than 700px. The engines inject their styles after that
 file, so each rule in the block starts with `#app` to beat them. **Anything
 added to a game screen must be checked at 1366×608**, in Reading view too:
