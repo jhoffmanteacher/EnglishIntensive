@@ -4237,7 +4237,11 @@ next action.
    two halves share rule 1: the first list either is true of wins.
 2. **Finished everything.** For a student in a sequence: the whole sequence is
    done — *"Finished every list. Add the next ones."* For a plain set (no
-   sequence) it is the old *coasting*: every list 90 %+ solid. A student part way
+   sequence) it is *coasting*: every list has reached 90 % the way a sequence
+   counts it (`Adaptive.wayCount`, so up to a quarter of a list's words can be
+   hard words set aside) — *"Finished everything on their list. Time to add the
+   next list."* A student with no order gets it when one in an order would have
+   moved on. A student part way
    through a sequence is not coasting; they are on the list they are meant to be
    on.
 3. **Quiet** — no round in more than 7 **school** days. Counting calendar

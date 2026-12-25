@@ -5016,7 +5016,7 @@
         matchId: WordLists.idFor(l.family, l.listNum, "match"),
         hardWords: l.mode === "say" ? Adaptive.rank(st).filter(function(r){ return Adaptive.isHard(r.stat); })
                                         .map(function(r){ return r.word; }) : [],
-        reached: l.mode === "say" && Adaptive.wayCount(s.stats, id, barOf(id), listWords).reached
+        reached: Adaptive.wayCount(s.stats, id, barOf(id), listWords).reached
       };
     }).filter(Boolean);
     var info = {

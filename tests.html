@@ -2964,13 +2964,36 @@
 
     // 2. coasting
     (function(){
-      var done = card({ attempts:60, share:0.95, accuracy:0.95 });
+      var done = card({ attempts:60, share:0.95, accuracy:0.95, reached:true });
       eq("everything solid is coasting", A2.nextSteps(info([done])).rule, "coasting");
       eq("…and there is nothing to one-click",
          A2.nextSteps(info([done])).addId, undefined);
       eq("nothing assigned is not coasting", A2.nextSteps(info([])), null);
       eq("one unfinished list is not coasting",
-         A2.nextSteps(info([done, card({ id:"x", share:0.3, attempts:5 })])), null);
+         A2.nextSteps(info([done, card({ id:"x", share:0.3, attempts:5, reached:false })])), null);
+      eq("…and it says what they did", A2.nextSteps(info([done])).text, "Finished everything on their list. Time to add the next list.");
+
+      // The dashboard's own summary: "reached" is wayCount's, hard words set aside and all.
+      var T6 = window.EITeacher._internals, W6 = window.WordLists, ID = "red-1-cards";
+      var words = W6.wordsOf(ID).map(function(w){ return A2.keyFor(ID, w); });
+      var at = Date.now();   // practiced just now, so "quiet" has nothing to say
+      var good = { n:10, r:10, box:5, s:5, last:at, lat:900 };
+      var hard = { n:12, r:4, w:8, box:1, last:at };
+      var shaky = { n:3, r:1, w:2, box:1, last:at };
+      function line(solidN, rest){
+        var st = {};
+        words.forEach(function(k, i){ st[k] = i < solidN ? good : rest; });
+        T6.reset();
+        T6.feed({ students: [{ uid:"co", name:"Co", email:"co@seq.org", stats:st, totals:{ n:0, r:0 }, recent:[] }],
+                  assignments: { co: { lists:[ID] } } });
+        var f = T6.flagFor(T6.studentByUid("co"));
+        T6.reset();
+        return f ? f.rule : null;
+      }
+      var n = words.length, most = n - Math.floor(n / 5);
+      eq("the list used here is 20 words", n, 20);
+      eq("16 of 20 solid and 4 hard words set aside gets the line", line(most, hard), "coasting");
+      eq("16 of 20 solid and 4 words merely shaky does not", line(most, shaky), null);
     })();
 
     // 3. quiet
@@ -2988,7 +3011,7 @@
     (function(){
       var both = info([card(), match()], { lastRound: NOW - 30 * 86400000 });
       eq("stuck outranks everything", A2.nextSteps(both).rule, "stuck");
-      var later = info([card({ attempts:60, share:0.95, accuracy:0.95 })], { lastRound: NOW - 30 * 86400000 });
+      var later = info([card({ attempts:60, share:0.95, accuracy:0.95, reached:true })], { lastRound: NOW - 30 * 86400000 });
       eq("finished everything outranks quiet", A2.nextSteps(later).rule, "coasting");
       eq("one line, never two", typeof A2.nextSteps(both).text, "string");
     /* ---- a student in a sequence: judged on the list they are on ---- */
@@ -3002,8 +3025,8 @@
       eq("a sequence that is finished says so", NS(planInfo({ finished: true, movedAt: 0 })).text, "Finished every list. Add the next ones.");
       eq("…as its own rule, not coasting", NS(planInfo({ finished: true, movedAt: 0 })).rule, "finished");
       eq("a student part way through is not coasting, even when the list they are on is solid",
-         NS(planInfo({ finished: false, movedAt: 0 }, { lists: [{ id: "a", mode: "cards", attempts: 40, share: 1, accuracy: 1 }] })), null);
-      eq("a plain set that is solid is still coasting", NS({ lists: [{ id: "a", mode: "cards", attempts: 40, share: 1, accuracy: 1 }], lastRound: NOWT - DAYMS, now: NOWT }).rule, "coasting");
+         NS(planInfo({ finished: false, movedAt: 0 }, { lists: [{ id: "a", mode: "cards", attempts: 40, share: 1, accuracy: 1, reached: true }] })), null);
+      eq("a plain set that is solid is still coasting", NS({ lists: [{ id: "a", mode: "cards", attempts: 40, share: 1, accuracy: 1, reached: true }], lastRound: NOWT - DAYMS, now: NOWT }).rule, "coasting");
       eq("a student who moved on two days ago gets the good-news line",
          /^Moved to a new list on (Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day\.$/.test((NS(planInfo({ finished: false, movedAt: NOWT - 2 * DAYMS })) || {}).text), true);
       eq("…as its own rule", NS(planInfo({ finished: false, movedAt: NOWT - 2 * DAYMS })).rule, "moved");
@@ -10573,7 +10596,8 @@
       // These fixtures were last practiced long ago, so "quiet" is what is left to say.
       eq("…and its hard words flag nothing", T.flagFor(T.studentByUid("u1")).rule, "quiet");
       feed({ students: [kid("u1", { stats: made })], assignments: { u1: merge({ lists: [SAY] }, stamp) } });
-      eq("…nor on a plain set, at the usual bar", T.flagFor(T.studentByUid("u1")).rule, "quiet");
+      // On a plain set that way is all they have, and it has reached the bar.
+      eq("…nor on a plain set, at the usual bar, where the set is finished", T.flagFor(T.studentByUid("u1")).rule, "coasting");
       var half = merge(solid(SAY, 0, 7), hard(SAY, 7, 3));
       feed({ students: [kid("u1", { stats: half })], assignments: { u1: merge({ plan: merge(PLAN, { bar: 0.5 }) }, stamp) } });
       eq("…or at the percent of their own order", T.flagFor(T.studentByUid("u1")).rule, "quiet");

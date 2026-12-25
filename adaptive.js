@@ -1000,8 +1000,8 @@ window.Adaptive = (function(){
      A student in a sequence is judged on the list they are on now — the
      caller passes only that step's open ways of playing as `lists` (what
      the student can play: planPosition's `current`) — the second rule changes
-     with them: "coasting" (everything on a plain set
-     is solid) becomes "finished every list" (the whole sequence is done),
+     with them: "coasting" (every list on a plain set
+     has reached the bar) becomes "finished every list" (the whole sequence is done),
      and fires only then; a student half way through a sequence is not
      coasting. A fourth, positive rule says when they last moved on.
 
@@ -1020,7 +1020,6 @@ window.Adaptive = (function(){
   var STUCK_LATE_ACC = 0.85;   // …and under 85 % right
   var STUCK_SHARE    = 0.4;    // either way, under 40 % solid
   var STUCK_HARD     = 3;      // Say it: or this many hard words, however solid the rest
-  var COASTING       = 0.9;
   var QUIET_DAYS     = 7;      // school days, not calendar days
   var MOVED_DAYS    = 7;      // calendar days: how long "moved to a new list" is news
   var WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -1114,8 +1113,10 @@ window.Adaptive = (function(){
     }
 
     /* 2. Finished everything. Nothing new arrives unless the teacher adds
-          it. For a plain set that is "coasting": everything they have is
-          solid. For a sequence it is the end of the sequence — and only
+          it. For a plain set that is "coasting": every list they have has
+          reached the bar, as a sequence counts it (wayCount: the hard words
+          set aside count), so a student with no order gets the line when one
+          in an order would have moved on. For a sequence it is the end of the sequence — and only
           that: a student part way through is not coasting, they are on
           the list they are meant to be on. */
     if(info.plan){
@@ -1123,11 +1124,10 @@ window.Adaptive = (function(){
         return { rule: "finished", text: "Finished every list. Add the next ones." };
       }
     } else if(lists.length){
-      var allSolid = lists.every(function(x){ return x.share >= COASTING; });
-      if(allSolid){
+      var allReached = lists.every(function(x){ return !!x.reached; });
+      if(allReached){
         return { rule: "coasting",
-          text: "Everything on their list is " + Math.round(COASTING * 100) +
-                "%+ solid. Time to add the next list." };
+          text: "Finished everything on their list. Time to add the next list." };
       }
     }
 
@@ -1243,7 +1243,7 @@ window.Adaptive = (function(){
       SLOW_MS: SLOW_MS, SLOW_BOOST: SLOW_BOOST, LAT_ALPHA: LAT_ALPHA, MAX_LAT_MS: MAX_LAT_MS,
       STUCK_ATTEMPTS: STUCK_ATTEMPTS, STUCK_PER_WORD: STUCK_PER_WORD, STUCK_SHARE: STUCK_SHARE, STUCK_ACC: STUCK_ACC, STUCK_HARD: STUCK_HARD,
       STUCK_LATE_PER_WORD: STUCK_LATE_PER_WORD, STUCK_LATE_ACC: STUCK_LATE_ACC,
-      COASTING: COASTING, QUIET_DAYS: QUIET_DAYS
+      QUIET_DAYS: QUIET_DAYS
     }
   };
 })();
