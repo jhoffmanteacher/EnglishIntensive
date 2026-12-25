@@ -2882,16 +2882,14 @@
     function card(over){
       var l = { id:"red-1-cards", title:"Red Words · List 1", mode:"cards", family:"red",
                 attempts:40, share:0.2, accuracy:0.4,
-                hasSay:true, hasMatch:true, sayId:"red-1-say", matchId:"red-1-match",
-                cardsId:"red-1-cards", cardsShare:0.2 };
+                hasSay:true, hasMatch:true, sayId:"red-1-say", matchId:"red-1-match" };
       for(var k in (over || {})) l[k] = over[k];
       return l;
     }
     function match(over){
       var l = { id:"red-1-match", title:"Red Words · List 1", mode:"match", family:"red",
                 attempts:20, share:0.2, accuracy:0.3,
-                hasSay:true, hasMatch:true, sayId:"red-1-say", matchId:"red-1-match",
-                cardsId:"red-1-cards", cardsShare:0.2 };
+                hasSay:true, hasMatch:true, sayId:"red-1-say", matchId:"red-1-match" };
       for(var k in (over || {})) l[k] = over[k];
       return l;
     }
@@ -2959,22 +2957,12 @@
       })();
     })();
 
-    // 2. the two in the wrong order
-    (function(){
-      var r = A2.nextSteps(info([match()]));
-      eq("failing Match it on words they can't read is an ordering problem", r.rule, "order");
-      eq("…and the fix is the cards", r.addId, "red-1-cards");
-      eq("solid cards make it a different problem, not this one",
-         A2.nextSteps(info([match({ cardsShare:0.9 })])), null);
-      eq("passing Match it is not a problem at all",
-         A2.nextSteps(info([match({ accuracy:0.8 })])), null);
-      eq("a list with no accuracy yet says nothing",
-         A2.nextSteps(info([match({ accuracy:null })])), null);
-      // In a sequence the site sets the order (Match it first on purpose), so "Cards first" is not said.
-      eq("…and in a sequence it is not said: the order is the site's", A2.nextSteps(info([match()], { plan: { finished: false, movedAt: 0 } })), null);
-    })();
+    // Failing Match it says nothing of its own, whatever the cards stand at:
+    // the site's order puts Match it before Cards.
+    eq("a wrong Match it answer by someone who has not opened Cards says nothing",
+       A2.nextSteps(info([match({ attempts:1, share:0, accuracy:0 }), card({ attempts:0, share:0, accuracy:null })])), null);
 
-    // 3. coasting
+    // 2. coasting
     (function(){
       var done = card({ attempts:60, share:0.95, accuracy:0.95 });
       eq("everything solid is coasting", A2.nextSteps(info([done])).rule, "coasting");
@@ -2985,7 +2973,7 @@
          A2.nextSteps(info([done, card({ id:"x", share:0.3, attempts:5 })])), null);
     })();
 
-    // 4. quiet
+    // 3. quiet
     (function(){
       var quiet = info([card({ attempts:20, share:0.7 })], { lastRound: NOW - 20 * 86400000 });
       eq("three weeks away is quiet", A2.nextSteps(quiet).rule, "quiet");
@@ -3000,8 +2988,8 @@
     (function(){
       var both = info([card(), match()], { lastRound: NOW - 30 * 86400000 });
       eq("stuck outranks everything", A2.nextSteps(both).rule, "stuck");
-      var later = info([match()], { lastRound: NOW - 30 * 86400000 });
-      eq("ordering outranks quiet", A2.nextSteps(later).rule, "order");
+      var later = info([card({ attempts:60, share:0.95, accuracy:0.95 })], { lastRound: NOW - 30 * 86400000 });
+      eq("finished everything outranks quiet", A2.nextSteps(later).rule, "coasting");
       eq("one line, never two", typeof A2.nextSteps(both).text, "string");
     /* ---- a student in a sequence: judged on the list they are on ---- */
     (function(){

@@ -4235,19 +4235,14 @@ next action.
    kept mishearing was stuck in silence. The answer is an ear, not more
    practice, and the *Say it words to check* panel is where the mark goes. The
    two halves share rule 1: the first list either is true of wins.
-2. **The two in the wrong order** — under 50 % on Match it for a list whose
-   cards are under 60 % solid. Picking a word out of six look-alikes is
-   harder than reading it, not easier. Not for a student in a sequence: there
-   the site sets the order, with Match it first on purpose, and the teacher
-   cannot change it, so *"Cards first"* would be advice nobody can take.
-3. **Finished everything.** For a student in a sequence: the whole sequence is
+2. **Finished everything.** For a student in a sequence: the whole sequence is
    done — *"Finished every list. Add the next ones."* For a plain set (no
    sequence) it is the old *coasting*: every list 90 %+ solid. A student part way
    through a sequence is not coasting; they are on the list they are meant to be
    on.
-4. **Quiet** — no round in more than 7 **school** days. Counting calendar
+3. **Quiet** — no round in more than 7 **school** days. Counting calendar
    days would say the whole class had gone quiet every weekend.
-5. **Moved up** — the one good-news line: *"Moved to a new list on Tuesday."*
+4. **Moved up** — the one good-news line: *"Moved to a new list on Tuesday."*
    for a student whose own mark (this plan's, a move forward) is under a week
    old. Last, because it needs a teacher least, and gone after a week.
 

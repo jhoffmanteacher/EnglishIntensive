@@ -5001,7 +5001,6 @@
       if(!l || l.retired) return null;
       var st = Adaptive.statsForList(s.stats, id, listWords(id));
       var sum = Adaptive.summarize(st);
-      var cardsId = WordLists.idFor(l.family, l.listNum, "cards");
       return {
         id: id,
         title: l.listTitle,
@@ -5015,8 +5014,6 @@
         hasMatch: !!WordLists.idFor(l.family, l.listNum, "match"),
         sayId: WordLists.idFor(l.family, l.listNum, "say"),
         matchId: WordLists.idFor(l.family, l.listNum, "match"),
-        cardsId: cardsId,
-        cardsShare: cardsId ? listProgress(s.stats, cardsId).share : null,
         hardWords: l.mode === "say" ? Adaptive.rank(st).filter(function(r){ return Adaptive.isHard(r.stat); })
                                         .map(function(r){ return r.word; }) : [],
         reached: l.mode === "say" && Adaptive.wayCount(s.stats, id, barOf(id), listWords).reached
