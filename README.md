@@ -2102,15 +2102,18 @@ sight.
 in the speed round (*Fixing a missed word*).
 
 **The spelling-out waits for the mic.** After Not yet on a red word the card
-spells it ("s. a. i. d. said", 4-6 s at the slow rate). With Listen on, a
-card that moves on by itself (the speed round; Next cuts the voice off
-instead) used to render the next one 1.6 s later and open the mic about
-400 ms after that, so the recogniser heard the computer's own voice.
-`scheduleNext()` now keeps its 1.6 s beat and, with Listen on, then waits
-until `speechSynthesis` is no longer speaking (checked every 120 ms) before
-moving on, for at most 9 s (`SPEECH_WAIT_MAX`) so a browser that leaves `speaking`
-stuck can't stall the round. There the spelling is never cut off. It is the
-`cards-red-spell` case in `tools/boot-check.html`.
+spells it ("s. a. i. d. said", 4-6 s at the slow rate). In the speed round a
+missed card moves on by itself (elsewhere Next cuts the voice off), and the
+next one used to come up 1.6 s later: the voice talked over it, and with
+Listen on the mic opened on the computer's own voice about 400 ms after
+that. `scheduleNext()` keeps its 1.6 s beat and then waits until
+`speechSynthesis` is no longer speaking (checked every 120 ms), for at most
+9 s (`SPEECH_WAIT_MAX`) so a browser that leaves `speaking` stuck can't
+stall the round. It waits after a speed-round Not yet, Listen on or off, and
+whenever Listen is on. Got it with Listen off keeps the old pace, because
+the speed round is about pace. End game still ends the round at once. These
+are the `cards-red-spell` and `cards-red-spell-quiet` cases in
+`tools/boot-check.html`, and "cards speed round, voice" in `tests.html`.
 
 Scoring, streaks, stars, the missed-word list and the comeback deck all match
 the other two engines exactly. A skipped card counts as missed, and ending a

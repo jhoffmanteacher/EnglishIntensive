@@ -944,19 +944,22 @@ window.CardGame = (function(){
       render();
     }
 
-    /* The next card opens the mic ~400 ms after it renders. A spelled-out
-       red word ("s. a. i. d. said", at 0.75) runs 4-6 s, longer than the
-       beat below, so with Listen on the mic opened on the computer's own
-       voice. The beat is the least wait; with Listen on the card then
-       also waits for the voice to stop. The cap is for a browser that
-       leaves `speaking` stuck on, which must not stall the game. */
+    /* A spelled-out red word ("s. a. i. d. said", at 0.75) runs 4-6 s,
+       longer than the beat below. With Listen on, the next card opened the
+       mic ~400 ms after rendering, on the computer's own voice. After a Not
+       yet in the speed round, the next card came up with the voice still
+       spelling the last word. So the beat is the least wait, and in those
+       two cases (Listen on, or `afterVoice`) the card then waits for the
+       voice to stop. Got it with Listen off does not wait: the speed round
+       is about pace. The cap is for a browser that leaves `speaking` stuck
+       on, which must not stall the game. */
     var SPEECH_WAIT_MAX = 9000;
-    function scheduleNext(ms){
+    function scheduleNext(ms, afterVoice){
       if(pending) clearTimeout(pending);
       pending = setTimeout(function(){
         pending = null;
         function go(){ busy = false; next(); }
-        if(!(listenOn && window.EIListen && window.speechSynthesis)){ go(); return; }
+        if(!(window.speechSynthesis && (afterVoice || (listenOn && window.EIListen)))){ go(); return; }
         var since = now();
         (function wait(){
           var talking = false;
@@ -1154,8 +1157,8 @@ window.CardGame = (function(){
       }
       // A miss waits for Next. Not in the speed round, which is about pace.
       if(!gotIt && !speedRound){ waitForNext(); return; }
-      // Long enough for the slow read on a miss to finish.
-      scheduleNext(gotIt ? 900 : 1600);
+      // A miss that gets here is the speed round's: wait out its spelling.
+      scheduleNext(gotIt ? 900 : 1600, !gotIt);
     }
 
     function waitForNext(){

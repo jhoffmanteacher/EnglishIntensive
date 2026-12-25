@@ -10556,6 +10556,36 @@
       t.tick(1600);
       t.eq("…and moves on by itself, as before", t.text("#uiCount"), "2/8");
     });
+    // Listen is off in these, and the stand-in voice talks until told not to.
+    if(window.speechSynthesis) engineTest("cards speed round, voice", window.CardGame, { words: EIGHT, mastered: EIGHT, noStart: true }, function(t){
+      var talking = true;
+      Object.defineProperty(window.speechSynthesis, "speaking", { configurable: true, get: function(){ return talking; } });
+      try{
+        t.click("#btnSpeed");
+        t.click("#btnFlip"); t.click("#btnGot");
+        t.tick(900);
+        t.eq("Got it doesn't wait for the voice", t.text("#uiCount"), "2/8");
+        t.click("#btnFlip"); t.click("#btnMiss");
+        t.tick(5000);
+        t.eq("Not yet waits while the voice talks", t.text("#uiCount"), "2/8");
+        talking = false;
+        t.tick(120);
+        t.eq("…and moves on when it stops", t.text("#uiCount"), "3/8");
+        talking = true;
+        t.click("#btnFlip"); t.click("#btnMiss");
+        t.tick(10599);
+        t.eq("a voice that never stops is waited on to the cap", t.text("#uiCount"), "3/8");
+        t.tick(121);
+        t.eq("…and no longer", t.text("#uiCount"), "4/8");
+        t.click("#btnFlip"); t.click("#btnMiss");
+        t.tick(3000);
+        t.click("#btnQuit");
+        t.eq("End game during the wait ends the round at once", t.q("#s-end").classList.contains("on") + " " + t.finished, "true 1/4");
+        t.click("#btnAgain");
+        t.tick(20000);
+        t.eq("…and no timer carries into the next round", t.text("#uiCount").split("/")[0], "1");
+      }finally{ delete window.speechSynthesis.speaking; }
+    });
   })();
 
   /* ══════════════════════════════════════════════════════════════════
