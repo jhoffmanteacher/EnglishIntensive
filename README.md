@@ -3663,7 +3663,11 @@ row — and a **Student view** button for this student. Three tabs, a real
   line per row, one toolbar per editor.
 - **All practice data.** *Say it words to check* first, when there are hard
   or marked words (see *The teacher's mark*); then the numbers, *What goes
-  wrong*, *Hardest words*, *Reading rate* and *By list*. *By list* ends with
+  wrong*, *Hardest words*, *Reading rate* and *By list*. *Hardest words* is the
+  30 worst-ranked words that aren't solid (`hardestRows`: the same test as
+  *Words solid* above it, so a word marked *Read it right* is out). It used to
+  list the 30 lowest-ranked even when they were read right every time; with
+  practice and nothing left it says *"Every word practiced so far is solid."* *By list* ends with
   **3 days**: words right on three different days (or marked), out of the list.
   *Solid* can come from one good afternoon; this column can't.
 - **Notes and class.** *Notes*, *Class*, *Roster row* and *Archive*, unchanged,
@@ -3843,6 +3847,19 @@ what they have, as a draft: the red games into Red Words in list-number order,
 the others into Other lists in the library's order) and the picker behind a
 *Change these games* fold, saved as before with **Save games**. A student with
 nothing gets *Give Red Words*, an empty Other lists editor, and the same fold.
+
+**Ticks not saved yet are a draft** (`gameDraft`), as a sequence's edits are.
+They used to be lost without a word on a click to another student. A redraw
+(*Read it right*, say) puts them back with the fold open and *"Not saved yet."*
+beside Save games; leaving asks the same question as for a sequence draft, and
+so do the buttons that put a list into a section and so take the fold away
+(*Put these in order*, *Give Red Words*, *Add this list*, *Use it*, *Copy*).
+Opening *Add a list* or changing the percent makes an empty draft, not a
+sequence, so the fold stays. The draft ends when the ticks are saved, when
+they are back to what is saved, or when it is dropped; a failed save keeps it,
+and until a save lands leaving still asks. *Saved* means the ids the picker
+drew (`savedTicks`): an id with no box cannot be ticked, so it never counts as
+a change.
 
 **Stop using this sequence** (after a confirm that names it — *"Stop using the
 Red Words sequence for Ana Lopez?"* — and says what leaves and that the other
@@ -4271,19 +4288,18 @@ next action.
    kept mishearing was stuck in silence. The answer is an ear, not more
    practice, and the *Say it words to check* panel is where the mark goes. The
    two halves share rule 1: the first list either is true of wins.
-2. **The two in the wrong order** — under 50 % on Match it for a list whose
-   cards are under 60 % solid. Picking a word out of six look-alikes is
-   harder than reading it, not easier. Not for a student in a sequence: there
-   the site sets the order, with Match it first on purpose, and the teacher
-   cannot change it, so *"Cards first"* would be advice nobody can take.
-3. **Finished everything.** For a student in a sequence: the whole sequence is
+2. **Finished everything.** For a student in a sequence: the whole sequence is
    done — *"Finished every list. Add the next ones."* For a plain set (no
-   sequence) it is the old *coasting*: every list 90 %+ solid. A student part way
+   sequence) it is *coasting*: every list has reached 90 % the way a sequence
+   counts it (`Adaptive.wayCount`, so up to a quarter of a list's words can be
+   hard words set aside) — *"Finished everything on their list. Time to add the
+   next list."* A student with no order gets it when one in an order would have
+   moved on. A student part way
    through a sequence is not coasting; they are on the list they are meant to be
    on.
-4. **Quiet** — no round in more than 7 **school** days. Counting calendar
+3. **Quiet** — no round in more than 7 **school** days. Counting calendar
    days would say the whole class had gone quiet every weekend.
-5. **Moved up** — the one good-news line: *"Moved to a new list on Tuesday."*
+4. **Moved up** — the one good-news line: *"Moved to a new list on Tuesday."*
    for a student whose own mark (this plan's, a move forward) is under a week
    old. Last, because it needs a teacher least, and gone after a week.
 

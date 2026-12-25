@@ -981,7 +981,7 @@ window.Adaptive = (function(){
 
        nextSteps({
          lists: [{ id, title, mode, family, words, attempts, share, accuracy,
-                   hasSay, hasMatch, sayId, cardsId, cardsShare,
+                   hasSay, hasMatch, sayId, matchId,
                   hardWords,      // a Say it list's isHard words, worst first
                   reached }],     // that way has reached the bar (wayCount)
          lastRound,        // epoch ms of their last finished round
@@ -999,11 +999,11 @@ window.Adaptive = (function(){
 
      A student in a sequence is judged on the list they are on now — the
      caller passes only that step's open ways of playing as `lists` (what
-     the student can play: planPosition's `current`) — the second rule does
-     not apply (the order is the site's), and the third rule changes with them: "coasting" (everything on a plain set
-     is solid) becomes "finished every list" (the whole sequence is done),
+     the student can play: planPosition's `current`) — the second rule changes
+     with them: "coasting" (every list on a plain set
+     has reached the bar) becomes "finished every list" (the whole sequence is done),
      and fires only then; a student half way through a sequence is not
-     coasting. A fifth, positive rule says when they last moved on.
+     coasting. A fourth, positive rule says when they last moved on.
 
      A student with two sequences is still one line: the caller passes the
      ways of playing of both current lists (so a stuck rule fires on
@@ -1020,9 +1020,6 @@ window.Adaptive = (function(){
   var STUCK_LATE_ACC = 0.85;   // …and under 85 % right
   var STUCK_SHARE    = 0.4;    // either way, under 40 % solid
   var STUCK_HARD     = 3;      // Say it: or this many hard words, however solid the rest
-  var MATCH_ACC      = 0.5;
-  var CARDS_READY    = 0.6;
-  var COASTING       = 0.9;
   var QUIET_DAYS     = 7;      // school days, not calendar days
   var MOVED_DAYS    = 7;      // calendar days: how long "moved to a new list" is news
   var WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -1115,26 +1112,11 @@ window.Adaptive = (function(){
               "% solid after " + l.attempts + " answers." };
     }
 
-    /* 2. Match it before the cards are solid. Picking a word out of six
-          look-alikes is harder than reading it, not easier, so a student
-          failing at it on words they can't yet read has been given the
-          two in the wrong order. Not inside a sequence: there the site
-          sets the order (WordLists `order`, Match it first on purpose) and
-          the teacher cannot change it, so "Cards first" would be advice
-          nobody can take. */
-    for(i=0;i<lists.length && !info.plan;i++){
-      var m = lists[i];
-      if(m.mode !== "match" || m.accuracy == null) continue;
-      if(m.accuracy >= MATCH_ACC) continue;
-      if(m.cardsShare == null || m.cardsShare >= CARDS_READY) continue;
-      return { rule: "order", listId: m.id, addId: m.cardsId || null,
-        text: m.title + ": " + Math.round(m.accuracy * 100) + "% on Match it, but the cards are only " +
-              Math.round(m.cardsShare * 100) + "% solid. Cards first." };
-    }
-
-    /* 3. Finished everything. Nothing new arrives unless the teacher adds
-          it. For a plain set that is "coasting": everything they have is
-          solid. For a sequence it is the end of the sequence — and only
+    /* 2. Finished everything. Nothing new arrives unless the teacher adds
+          it. For a plain set that is "coasting": every list they have has
+          reached the bar, as a sequence counts it (wayCount: the hard words
+          set aside count), so a student with no order gets the line when one
+          in an order would have moved on. For a sequence it is the end of the sequence — and only
           that: a student part way through is not coasting, they are on
           the list they are meant to be on. */
     if(info.plan){
@@ -1142,15 +1124,14 @@ window.Adaptive = (function(){
         return { rule: "finished", text: "Finished every list. Add the next ones." };
       }
     } else if(lists.length){
-      var allSolid = lists.every(function(x){ return x.share >= COASTING; });
-      if(allSolid){
+      var allReached = lists.every(function(x){ return !!x.reached; });
+      if(allReached){
         return { rule: "coasting",
-          text: "Everything on their list is " + Math.round(COASTING * 100) +
-                "%+ solid. Time to add the next list." };
+          text: "Finished everything on their list. Time to add the next list." };
       }
     }
 
-    /* 4. Quiet. Last, because it is the one a teacher can already see —
+    /* 3. Quiet. Last, because it is the one a teacher can already see —
           but it outranks nothing and gets said when there is nothing
           better to say. */
     if(info.lastRound && schoolDaysBetween(info.lastRound, now) > QUIET_DAYS){
@@ -1158,7 +1139,7 @@ window.Adaptive = (function(){
         text: "Hasn't practiced in " + schoolDaysBetween(info.lastRound, now) + " school days." };
     }
 
-    /* 5. Moved up. The one good-news line: a student who finished a list
+    /* 4. Moved up. The one good-news line: a student who finished a list
           in the last week and is on the next. Last, because it is the
           least in need of a teacher — and gone after a week, so it never
           becomes wallpaper. */
@@ -1262,8 +1243,7 @@ window.Adaptive = (function(){
       SLOW_MS: SLOW_MS, SLOW_BOOST: SLOW_BOOST, LAT_ALPHA: LAT_ALPHA, MAX_LAT_MS: MAX_LAT_MS,
       STUCK_ATTEMPTS: STUCK_ATTEMPTS, STUCK_PER_WORD: STUCK_PER_WORD, STUCK_SHARE: STUCK_SHARE, STUCK_ACC: STUCK_ACC, STUCK_HARD: STUCK_HARD,
       STUCK_LATE_PER_WORD: STUCK_LATE_PER_WORD, STUCK_LATE_ACC: STUCK_LATE_ACC,
-      MATCH_ACC: MATCH_ACC, CARDS_READY: CARDS_READY,
-      COASTING: COASTING, QUIET_DAYS: QUIET_DAYS
+      QUIET_DAYS: QUIET_DAYS
     }
   };
 })();
