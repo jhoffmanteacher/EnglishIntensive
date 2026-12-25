@@ -3627,7 +3627,11 @@ row — and a **Student view** button for this student. Three tabs, a real
   line per row, one toolbar per editor.
 - **All practice data.** *Say it words to check* first, when there are hard
   or marked words (see *The teacher's mark*); then the numbers, *What goes
-  wrong*, *Hardest words*, *Reading rate* and *By list*. *By list* ends with
+  wrong*, *Hardest words*, *Reading rate* and *By list*. *Hardest words* is the
+  30 worst-ranked words that aren't solid (`hardestRows`: the same test as
+  *Words solid* above it, so a word marked *Read it right* is out). It used to
+  list the 30 lowest-ranked even when they were read right every time; with
+  practice and nothing left it says *"Every word practiced so far is solid."* *By list* ends with
   **3 days**: words right on three different days (or marked), out of the list.
   *Solid* can come from one good afternoon; this column can't.
 - **Notes and class.** *Notes*, *Class*, *Roster row* and *Archive*, unchanged,

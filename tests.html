@@ -6018,6 +6018,35 @@
       eq("the End key goes to the last tab", body.querySelector("#stab-notes").getAttribute("aria-selected"), "true");
     });
 
+    guard("Hardest words leaves out the solid ones", function(){
+      var ID = "red-1-cards";
+      function k(i){ return ID + "|" + seedWord(ID, i); }
+      var missed = A4.sanitizeStat({ n:9, r:2, w:7, box:1, last:1 });
+      var st = merge(solid(ID, 3)); st[k(3)] = missed; st[k(4)] = missed;
+      // Solid with a poor record behind it (three right in a row), and slow: still solid.
+      st[k(5)] = A4.sanitizeStat({ n:12, r:6, w:6, box:5, s:3, last:1, lat:9000 });
+      feed({ students: [kid("u1", "Ana Lopez", { stats: st })], assignments: { u1: merge({ lists: [ID], readOk: (function(){ var m = {}; m[k(4)] = 5; return m; })() }, stamp) } });
+      var s = T.studentByUid("u1");
+      eq("only the word that isn't solid; one marked Read it right is out too",
+         T.hardestRows(s.stats).map(function(r){ return r.word; }).join(), k(3));
+      eq("as many as Words solid counts are left out", A4.summarize(s.stats).mastered + T.hardestRows(s.stats).length, Object.keys(st).length);
+      var many = {}, i;
+      for(i=0;i<40;i++) many[ID + "|x" + i] = missed;
+      eq("still 30 at most", T.hardestRows(many).length, 30);
+      function panel(){
+        return Array.prototype.filter.call(body.querySelectorAll("#stuPanel-data .panel"), function(p){
+          return p.querySelector("h2").textContent === "Hardest words"; })[0];
+      }
+      T.open("u1"); T.renderDetail();
+      eq("the page draws those", panel().querySelectorAll(".wordchip").length, 1);
+      feed({ students: [kid("u1", "Ana Lopez", { stats: solid(ID, 3) })] });
+      T.renderDetail();
+      eq("all solid says so", panel().querySelector(".empty").textContent, "Every word practiced so far is solid.");
+      feed({ students: [kid("u1", "Ana Lopez")] });
+      T.renderDetail();
+      eq("no practice says that", panel().querySelector(".empty").textContent, "No practice recorded yet.");
+    });
+
     guard("the keyboard", function(){
       // The test page keeps #tBody hidden, and a hidden element cannot take focus.
       body.hidden = false;

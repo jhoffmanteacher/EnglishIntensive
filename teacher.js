@@ -3676,6 +3676,13 @@
     if(f && f.focus) f.focus();
   }
 
+  /* "Hardest words": the 30 worst-ranked of the words that aren't solid,
+     solid being what "Words solid" counts beside them (Adaptive.isMastered,
+     so a word marked Read it right is out too). */
+  function hardestRows(stats){
+    return Adaptive.rank(stats).filter(function(r){ return !Adaptive.isMastered(r.stat); }).slice(0, 30);
+  }
+
   // ---- the page ----
   var STU_TABS = [["lists", "Word lists"], ["data", "All practice data"], ["notes", "Notes and class"]];
 
@@ -3734,7 +3741,7 @@
        that keeps coming back as "bread" is a reading error worth teaching;
        one that comes back as three spellings of itself is the recogniser
        failing, and the fix for that is a line in ACCEPT, not a lesson. */
-    var worst = Adaptive.rank(s.stats).slice(0, 30).map(function(r){
+    var worst = hardestRows(s.stats).map(function(r){
       var parsed = Adaptive.parseKey(r.word);
       var l = WordLists.byId(parsed.listId);
       var pct = Math.round(r.acc * 100);
@@ -3789,7 +3796,8 @@
       '<div class="panel"><h2>Hardest words</h2>' +
         '<p class="note">Worst first — right answers out of attempts, counting only first-try answers. ' +
         "These are the words the site is already showing them most often.</p>" +
-        (worst ? '<div class="wordchips">' + worst + "</div>" : '<div class="empty">No practice recorded yet.</div>') +
+        (worst ? '<div class="wordchips">' + worst + "</div>"
+          : '<div class="empty">' + (sum.attempts ? "Every word practiced so far is solid." : "No practice recorded yet.") + "</div>") +
       "</div>" +
 
       (fluency ? '<div class="panel"><h2>Reading rate</h2>' +
@@ -6369,7 +6377,7 @@
       defaultAddIds: defaultAddIds, waysEditorHtml: waysEditorHtml, SAY_WHY: SAY_WHY,
       READY_MADE: READY_MADE, planBody: planBody, stopBody: stopBody, wayLine: wayLine, stuLine: stuLine,
       stepTitle: stepTitle, stepWays: stepWays, openText: openText, givePlan: givePlan, seqPanelHtml: seqPanelHtml, seqDirty: seqDirty,
-      leaveDraftOk: leaveDraftOk, ticksDirty: ticksDirty,
+      leaveDraftOk: leaveDraftOk, ticksDirty: ticksDirty, hardestRows: hardestRows,
       renderDetail: renderDetail, seqAct: seqAct, commitStudentBody: commitStudentBody,
       switchView: switchView, render: render, refresh: refresh,
       getDraft: function(k){ return drafts[k ? 1 : 0]; },
