@@ -35,13 +35,6 @@ Two things worth watching once it has had one:
   any one of them) would let Say it's reveal name the pattern sound the
   way oi / oy does. It is a matcher change (`findPhonemeSeq`), so it needs
   the listen-loop before/after.
-- **Sound-alikes on the pattern lists.** A correct reading of *herd* can
-  come back as "heard", *which* as "witch", *plane* as "plain", *wait* as
-  "weight", *road* as "rode", *rain* as "reign", *beach* as "beech". Say it
-  would mark those wrong. The fix is a `soundalikes` map on those families,
-  as the red words have, added only when the dashboard's "most often heard
-  as" shows it, with the listen-loop before/after. (Spell it already says
-  these words with a sentence.)
 - **Consider one 59-word blends list** (Starting Blends and Blend Words
   merged) so One minute has enough words. It is a new list id and a new
   family decision, so it needs its own plan.

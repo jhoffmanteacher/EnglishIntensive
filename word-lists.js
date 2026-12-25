@@ -507,6 +507,50 @@ var ENDINGS_RULE =
   '<p style="margin:0"><b>-ed</b> is always spelled <b>ed</b>, even when it sounds like /t/.</p>' +
   '<p class="tip">Spell the base word. Then add the ending.</p>';
 
+/* Sound-alikes on the pattern lists: a correct reading of "herd" that the
+   recogniser writes as "heard" was marked wrong, and the student was told
+   to check the vowel. Same shape as RED_SOUNDALIKES above, and passed the
+   same way: to Say it and to the cards' Listen, never to Match it.
+
+   Safe because the two spellings are the same sounds, so accepting both
+   can't hide a reading mistake. Minimal pairs stay misses: "hard" for
+   herd, "plan" for plane, "wet" for wait, "bled" for sled. A spelling
+   counts only as the whole transcript (Core.soundsLike). Never add a near
+   miss here, or a word that is on the same list.
+
+   One map for every family that has a key, not one each: a finished
+   list's words come back inside another family's round (canShare) and are
+   judged by that round's config, so "herd" in a Vowel Teams round still
+   needs its entry. For the same reason the cards of Blend Words, oi / oy
+   and Multisyllable have it too: they have no key of their own, but their
+   decks can take in a key word. Their Say it rounds never do, so they
+   don't. A key that isn't the word on screen does nothing. */
+var PATTERN_SOUNDALIKES = {
+  // Vowel Teams
+  "wait":    ["weight"],
+  "road":    ["rode", "rowed"],
+  "rain":    ["reign", "rein"],
+  "beach":   ["beech"],
+  "feet":    ["feat"],
+  "team":    ["teem"],
+  "least":   ["leased"],
+  "tray":    ["trey"],
+  "bowl":    ["boll"],
+  // Silent e
+  "plane":   ["plain"],
+  "white":   ["wight"],
+  // ar / or / er
+  "herd":    ["heard"],
+  "curb":    ["kerb"],
+  // sh / ch / th
+  "which":   ["witch"],
+  // Starting Blends
+  "plum":    ["plumb"],
+  // Endings
+  "fishing": ["phishing"],
+  "resting": ["wresting"]
+};
+
 /* ══════════════════════════════════════════════════════════════════════
    The families.
 
@@ -549,7 +593,8 @@ window.LIST_FAMILIES = [
     order: ["match", "say", "cards", "spell"],
     pages: { say: "initial-blends-game.html" },
     modeConfig: {
-      say: { blend: "start" },
+      say: { blend: "start", soundalikes: PATTERN_SOUNDALIKES },
+      cards: { soundalikes: PATTERN_SOUNDALIKES },
       // One box, not sound boxes: every letter here is its own sound, so
       // the boxes would only say how long the word is.
       spell: { rule: BLENDS_START_RULE }
@@ -575,6 +620,7 @@ window.LIST_FAMILIES = [
     pages: { say: "blend-words-game.html" },
     modeConfig: {
       say: { blend: "end" },
+      cards: { soundalikes: PATTERN_SOUNDALIKES },
       spell: { rule: BLENDS_END_RULE }
     },
     lists: [{ n: 1, ids: { say: "final-blends" },
@@ -695,7 +741,8 @@ window.LIST_FAMILIES = [
     order: ["match", "say", "cards", "spell"],
     config: { highlight: /sh|ch|th|wh|ck/i },
     modeConfig: {
-      say:   { blend: "start", blendLength: 0 },
+      say:   { blend: "start", blendLength: 0, soundalikes: PATTERN_SOUNDALIKES },
+      cards: { soundalikes: PATTERN_SOUNDALIKES },
       spell: { rule: DIGRAPH_RULE, sentences: DIGRAPH_SENTENCES, boxes: true }
     },
     lists: [{ n: 1,
@@ -718,7 +765,8 @@ window.LIST_FAMILIES = [
     // The vowel, the consonant after it and the e: the unit the rule is about.
     config: { highlight: /[aeiou][^aeiou]e$/i },
     modeConfig: {
-      say:   { blend: "start", blendLength: 0 },
+      say:   { blend: "start", blendLength: 0, soundalikes: PATTERN_SOUNDALIKES },
+      cards: { soundalikes: PATTERN_SOUNDALIKES },
       spell: { rule: SILENT_E_RULE, sentences: SILENT_E_SENTENCES }
     },
     lists: [{ n: 1,
@@ -740,7 +788,8 @@ window.LIST_FAMILIES = [
     order: ["match", "say", "cards", "spell"],
     config: { highlight: /ar|or|er|ir|ur/i },
     modeConfig: {
-      say:   { blend: "start", blendLength: 0 },
+      say:   { blend: "start", blendLength: 0, soundalikes: PATTERN_SOUNDALIKES },
+      cards: { soundalikes: PATTERN_SOUNDALIKES },
       spell: { rule: R_VOWEL_RULE, sentences: R_VOWEL_SENTENCES, boxes: true }
     },
     lists: [{ n: 1,
@@ -762,7 +811,8 @@ window.LIST_FAMILIES = [
     order: ["match", "say", "cards", "spell"],
     config: { highlight: /ai|ay|ee|ea|oa|ow/i },
     modeConfig: {
-      say:   { blend: "start", blendLength: 0 },
+      say:   { blend: "start", blendLength: 0, soundalikes: PATTERN_SOUNDALIKES },
+      cards: { soundalikes: PATTERN_SOUNDALIKES },
       spell: { rule: VOWEL_TEAM_RULE, sentences: VOWEL_TEAM_SENTENCES, boxes: true }
     },
     lists: [{ n: 1,
@@ -797,7 +847,7 @@ window.LIST_FAMILIES = [
       // The cards use them for something different from Match it: once a
       // word is solid, one card in three shows it inside its sentence
       // instead of alone. See card-game.js.
-      cards: { sentences: OI_OY_SENTENCES },
+      cards: { sentences: OI_OY_SENTENCES, soundalikes: PATTERN_SOUNDALIKES },
       match: { choices: 6, sentences: OI_OY_SENTENCES }
     },
     lists: [{ n: 1, ids: { say: "oi-oy-read", spell: "oi-oy-spell" }, words: OI_OY_WORDS }]
@@ -826,7 +876,8 @@ window.LIST_FAMILIES = [
     order: ["match", "say", "cards", "spell"],
     config: { highlight: /(?:ing|ed|es|s)$/i },
     modeConfig: {
-      say:   { blend: "start", blendLength: 0 },
+      say:   { blend: "start", blendLength: 0, soundalikes: PATTERN_SOUNDALIKES },
+      cards: { soundalikes: PATTERN_SOUNDALIKES },
       spell: { rule: ENDINGS_RULE }
     },
     lists: [{ n: 1,
@@ -870,6 +921,7 @@ window.LIST_FAMILIES = [
     <p>Long words have parts: <b>fan·tas·tic</b>.</p>`
       },
       cards: {
+        soundalikes: PATTERN_SOUNDALIKES,
         note: `
     <p>Read long words one part at a time: <b>fan·tas·tic</b>.</p>`
       }

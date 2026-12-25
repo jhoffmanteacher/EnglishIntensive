@@ -496,24 +496,16 @@ window.BlendGame = (function(){
        simply always empty and the button never appears. */
     var comebackKey = Core.comebackKey("blend", cfg.listId || location.pathname);
     var comebackList = [];    // the deck the button will play, built at render time
-    var mastered = [];        // this round's first-try-correct words, written at finish()
+    var mastered = [];        // this round's first-try-correct words
     // Which list "Start Playing" on the mic-check screen will use — the full
     // word list or the comeback deck, depending on which button got us here.
     var pendingList = WORDS;
 
     var comeback = Core.comebackStore(comebackKey);
-    // One read/write per round rather than one per word — a round is the
-    // natural unit here (n counts rounds missed), and it keeps the storage
-    // touch off the answer-handling path.
-    function persistComeback(){
-      if(!mastered.length && !missed.length) return;
-      var store = comeback.read();
-      // Removals first, then misses. A word can't be both in one round today
-      // (a first-try correct answer never reaches `missed`), but if that ever
-      // changed the miss is the one that should stick.
-      mastered.forEach(function(w){ store = Core.comebackMastered(store, w); });
-      comeback.write(Core.comebackMerge(store, missed, Date.now()));
-    }
+    // Written after every answer, so leaving mid-round keeps it. The round's
+    // own copy of the deck, made in startGame (Core.comebackRound).
+    var deckRound = null;
+    function persistComeback(){ deckRound.save(mastered, missed, Date.now()); }
 
     /* mic state: micOn is the session-wide switch (mic stays on once the game
        starts); listening is whether recognition is actually running now. */
@@ -623,7 +615,9 @@ window.BlendGame = (function(){
     /* Homophone groups, where the list carries them. Only the red words do
        — and only they need to: their near-misses are words that sound
        identical ("to"/"two"), while the phonics lists' near-misses are
-       minimal pairs ("sled"/"bled") whose difference is the whole exercise. */
+       minimal pairs ("sled"/"bled") whose difference is the whole exercise.
+       (Their few same-sounding spellings, "heard" for herd, are in
+       SOUNDALIKES below.) */
     var HOMOPHONES = cfg.homophones || null;
     var SOUNDALIKES = cfg.soundalikes || null;
     /* A list of words the spelling rules get wrong (the red words). The
@@ -907,6 +901,7 @@ window.BlendGame = (function(){
         right++;
         streak++;
         if(mastered.indexOf(word) === -1) mastered.push(word);
+        persistComeback();
         if(streak > best) best = streak;
         var pts = pointsFor(streak);
         var mult = comboMultiplier(streak);
@@ -931,6 +926,7 @@ window.BlendGame = (function(){
         $("uiStreak").textContent = 0;
         renderCombo();
         if(missed.indexOf(word) === -1) missed.push(word);
+        persistComeback();
         $("wordCard").className = "wordcard notyet";
         // No scolding, and no "wrong": a word you didn't know yet is the
         // reason to be here, and it is coming back either way.
@@ -945,6 +941,7 @@ window.BlendGame = (function(){
       queue = shuffleOn ? shuffled(list) : list.slice();
       idx = 0; score = 0; streak = 0; best = 0; right = 0; missed = []; missKind = {}; mastered = []; tries = 0; busy = false;
       unheard = 0;
+      deckRound = Core.comebackRound(comeback);
       show("s-play");
       micOn = !SELF_CHECK && !!SR;   // mic is on for the whole game from here (never, in a self-check)
       // A fresh try: a mic still broken says so again. A connection that
@@ -1055,6 +1052,7 @@ window.BlendGame = (function(){
       // and nor does saying it back after Hear it read it out.
       var firstTry = tries === 0 && !helped;
       if(firstTry && mastered.indexOf(queue[idx]) === -1) mastered.push(queue[idx]);
+      persistComeback();
       report(queue[idx], firstTry, tries);
       if(streak > best) best = streak;
       var pts = pointsFor(streak);
@@ -1138,6 +1136,7 @@ window.BlendGame = (function(){
           $("uiWord").innerHTML = dxMarkup(target, dx.span);
         }
         if(missed.indexOf(target) === -1) missed.push(target);
+        persistComeback();
         if(dx) missKind[target] = dx.kind;
         // The diagnosis rides along with the result: the dashboard counts
         // these per word, and Say It is the only mode that can name one.
@@ -1684,6 +1683,7 @@ window.BlendGame = (function(){
       if(micDown() && tries === 0){ unheard++; streak = 0; next(); return; }
       var t = queue[idx];
       if(missed.indexOf(t) === -1) missed.push(t);
+      persistComeback();
       report(t, false, tries);
       streak = 0; next();
     });

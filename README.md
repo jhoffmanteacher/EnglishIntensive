@@ -866,6 +866,18 @@ picked per list with a `theme` key. The key, the `celebrate()` and `reset()`
 calls, and the SVG and keyframes behind them are deleted; `tests.html` pins the
 fill growing as the round goes.
 
+**Short screens.** A 1366×768 school Chromebook leaves a page about
+**608px** tall (768 less Chrome's bars, the shelf and a bookmarks bar; an
+estimate, not measured on the carts). At full size every round ran past it,
+so after a miss the "I heard" chip, the hint and the buttons were out of
+sight. The `@media (max-height: 760px)` block at the end of `blend-game.css`
+tightens the game pages there: score tiles on one line, less padding, a
+smaller mic. Taller screens don't see it, and neither does
+anything narrower than 700px. The engines inject their styles after that
+file, so each rule in the block starts with `#app` to beat them. **Anything
+added to a game screen must be checked at 1366×608**, in Reading view too:
+nothing fails on its own when a screen grows past the bottom.
+
 ## Listening: what every mic mode shares
 
 The helpers live in `game-core.js` and are pinned in `tests.html`; the
@@ -982,7 +994,7 @@ of the target's group is accepted, checked *before* the level rules,
 including at Challenge, because a homophone is not a near miss the game is
 being generous about. The phonics lists deliberately have no groups: their
 near-misses are minimal pairs (*sled* / *bled*), and telling those apart is
-the exercise.
+the exercise. (Some do have sound-alikes, next, which is a different thing.)
 
 **Sound-alikes that aren't on a list.** `RED_HOMOPHONES` holds only pairs
 with both words on a list, which is what Match it needs. A recogniser has no
@@ -998,6 +1010,29 @@ know" must not count as reading *eye*. Tests pin that no entry is itself a
 list word and every key is one. It wants one check on a Chromebook: the map
 is built from which words sound the same, not from a log of what Chrome
 returned.
+
+**The pattern lists have a map too.** A correct reading of *herd* can come
+back "heard", and on an exact match that was a miss with "Check the vowel:
+er" under it. `PATTERN_SOUNDALIKES` (`herd: ["heard"]`, `which: ["witch"]`,
+`road: ["rode", "rowed"]`, …) goes to Say It and the cards' Listen on
+Starting Blends, sh / ch / th, Silent e, ar / or / er, Vowel Teams and
+Endings, never to Match it. It is safe because each pair is the same sounds
+(checked against a pronunciation dictionary), so accepting both can't hide a
+reading mistake: *hard* for *herd*, *plan* for *plane* and *wet* for *wait*
+are still misses, and "I heard" is not *herd*. It must never hold a near
+miss, or a spelling that is a word on the same list.
+
+It is **one map, not one per family**, because a finished list's words come
+back inside another family's round (`canShare`) and are judged by that
+round's config: *herd* reviewed in a Vowel Teams round still needs its
+entry. An entry only fires when its key is the word on screen. The cards of
+Blend Words, oi / oy and Multisyllable have the map for that reason alone:
+they have no key of their own, but a key word can come back into one of those
+decks. Their Say it rounds never host those words, so they don't have it. To
+add a pair, add it here and run the listen loop: its virtual reader reads this
+map, so it also starts "mishearing" the new key that way (compare with
+`--root=` an older copy of the site to separate the reads that changed from the
+verdicts that did).
 
 **Contractions.** "they'd" said aloud *is* "they would", and the recogniser
 writes down whichever it likes. `GameCore.normalize` folds the expansion to
@@ -1081,7 +1116,17 @@ when it's missed twice or skipped in a round, and **leaves the deck the
 moment it's read correctly on the first try** in any later round. When the
 deck has words, the start screen grows a "Words you missed (N)" button (a repeat icon)
 that runs just those words — most-missed first, capped at 15 so it stays a
-warm-up. The storage layer treats localStorage as untrusted (versioned,
+warm-up.
+
+The deck is written after every answer and Skip, and again when the round
+ends, so a student who presses Home at the bell keeps the words they missed.
+`GameCore.comebackRound` reads the stored deck once, as the round starts, and
+every write is that copy minus the words mastered plus the words missed, so
+writing it again and again still counts a missed word once per round. It is
+not written as the page is left (`pagehide`, `unload`): that write could land
+after sign-out has cleared the computer for the next student.
+
+The storage layer treats localStorage as untrusted (versioned,
 sanitized on read, silently absent if storage is unavailable), and the pure
 deck logic (`comebackMerge` / `comebackMastered` / `comebackDeck`) lives in
 `game-core.js` and is covered by `tests.html`. The session-level "Practice
@@ -2092,15 +2137,18 @@ sight.
 in the speed round (*Fixing a missed word*).
 
 **The spelling-out waits for the mic.** After Not yet on a red word the card
-spells it ("s. a. i. d. said", 4-6 s at the slow rate). With Listen on, a
-card that moves on by itself (the speed round; Next cuts the voice off
-instead) used to render the next one 1.6 s later and open the mic about
-400 ms after that, so the recogniser heard the computer's own voice.
-`scheduleNext()` now keeps its 1.6 s beat and, with Listen on, then waits
-until `speechSynthesis` is no longer speaking (checked every 120 ms) before
-moving on, for at most 9 s (`SPEECH_WAIT_MAX`) so a browser that leaves `speaking`
-stuck can't stall the round. There the spelling is never cut off. It is the
-`cards-red-spell` case in `tools/boot-check.html`.
+spells it ("s. a. i. d. said", 4-6 s at the slow rate). In the speed round a
+missed card moves on by itself (elsewhere Next cuts the voice off), and the
+next one used to come up 1.6 s later: the voice talked over it, and with
+Listen on the mic opened on the computer's own voice about 400 ms after
+that. `scheduleNext()` keeps its 1.6 s beat and then waits until
+`speechSynthesis` is no longer speaking (checked every 120 ms), for at most
+9 s (`SPEECH_WAIT_MAX`) so a browser that leaves `speaking` stuck can't
+stall the round. It waits after a speed-round Not yet, Listen on or off, and
+whenever Listen is on. Got it with Listen off keeps the old pace, because
+the speed round is about pace. End game still ends the round at once. These
+are the `cards-red-spell` and `cards-red-spell-quiet` cases in
+`tools/boot-check.html`, and "cards speed round, voice" in `tests.html`.
 
 Scoring, streaks, stars, the missed-word list and the comeback deck all match
 the other two engines exactly. A skipped card counts as missed, and ending a
@@ -2236,7 +2284,8 @@ that list (*Self-check*). The cards' Listen is unchanged on every other list.
 `judgeHeard()` (pure, in `tests.html`) accepts four things, in order of how
 sure they are: the word; a homophone of it (the red lists pass their
 `RED_HOMOPHONES` groups — no recogniser separates *to* from *two*, and
-neither does a listener); a mishearing already recorded for it in `ACCEPT`;
+neither does a listener — and the red and pattern lists also pass a
+sound-alike map, *Say It for the red words*); a mishearing already recorded for it in `ACCEPT`;
 and, **on the nonsense list only**, anything within one sound of it. That
 last one is off for real words on purpose: "bread" for "bred" is exactly
 the error worth catching, while "vab" has no dictionary entry to come back
@@ -3627,7 +3676,11 @@ row — and a **Student view** button for this student. Three tabs, a real
   line per row, one toolbar per editor.
 - **All practice data.** *Say it words to check* first, when there are hard
   or marked words (see *The teacher's mark*); then the numbers, *What goes
-  wrong*, *Hardest words*, *Reading rate* and *By list*. *By list* ends with
+  wrong*, *Hardest words*, *Reading rate* and *By list*. *Hardest words* is the
+  30 worst-ranked words that aren't solid (`hardestRows`: the same test as
+  *Words solid* above it, so a word marked *Read it right* is out). It used to
+  list the 30 lowest-ranked even when they were read right every time; with
+  practice and nothing left it says *"Every word practiced so far is solid."* *By list* ends with
   **3 days**: words right on three different days (or marked), out of the list.
   *Solid* can come from one good afternoon; this column can't.
 - **Notes and class.** *Notes*, *Class*, *Roster row* and *Archive*, unchanged,
@@ -3807,6 +3860,22 @@ what they have, as a draft: the red games into Red Words in list-number order,
 the others into Other lists in the library's order) and the picker behind a
 *Change these games* fold, saved as before with **Save games**. A student with
 nothing gets *Give Red Words*, an empty Other lists editor, and the same fold.
+
+**Ticks not saved yet are a draft** (`gameDraft`), as a sequence's edits are.
+They used to be lost without a word on a click to another student. A redraw
+(*Read it right*, say) puts them back with the fold open and *"Not saved yet."*
+beside Save games; leaving asks the same question as for a sequence draft, and
+so do the buttons that put a list into a section and so take the fold away
+(*Put these in order*, *Give Red Words*, *Add this list*, *Use it*, *Copy*).
+Opening *Add a list* or changing the percent makes an empty draft, not a
+sequence, so the fold stays. A save of the ticks drops that empty draft, so the
+page shows the games rather than an empty section. **Save games** is heard on
+`#tBody` (`bindSeq`), not bound on the button, because the editor's own redraw
+draws the fold again. The draft ends when the ticks are saved, when
+they are back to what is saved, or when it is dropped; a failed save keeps it,
+and until a save lands leaving still asks. *Saved* means the ids the picker
+drew (`savedTicks`): an id with no box cannot be ticked, so it never counts as
+a change.
 
 **Stop using this sequence** (after a confirm that names it — *"Stop using the
 Red Words sequence for Ana Lopez?"* — and says what leaves and that the other
@@ -4235,19 +4304,18 @@ next action.
    kept mishearing was stuck in silence. The answer is an ear, not more
    practice, and the *Say it words to check* panel is where the mark goes. The
    two halves share rule 1: the first list either is true of wins.
-2. **The two in the wrong order** — under 50 % on Match it for a list whose
-   cards are under 60 % solid. Picking a word out of six look-alikes is
-   harder than reading it, not easier. Not for a student in a sequence: there
-   the site sets the order, with Match it first on purpose, and the teacher
-   cannot change it, so *"Cards first"* would be advice nobody can take.
-3. **Finished everything.** For a student in a sequence: the whole sequence is
+2. **Finished everything.** For a student in a sequence: the whole sequence is
    done — *"Finished every list. Add the next ones."* For a plain set (no
-   sequence) it is the old *coasting*: every list 90 %+ solid. A student part way
+   sequence) it is *coasting*: every list has reached 90 % the way a sequence
+   counts it (`Adaptive.wayCount`, so up to a quarter of a list's words can be
+   hard words set aside) — *"Finished everything on their list. Time to add the
+   next list."* A student with no order gets it when one in an order would have
+   moved on. A student part way
    through a sequence is not coasting; they are on the list they are meant to be
    on.
-4. **Quiet** — no round in more than 7 **school** days. Counting calendar
+3. **Quiet** — no round in more than 7 **school** days. Counting calendar
    days would say the whole class had gone quiet every weekend.
-5. **Moved up** — the one good-news line: *"Moved to a new list on Tuesday."*
+4. **Moved up** — the one good-news line: *"Moved to a new list on Tuesday."*
    for a student whose own mark (this plan's, a move forward) is under a week
    old. Last, because it needs a teacher least, and gone after a week.
 

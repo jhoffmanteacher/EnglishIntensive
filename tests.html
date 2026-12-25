@@ -577,6 +577,37 @@
     eq("mastering doesn't mutate the store it was given", countOf(before), 1);
   })();
 
+  // ---- a round writes the deck as it goes (GameCore.comebackRound) ----
+  (function(){
+    function fake(start){
+      var held = window.GameCore.sanitizeComeback(start), f = { reads: 0, writes: 0 };
+      f.read = function(){ f.reads++; return held; };
+      f.write = function(s){ f.writes++; held = s; };
+      f.now = function(){ return held; };
+      return f;
+    }
+    var s = fake({words:{golf:{n:2,t:5}}}), r = window.GameCore.comebackRound(s);
+    r.save([], ["soft"], 100); r.save([], ["soft"], 200); r.save([], ["soft"], 300);
+    eq("saving again and again in one round counts a miss once", s.now().words.soft.n, 1);
+    eq("…with the latest time", s.now().words.soft.t, 300);
+    eq("…reading the stored deck once", s.reads, 1);
+    r.save(["golf"], ["soft"], 400);
+    eq("a word mastered mid-round leaves the stored deck", deckOf(s.now()), "soft");
+    r.save(["golf","soft"], ["soft"], 500);
+    eq("a word mastered and missed in one round stays, counted once", deckOf(s.now()) + " " + s.now().words.soft.n, "soft 1");
+    s = fake(null); r = window.GameCore.comebackRound(s);
+    r.save(["vest"], [], 100);
+    r.save(["vest"], ["vest"], 200);
+    eq("a word mastered then missed is in the deck", deckOf(s.now()), "vest");
+    s = fake({words:{soft:{n:3,t:9}}}); r = window.GameCore.comebackRound(s);
+    r.save(["soft"], [], 100);
+    eq("mastering clears a word the round started with", countOf(s.now()), 0);
+    s = fake({words:{soft:{n:3,t:9}}}); window.GameCore.comebackRound(s).save([], [], 100);
+    eq("a round with nothing to say writes nothing", s.writes, 0);
+    window.GameCore.comebackRound(s).save([], ["soft"], 100);
+    eq("the next round's miss adds one more", s.now().words.soft.n, 4);
+  })();
+
   // ---- building the deck: most-missed first, capped ----
   eq("an empty store makes an empty deck", I.comebackDeck(null, 15).length, 0);
   eq("the deck is most-missed first",
@@ -2280,6 +2311,97 @@
       eq("no sound-alike is itself a list word or a filler", badAlt.join(","), "");
     })();
 
+    /* The same kind of map on the pattern lists: "herd" comes back
+       "heard". One map for every family that has a key. */
+    (function(){
+      var WL = window.WordLists, C = window.GameCore, PA = window.PATTERN_SOUNDALIKES;
+      var I4 = window.BlendGame._internals, J4 = window.CardGame._internals.judgeHeard;
+      var FAMS = ["blends-start", "digraphs", "silent-e", "r-vowels", "vowel-teams", "endings"];
+      function listsOf(mode){ return WL.all.filter(function(l){ return l.mode === mode && FAMS.indexOf(l.family) !== -1; }); }
+      // Say it as blend-game.js builds it from a list's own config.
+      function say(l, heard, target, level){
+        var c = l.config;
+        return I4.isMatch(heard, target, level === undefined ? (c.phonetic ? 1 : 0) : level, c.blend !== "end",
+          typeof c.blendLength === "number" ? c.blendLength : 2, WL.wordsOf(l.id), c.sound ? [c.sound] : null,
+          c.homophones || null, { soundalikes: c.soundalikes, join: !!c.join });
+      }
+      function hasWord(l, w){ return WL.wordsOf(l.id).indexOf(w) !== -1; }
+      function listWith(mode, w){ return listsOf(mode).filter(function(l){ return hasWord(l, w); })[0]; }
+
+      // No key of their own, but a key word can come back into their decks.
+      var HOSTS = ["blends-end", "oi-oy", "multi"];
+      var hostCards = WL.all.filter(function(l){ return l.mode === "cards" && HOSTS.indexOf(l.family) !== -1; });
+      eq("exactly the Say it and Cards lists of those families, and the hosts' Cards, get the map",
+         WL.all.filter(function(l){ return l.config.soundalikes === PA; }).map(function(l){ return l.id; }).sort().join(","),
+         listsOf("say").concat(listsOf("cards"), hostCards).map(function(l){ return l.id; }).sort().join(","));
+      eq("…three of them hosts", hostCards.length, 3);
+      eq("…which is one of each per family", listsOf("say").length + "," + listsOf("cards").length, "6,6");
+      eq("Match it does not get it",
+         listsOf("match").filter(function(l){ return l.config.soundalikes !== undefined; }).length, 0);
+      eq("every one of those families has a key on its list",
+         FAMS.filter(function(f){
+           return !Object.keys(PA).some(function(k){ return listsOf("say").some(function(l){ return l.family === f && hasWord(l, k); }); });
+         }).join(","), "");
+
+      var noise = {};
+      C.nonAnswers.forEach(function(t){ noise[t] = true; });
+      var noKey = [], badAlt = [], missed = [], missedCards = [], notTheMap = [], phrase = [], other = [];
+      Object.keys(PA).forEach(function(k){
+        var s = listWith("say", k), c = listWith("cards", k);
+        if(!s || !c){ noKey.push(k); return; }
+        PA[k].forEach(function(a){
+          var t = C.normalize(a);
+          if(!t || noise[t] || listsOf("say").some(function(l){ return hasWord(l, t); })) badAlt.push(a);
+          [0, 1].forEach(function(level){ if(!say(s, a, k, level)) missed.push(a + " for " + k + " at " + level); });
+          if(!J4(a, k, null, false, c.config.soundalikes)) missedCards.push(a + " for " + k);
+          // It is the map that accepts it, not the matcher on its own.
+          if(say({ id: s.id, config: {} }, a, k) || J4(a, k, null, false)) notTheMap.push(a);
+          if(say(s, "I " + a, k) || J4("I " + a, k, null, false, PA)) phrase.push("I " + a);
+          // …and it never reads any other word on any of these lists.
+          listsOf("say").forEach(function(l){
+            WL.wordsOf(l.id).forEach(function(w){ if(w !== k && say(l, a, w)) other.push(a + " for " + w); });
+          });
+        });
+      });
+      eq("every pattern sound-alike key is a word on a Say it and Cards list that has the map", noKey.join(","), "");
+      eq("no accepted spelling is a list word or a filler", badAlt.join(","), "");
+      eq("Say it accepts every pair, at either level", missed.join(","), "");
+      eq("the cards' Listen accepts every pair", missedCards.join(","), "");
+      eq("…and every pair was a miss without the map", notTheMap.join(","), "");
+      eq("inside a longer phrase (\"I heard\") it does not count", phrase.join(","), "");
+      eq("an accepted spelling reads only its own word", other.join(","), "");
+      eq("a filler in front is still that sound-alike", say(listWith("say", "herd"), "um heard", "herd"), true);
+
+      // Minimal pairs stay misses, at the level these lists play.
+      [["hard","herd"],["plan","plane"],["wet","wait"],["rod","road"],["bred","bled"],["wish","which"],
+       ["rest","resting"]].forEach(function(p){
+        eq("\"" + p[0] + "\" is still a miss for " + p[1],
+           say(listWith("say", p[1]), p[0], p[1]) || J4(p[0], p[1], null, false, PA), false);
+      });
+
+      /* A finished list's words come back inside another family's round and
+         are judged by the host's config, so every such host needs the map. */
+      var bare = [];
+      WL.all.forEach(function(h){
+        if(h.mode !== "say") return;
+        Object.keys(PA).forEach(function(k){
+          var d = listWith("say", k);
+          if(WL.canShare(h.id, d.id) && h.config.soundalikes !== PA && bare.indexOf(h.id) === -1) bare.push(h.id);
+        });
+      });
+      eq("every Say it round a key word can come back into has the map", bare.join(","), "");
+      var bareCards = [];
+      WL.all.forEach(function(h){
+        if(h.mode !== "cards" || h.family === "red") return;
+        Object.keys(PA).forEach(function(k){
+          var d = listWith("cards", k);
+          if(WL.canShare(h.id, d.id) && h.config.soundalikes !== PA && bareCards.indexOf(h.id) === -1) bareCards.push(h.id);
+        });
+      });
+      eq("…and every Cards deck one can come back into", bareCards.join(","), "");
+      eq("…herd can come back in a Vowel Teams round", WL.canShare("vowel-teams-1-say", "r-vowels-1-say"), true);
+    })();
+
     // The mode itself.
     eq("every red list has a say-it entry",
        window.WordLists.listNumsOf("red").filter(function(n){
@@ -2882,16 +3004,14 @@
     function card(over){
       var l = { id:"red-1-cards", title:"Red Words · List 1", mode:"cards", family:"red",
                 attempts:40, share:0.2, accuracy:0.4,
-                hasSay:true, hasMatch:true, sayId:"red-1-say", matchId:"red-1-match",
-                cardsId:"red-1-cards", cardsShare:0.2 };
+                hasSay:true, hasMatch:true, sayId:"red-1-say", matchId:"red-1-match" };
       for(var k in (over || {})) l[k] = over[k];
       return l;
     }
     function match(over){
       var l = { id:"red-1-match", title:"Red Words · List 1", mode:"match", family:"red",
                 attempts:20, share:0.2, accuracy:0.3,
-                hasSay:true, hasMatch:true, sayId:"red-1-say", matchId:"red-1-match",
-                cardsId:"red-1-cards", cardsShare:0.2 };
+                hasSay:true, hasMatch:true, sayId:"red-1-say", matchId:"red-1-match" };
       for(var k in (over || {})) l[k] = over[k];
       return l;
     }
@@ -2959,33 +3079,46 @@
       })();
     })();
 
-    // 2. the two in the wrong order
-    (function(){
-      var r = A2.nextSteps(info([match()]));
-      eq("failing Match it on words they can't read is an ordering problem", r.rule, "order");
-      eq("…and the fix is the cards", r.addId, "red-1-cards");
-      eq("solid cards make it a different problem, not this one",
-         A2.nextSteps(info([match({ cardsShare:0.9 })])), null);
-      eq("passing Match it is not a problem at all",
-         A2.nextSteps(info([match({ accuracy:0.8 })])), null);
-      eq("a list with no accuracy yet says nothing",
-         A2.nextSteps(info([match({ accuracy:null })])), null);
-      // In a sequence the site sets the order (Match it first on purpose), so "Cards first" is not said.
-      eq("…and in a sequence it is not said: the order is the site's", A2.nextSteps(info([match()], { plan: { finished: false, movedAt: 0 } })), null);
-    })();
+    // Failing Match it says nothing of its own, whatever the cards stand at:
+    // the site's order puts Match it before Cards.
+    eq("a wrong Match it answer by someone who has not opened Cards says nothing",
+       A2.nextSteps(info([match({ attempts:1, share:0, accuracy:0 }), card({ attempts:0, share:0, accuracy:null })])), null);
 
-    // 3. coasting
+    // 2. coasting
     (function(){
-      var done = card({ attempts:60, share:0.95, accuracy:0.95 });
+      var done = card({ attempts:60, share:0.95, accuracy:0.95, reached:true });
       eq("everything solid is coasting", A2.nextSteps(info([done])).rule, "coasting");
       eq("…and there is nothing to one-click",
          A2.nextSteps(info([done])).addId, undefined);
       eq("nothing assigned is not coasting", A2.nextSteps(info([])), null);
       eq("one unfinished list is not coasting",
-         A2.nextSteps(info([done, card({ id:"x", share:0.3, attempts:5 })])), null);
+         A2.nextSteps(info([done, card({ id:"x", share:0.3, attempts:5, reached:false })])), null);
+      eq("…and it says what they did", A2.nextSteps(info([done])).text, "Finished everything on their list. Time to add the next list.");
+
+      // The dashboard's own summary: "reached" is wayCount's, hard words set aside and all.
+      var T6 = window.EITeacher._internals, W6 = window.WordLists, ID = "red-1-cards";
+      var words = W6.wordsOf(ID).map(function(w){ return A2.keyFor(ID, w); });
+      var at = Date.now();   // practiced just now, so "quiet" has nothing to say
+      var good = { n:10, r:10, box:5, s:5, last:at, lat:900 };
+      var hard = { n:12, r:4, w:8, box:1, last:at };
+      var shaky = { n:3, r:1, w:2, box:1, last:at };
+      function line(solidN, rest){
+        var st = {};
+        words.forEach(function(k, i){ st[k] = i < solidN ? good : rest; });
+        T6.reset();
+        T6.feed({ students: [{ uid:"co", name:"Co", email:"co@seq.org", stats:st, totals:{ n:0, r:0 }, recent:[] }],
+                  assignments: { co: { lists:[ID] } } });
+        var f = T6.flagFor(T6.studentByUid("co"));
+        T6.reset();
+        return f ? f.rule : null;
+      }
+      var n = words.length, most = n - Math.floor(n / 5);
+      eq("the list used here is 20 words", n, 20);
+      eq("16 of 20 solid and 4 hard words set aside gets the line", line(most, hard), "coasting");
+      eq("16 of 20 solid and 4 words merely shaky does not", line(most, shaky), null);
     })();
 
-    // 4. quiet
+    // 3. quiet
     (function(){
       var quiet = info([card({ attempts:20, share:0.7 })], { lastRound: NOW - 20 * 86400000 });
       eq("three weeks away is quiet", A2.nextSteps(quiet).rule, "quiet");
@@ -3000,8 +3133,8 @@
     (function(){
       var both = info([card(), match()], { lastRound: NOW - 30 * 86400000 });
       eq("stuck outranks everything", A2.nextSteps(both).rule, "stuck");
-      var later = info([match()], { lastRound: NOW - 30 * 86400000 });
-      eq("ordering outranks quiet", A2.nextSteps(later).rule, "order");
+      var later = info([card({ attempts:60, share:0.95, accuracy:0.95, reached:true })], { lastRound: NOW - 30 * 86400000 });
+      eq("finished everything outranks quiet", A2.nextSteps(later).rule, "coasting");
       eq("one line, never two", typeof A2.nextSteps(both).text, "string");
     /* ---- a student in a sequence: judged on the list they are on ---- */
     (function(){
@@ -3014,8 +3147,8 @@
       eq("a sequence that is finished says so", NS(planInfo({ finished: true, movedAt: 0 })).text, "Finished every list. Add the next ones.");
       eq("…as its own rule, not coasting", NS(planInfo({ finished: true, movedAt: 0 })).rule, "finished");
       eq("a student part way through is not coasting, even when the list they are on is solid",
-         NS(planInfo({ finished: false, movedAt: 0 }, { lists: [{ id: "a", mode: "cards", attempts: 40, share: 1, accuracy: 1 }] })), null);
-      eq("a plain set that is solid is still coasting", NS({ lists: [{ id: "a", mode: "cards", attempts: 40, share: 1, accuracy: 1 }], lastRound: NOWT - DAYMS, now: NOWT }).rule, "coasting");
+         NS(planInfo({ finished: false, movedAt: 0 }, { lists: [{ id: "a", mode: "cards", attempts: 40, share: 1, accuracy: 1, reached: true }] })), null);
+      eq("a plain set that is solid is still coasting", NS({ lists: [{ id: "a", mode: "cards", attempts: 40, share: 1, accuracy: 1, reached: true }], lastRound: NOWT - DAYMS, now: NOWT }).rule, "coasting");
       eq("a student who moved on two days ago gets the good-news line",
          /^Moved to a new list on (Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day\.$/.test((NS(planInfo({ finished: false, movedAt: NOWT - 2 * DAYMS })) || {}).text), true);
       eq("…as its own rule", NS(planInfo({ finished: false, movedAt: NOWT - 2 * DAYMS })).rule, "moved");
@@ -5914,6 +6047,71 @@
          Array.prototype.map.call(body.querySelectorAll(".seqTag"), function(t){ return t.textContent; }).slice(0, 4).join(","), "Finished,Finished,Now,Next");
     });
 
+    /* Ticks in "Change these games" are a draft, like a sequence's edits:
+       kept through a redraw, asked about before they are lost. */
+    function box(id){ return body.querySelector('input[data-list="' + id + '"]'); }
+    function tNote(){ return body.querySelector("#tANote").textContent; }
+    function leaving(){ var e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; }
+    var OTHER = "red-2-cards", HELD = "red-1-say";
+    guard("unsaved ticks are a draft", function(){
+      feed(fixture()); T.open("u2"); T.renderDetail();
+      asked.length = 0;
+      eq("an untouched page has nothing to lose", T.ticksDirty() + "/" + tNote() + "/" + leaving(), "false//false");
+      box(OTHER).click();
+      eq("a tick is an unsaved edit", T.ticksDirty() + "/" + tNote() + "/" + leaving(), "true/Not saved yet./true");
+      box(OTHER).click();
+      eq("ticked and unticked again is not", T.ticksDirty() + "/" + tNote() + "/" + leaving(), "false//false");
+      body.querySelectorAll(".stuPick")[2].click();
+      eq("…and switching student asks nothing", asked.length, 0);
+
+      T.open("u2"); T.renderDetail();
+      box(OTHER).click(); box(HELD).click();
+      T.renderDetail();
+      eq("a redraw puts the ticks back", box(OTHER).checked + "/" + box(HELD).checked, "true/false");
+      eq("…with the fold open and the note", body.querySelector("details.seqFold").open + "/" + tNote(), "true/Not saved yet.");
+      answer = false; asked.length = 0;
+      body.querySelectorAll(".stuPick")[2].click();
+      eq("switching student asks, in the usual words", asked[0], "Changes to Ben Ortiz’s word lists haven’t been saved yet. Switch to another student and lose them?");
+      eq("…a no keeps the ticks", box(OTHER).checked + "/" + T.ticksDirty(), "true/true");
+      asked.length = 0; body.querySelector("#tBack").click();
+      eq("…going back asks too", asked.length + "/" + !!body.querySelector("#tSaveA"), "1/true");
+      asked.length = 0; T.switchView("lists");
+      eq("…and a sidebar item", asked.length + "/" + !!body.querySelector("#tSaveA"), "1/true");
+      asked.length = 0; body.querySelector('[data-seq="inorder"]').click();
+      eq("…and Put these in order, which a no leaves alone", asked.length + "/" + T.getDraft() + "/" + box(OTHER).checked, "1/null/true");
+      answer = true;
+      body.querySelector('[data-seq="inorder"]').click();
+      eq("a yes puts them in order and drops the ticks", !!T.getDraft() + "/" + T.ticksDirty(), "true/false");
+      body.querySelector('[data-seq="discard"]').click();
+      eq("…so Discard brings back what is saved", box(OTHER).checked + "/" + box(HELD).checked + "/" + tNote(), "false/true/");
+
+      body.querySelector('[data-pk-row="student|red|2"]').click();
+      eq("a mini toggle is a tick too", T.ticksDirty() + "/" + tNote(), "true/Not saved yet.");
+      body.querySelector('[data-pk-row="student|red|2"]').click();
+      eq("…and pressed again is none", T.ticksDirty(), false);
+      box(OTHER).click(); asked.length = 0;
+      body.querySelectorAll(".stuPick")[2].click();
+      T.open("u2"); T.renderDetail();
+      eq("a yes on leaving drops them", box(OTHER).checked + "/" + T.ticksDirty(), "false/false");
+    });
+    guard("unsaved ticks, for a student with nothing", function(){
+      feed(fixture()); T.open("u3"); T.renderDetail();
+      asked.length = 0;
+      box(OTHER).click();
+      body.querySelector('[data-which="1"] [data-seq="add-open"]').click();
+      eq("opening Add a list keeps the fold and the tick", !!box(OTHER) && box(OTHER).checked, true);
+      body.querySelector('[data-which="1"] [data-seq="bar-"]').click();
+      eq("…as changing the percent does, without asking", box(OTHER).checked + "/" + asked.length, "true/0");
+      answer = false;
+      body.querySelector('[data-seq="give-red"]').click();
+      eq("Give Red Words asks, and a no gives nothing", asked.length + "/" + T.seqDirty() + "/" + box(OTHER).checked, "1/false/true");
+      asked.length = 0;
+      body.querySelector('[data-which="1"] [data-seq="ready-go"]').click();
+      eq("…so does a ready-made sequence", asked.length + "/" + T.seqDirty(), "1/false");
+      answer = true;
+      body.querySelector('[data-seq="give-red"]').click();
+      eq("a yes gives them and drops the ticks", T.seqDirty() + "/" + T.ticksDirty(), "true/false");
+    });
     guard("a student who has not signed in", function(){
       feed({ students: [], roster: { "pat@seq.org": { name: "Pat Roe", plan: planDoc(), classId: "c3", teachers: [ME] } } });
       T.open("roster:pat@seq.org"); T.renderDetail();
@@ -5940,6 +6138,35 @@
       eq("…and the notes box", !!body.querySelector("#stuPanel-notes #tNote"), true);
       tabs[0].dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
       eq("the End key goes to the last tab", body.querySelector("#stab-notes").getAttribute("aria-selected"), "true");
+    });
+
+    guard("Hardest words leaves out the solid ones", function(){
+      var ID = "red-1-cards";
+      function k(i){ return ID + "|" + seedWord(ID, i); }
+      var missed = A4.sanitizeStat({ n:9, r:2, w:7, box:1, last:1 });
+      var st = merge(solid(ID, 3)); st[k(3)] = missed; st[k(4)] = missed;
+      // Solid with a poor record behind it (three right in a row), and slow: still solid.
+      st[k(5)] = A4.sanitizeStat({ n:12, r:6, w:6, box:5, s:3, last:1, lat:9000 });
+      feed({ students: [kid("u1", "Ana Lopez", { stats: st })], assignments: { u1: merge({ lists: [ID], readOk: (function(){ var m = {}; m[k(4)] = 5; return m; })() }, stamp) } });
+      var s = T.studentByUid("u1");
+      eq("only the word that isn't solid; one marked Read it right is out too",
+         T.hardestRows(s.stats).map(function(r){ return r.word; }).join(), k(3));
+      eq("as many as Words solid counts are left out", A4.summarize(s.stats).mastered + T.hardestRows(s.stats).length, Object.keys(st).length);
+      var many = {}, i;
+      for(i=0;i<40;i++) many[ID + "|x" + i] = missed;
+      eq("still 30 at most", T.hardestRows(many).length, 30);
+      function panel(){
+        return Array.prototype.filter.call(body.querySelectorAll("#stuPanel-data .panel"), function(p){
+          return p.querySelector("h2").textContent === "Hardest words"; })[0];
+      }
+      T.open("u1"); T.renderDetail();
+      eq("the page draws those", panel().querySelectorAll(".wordchip").length, 1);
+      feed({ students: [kid("u1", "Ana Lopez", { stats: solid(ID, 3) })] });
+      T.renderDetail();
+      eq("all solid says so", panel().querySelector(".empty").textContent, "Every word practiced so far is solid.");
+      feed({ students: [kid("u1", "Ana Lopez")] });
+      T.renderDetail();
+      eq("no practice says that", panel().querySelector(".empty").textContent, "No practice recorded yet.");
     });
 
     guard("the keyboard", function(){
@@ -8105,6 +8332,49 @@
       return ticks(40).then(function(){
         var d = (db.log.filter(function(x){ return x.col === "assignments"; })[0] || {}).data || {};
         eq("the stamp is the class's teachers now", d.classId + "/" + (d.teachers || []).join(), "c3/" + [ME, "x@seq.org"].join());
+      });
+    });
+    guardAsync("saved ticks are no longer a draft", function(){
+      feed(fixture()); T.setDb(fakeDb());
+      T.open("u2"); T.renderDetail();
+      body.querySelector('input[data-list="red-2-cards"]').click();
+      body.querySelector("#tSaveA").click();
+      eq("until the save lands, leaving still asks", T.ticksDirty(), true);
+      return ticks(40).then(function(){
+        eq("saved: nothing left to lose", T.ticksDirty(), false);
+        eq("…and the page shows the tick", body.querySelector('input[data-list="red-2-cards"]').checked, true);
+      });
+    });
+    /* The fold is drawn again by the editor's own redraw (Add a list, the
+       percent): Save games must work there, and leave no empty section. */
+    guardAsync("Save games works after the editor has drawn the page again", function(){
+      function run(uid, col, id, press){
+        T.reset(); feed(uid === "u3" ? fixture() : { students: [], roster: { "pat@seq.org": { name: "Pat Roe", classId: "c3", teachers: [ME] } } });
+        var db = fakeDb(); T.setDb(db);
+        T.open(uid); T.renderDetail();
+        body.querySelector('[data-which="1"] [data-seq="' + press + '"]').click();
+        box(OTHER).click();
+        body.querySelector("#tSaveA").click();
+        return ticks(40).then(function(){
+          var w = db.log[0] || {}, what = uid + " after " + press + ": ";
+          eq(what + "one write, of the ticks", db.ops + " " + w.col + "/" + w.id + " " + ((w.data || {}).lists || []).join(), "1 " + col + "/" + id + " " + OTHER);
+          eq(what + "the no-order view, with no empty section", !!body.querySelector(".seqNoOrder") + "/" + body.querySelectorAll(".seqEditor").length, "true/0");
+          eq(what + "no draft is left", T.getDraft() + "/" + T.getDraft2() + "/" + T.ticksDirty() + "/" + leaving(), "null/null/false/false");
+        });
+      }
+      return run("u3", "assignments", "u3", "add-open")
+        .then(function(){ return run("u3", "assignments", "u3", "bar-"); })
+        .then(function(){ return run("roster:pat@seq.org", "roster", "pat@seq.org", "add-open"); });
+    });
+    guardAsync("a failed Save games keeps the ticks", function(){
+      feed(fixture()); T.setDb(fakeDb(true));
+      T.open("u2"); T.renderDetail();
+      body.querySelector('input[data-list="red-2-cards"]').click();
+      body.querySelector("#tSaveA").click();
+      return ticks(40).then(function(){
+        eq("still a draft", T.ticksDirty(), true);
+        T.renderDetail();
+        eq("…and a redraw shows it", body.querySelector('input[data-list="red-2-cards"]').checked, true);
       });
     });
     guardAsync("Save games for a student whose roster row has gone since writes nothing", function(){
@@ -10452,6 +10722,39 @@
       t.eq("…and waits again on a miss", t.shown("#btnNext"), true);
     });
 
+    // ---- the deck is stored mid-round, before any end screen ----
+    function stored(kind){
+      var C = window.GameCore, s = C.comebackStore(C.comebackKey(kind, "test-fix-miss")).read();
+      return C.comebackDeck(s, 99).map(function(w){ return w + " " + s.words[w].n; }).join(",");
+    }
+    engineTest("match deck mid-round", window.MatchGame, { words: WORDS }, function(t){
+      var wrong = Array.prototype.slice.call(t.q("#uiTiles").querySelectorAll(".tile"))
+        .filter(function(b){ return b.dataset.word !== "cat"; });
+      wrong[0].click(); wrong[1].click();
+      t.eq("a word missed twice is stored at once", stored("match") + " " + t.finished, "cat 1 null");
+      t.click("#btnSkip"); t.click("#btnSkip");
+      t.eq("…and a skipped one, the first still counted once", stored("match"), "cat 1,cot 1");
+      t.click("#btnQuit");
+      t.eq("…and the end of the round adds nothing", stored("match"), "cat 1,cot 1");
+    });
+    engineTest("cards deck mid-round", window.CardGame, { words: ["cat","dog","pig"] }, function(t){
+      t.click("#btnFlip"); t.click("#btnMiss");
+      t.eq("Not yet is stored at once", stored("card") + " " + t.finished, "cat 1 null");
+      t.tick(600); t.click("#btnNext"); t.click("#btnSkip");
+      t.eq("…and Skip, the first still counted once", stored("card"), "cat 1,dog 1");
+      t.click("#btnQuit");
+      t.eq("…and the end of the round adds nothing", stored("card"), "cat 1,dog 1");
+    });
+    engineTest("say deck mid-round", window.BlendGame, { words: ["vab","rup","sug"], selfCheck: true, speak: false }, function(t){
+      var first = t.text("#uiWord");
+      t.click("#btnCheck"); t.click("#btnMiss");
+      t.eq("Not yet is stored at once", stored("blend"), first + " 1");
+      t.tick(1600);
+      var second = t.text("#uiWord");
+      t.click("#btnSkip");
+      t.eq("…and Skip, the first still counted once", stored("blend").split(",").sort().join(), [first + " 1", second + " 1"].sort().join());
+    });
+
     // ---- cards: the word after a tapped part, and the fast pill ----
     // Both stand-ins answer at once, so the test stays synchronous.
     var clips = { ended: null };
@@ -10491,6 +10794,36 @@
       t.eq("a miss shows no Next", t.shown("#btnNext") + " " + t.text("#uiBackHint"), "false That one comes back. Say it once more.");
       t.tick(1600);
       t.eq("…and moves on by itself, as before", t.text("#uiCount"), "2/8");
+    });
+    // Listen is off in these, and the stand-in voice talks until told not to.
+    if(window.speechSynthesis) engineTest("cards speed round, voice", window.CardGame, { words: EIGHT, mastered: EIGHT, noStart: true }, function(t){
+      var talking = true;
+      Object.defineProperty(window.speechSynthesis, "speaking", { configurable: true, get: function(){ return talking; } });
+      try{
+        t.click("#btnSpeed");
+        t.click("#btnFlip"); t.click("#btnGot");
+        t.tick(900);
+        t.eq("Got it doesn't wait for the voice", t.text("#uiCount"), "2/8");
+        t.click("#btnFlip"); t.click("#btnMiss");
+        t.tick(5000);
+        t.eq("Not yet waits while the voice talks", t.text("#uiCount"), "2/8");
+        talking = false;
+        t.tick(120);
+        t.eq("…and moves on when it stops", t.text("#uiCount"), "3/8");
+        talking = true;
+        t.click("#btnFlip"); t.click("#btnMiss");
+        t.tick(10599);
+        t.eq("a voice that never stops is waited on to the cap", t.text("#uiCount"), "3/8");
+        t.tick(121);
+        t.eq("…and no longer", t.text("#uiCount"), "4/8");
+        t.click("#btnFlip"); t.click("#btnMiss");
+        t.tick(3000);
+        t.click("#btnQuit");
+        t.eq("End game during the wait ends the round at once", t.q("#s-end").classList.contains("on") + " " + t.finished, "true 1/4");
+        t.click("#btnAgain");
+        t.tick(20000);
+        t.eq("…and no timer carries into the next round", t.text("#uiCount").split("/")[0], "1");
+      }finally{ delete window.speechSynthesis.speaking; }
     });
   })();
 
@@ -10585,7 +10918,8 @@
       // These fixtures were last practiced long ago, so "quiet" is what is left to say.
       eq("…and its hard words flag nothing", T.flagFor(T.studentByUid("u1")).rule, "quiet");
       feed({ students: [kid("u1", { stats: made })], assignments: { u1: merge({ lists: [SAY] }, stamp) } });
-      eq("…nor on a plain set, at the usual bar", T.flagFor(T.studentByUid("u1")).rule, "quiet");
+      // On a plain set that way is all they have, and it has reached the bar.
+      eq("…nor on a plain set, at the usual bar, where the set is finished", T.flagFor(T.studentByUid("u1")).rule, "coasting");
       var half = merge(solid(SAY, 0, 7), hard(SAY, 7, 3));
       feed({ students: [kid("u1", { stats: half })], assignments: { u1: merge({ plan: merge(PLAN, { bar: 0.5 }) }, stamp) } });
       eq("…or at the percent of their own order", T.flagFor(T.studentByUid("u1")).rule, "quiet");
