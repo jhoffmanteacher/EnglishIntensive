@@ -2280,6 +2280,84 @@
       eq("no sound-alike is itself a list word or a filler", badAlt.join(","), "");
     })();
 
+    /* The same kind of map on the pattern lists: "herd" comes back
+       "heard". One map for every family that has a key. */
+    (function(){
+      var WL = window.WordLists, C = window.GameCore, PA = window.PATTERN_SOUNDALIKES;
+      var I4 = window.BlendGame._internals, J4 = window.CardGame._internals.judgeHeard;
+      var FAMS = ["blends-start", "digraphs", "silent-e", "r-vowels", "vowel-teams", "endings"];
+      function listsOf(mode){ return WL.all.filter(function(l){ return l.mode === mode && FAMS.indexOf(l.family) !== -1; }); }
+      // Say it as blend-game.js builds it from a list's own config.
+      function say(l, heard, target, level){
+        var c = l.config;
+        return I4.isMatch(heard, target, level === undefined ? (c.phonetic ? 1 : 0) : level, c.blend !== "end",
+          typeof c.blendLength === "number" ? c.blendLength : 2, WL.wordsOf(l.id), c.sound ? [c.sound] : null,
+          c.homophones || null, { soundalikes: c.soundalikes, join: !!c.join });
+      }
+      function hasWord(l, w){ return WL.wordsOf(l.id).indexOf(w) !== -1; }
+      function listWith(mode, w){ return listsOf(mode).filter(function(l){ return hasWord(l, w); })[0]; }
+
+      eq("exactly the Say it and Cards lists of those families get the map",
+         WL.all.filter(function(l){ return l.config.soundalikes === PA; }).map(function(l){ return l.id; }).sort().join(","),
+         listsOf("say").concat(listsOf("cards")).map(function(l){ return l.id; }).sort().join(","));
+      eq("…which is one of each per family", listsOf("say").length + "," + listsOf("cards").length, "6,6");
+      eq("Match it does not get it",
+         listsOf("match").filter(function(l){ return l.config.soundalikes !== undefined; }).length, 0);
+      eq("every one of those families has a key on its list",
+         FAMS.filter(function(f){
+           return !Object.keys(PA).some(function(k){ return listsOf("say").some(function(l){ return l.family === f && hasWord(l, k); }); });
+         }).join(","), "");
+
+      var noise = {};
+      C.nonAnswers.forEach(function(t){ noise[t] = true; });
+      var noKey = [], badAlt = [], missed = [], missedCards = [], notTheMap = [], phrase = [], other = [];
+      Object.keys(PA).forEach(function(k){
+        var s = listWith("say", k), c = listWith("cards", k);
+        if(!s || !c){ noKey.push(k); return; }
+        PA[k].forEach(function(a){
+          var t = C.normalize(a);
+          if(!t || noise[t] || listsOf("say").some(function(l){ return hasWord(l, t); })) badAlt.push(a);
+          [0, 1].forEach(function(level){ if(!say(s, a, k, level)) missed.push(a + " for " + k + " at " + level); });
+          if(!J4(a, k, null, false, c.config.soundalikes)) missedCards.push(a + " for " + k);
+          // It is the map that accepts it, not the matcher on its own.
+          if(say({ id: s.id, config: {} }, a, k) || J4(a, k, null, false)) notTheMap.push(a);
+          if(say(s, "I " + a, k) || J4("I " + a, k, null, false, PA)) phrase.push("I " + a);
+          // …and it never reads any other word on any of these lists.
+          listsOf("say").forEach(function(l){
+            WL.wordsOf(l.id).forEach(function(w){ if(w !== k && say(l, a, w)) other.push(a + " for " + w); });
+          });
+        });
+      });
+      eq("every pattern sound-alike key is a word on a Say it and Cards list that has the map", noKey.join(","), "");
+      eq("no accepted spelling is a list word or a filler", badAlt.join(","), "");
+      eq("Say it accepts every pair, at either level", missed.join(","), "");
+      eq("the cards' Listen accepts every pair", missedCards.join(","), "");
+      eq("…and every pair was a miss without the map", notTheMap.join(","), "");
+      eq("inside a longer phrase (\"I heard\") it does not count", phrase.join(","), "");
+      eq("an accepted spelling reads only its own word", other.join(","), "");
+      eq("a filler in front is still that sound-alike", say(listWith("say", "herd"), "um heard", "herd"), true);
+
+      // Minimal pairs stay misses, at the level these lists play.
+      [["hard","herd"],["plan","plane"],["wet","wait"],["rod","road"],["bred","bled"],["wish","which"],
+       ["rest","resting"]].forEach(function(p){
+        eq("\"" + p[0] + "\" is still a miss for " + p[1],
+           say(listWith("say", p[1]), p[0], p[1]) || J4(p[0], p[1], null, false, PA), false);
+      });
+
+      /* A finished list's words come back inside another family's round and
+         are judged by the host's config, so every such host needs the map. */
+      var bare = [];
+      WL.all.forEach(function(h){
+        if(h.mode !== "say") return;
+        Object.keys(PA).forEach(function(k){
+          var d = listWith("say", k);
+          if(WL.canShare(h.id, d.id) && h.config.soundalikes !== PA && bare.indexOf(h.id) === -1) bare.push(h.id);
+        });
+      });
+      eq("every Say it round a key word can come back into has the map", bare.join(","), "");
+      eq("…herd can come back in a Vowel Teams round", WL.canShare("vowel-teams-1-say", "r-vowels-1-say"), true);
+    })();
+
     // The mode itself.
     eq("every red list has a say-it entry",
        window.WordLists.listNumsOf("red").filter(function(n){

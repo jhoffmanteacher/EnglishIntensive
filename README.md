@@ -982,7 +982,7 @@ of the target's group is accepted, checked *before* the level rules,
 including at Challenge, because a homophone is not a near miss the game is
 being generous about. The phonics lists deliberately have no groups: their
 near-misses are minimal pairs (*sled* / *bled*), and telling those apart is
-the exercise.
+the exercise. (Some do have sound-alikes, next, which is a different thing.)
 
 **Sound-alikes that aren't on a list.** `RED_HOMOPHONES` holds only pairs
 with both words on a list, which is what Match it needs. A recogniser has no
@@ -998,6 +998,28 @@ know" must not count as reading *eye*. Tests pin that no entry is itself a
 list word and every key is one. It wants one check on a Chromebook: the map
 is built from which words sound the same, not from a log of what Chrome
 returned.
+
+**The pattern lists have a map too.** A correct reading of *herd* can come
+back "heard", and on an exact match that was a miss with "Check the vowel:
+er" under it. `PATTERN_SOUNDALIKES` (`herd: ["heard"]`, `which: ["witch"]`,
+`road: ["rode", "rowed"]`, …) goes to Say It and the cards' Listen on
+Starting Blends, sh / ch / th, Silent e, ar / or / er, Vowel Teams and
+Endings, never to Match it. It is safe because each pair is the same sounds
+(checked against a pronunciation dictionary), so accepting both can't hide a
+reading mistake: *hard* for *herd*, *plan* for *plane* and *wet* for *wait*
+are still misses, and "I heard" is not *herd*. It must never hold a near
+miss, or a spelling that is a word on the same list.
+
+It is **one map, not one per family**, because a finished list's words come
+back inside another family's round (`canShare`) and are judged by that
+round's config: *herd* reviewed in a Vowel Teams round still needs its
+entry. An entry only fires when its key is the word on screen. One gap: the
+cards of Blend Words, oi / oy and Multisyllable have no map, so a key word
+that comes back into one of those decks can have Listen point at "Not yet".
+The student still picks the rating. To add a pair, add it here and run the
+listen loop: its virtual reader reads this map, so it also starts
+"mishearing" the new key that way (compare with `--root=` an older copy of
+the site to separate the reads that changed from the verdicts that did).
 
 **Contractions.** "they'd" said aloud *is* "they would", and the recogniser
 writes down whichever it likes. `GameCore.normalize` folds the expansion to
@@ -2236,7 +2258,8 @@ that list (*Self-check*). The cards' Listen is unchanged on every other list.
 `judgeHeard()` (pure, in `tests.html`) accepts four things, in order of how
 sure they are: the word; a homophone of it (the red lists pass their
 `RED_HOMOPHONES` groups — no recogniser separates *to* from *two*, and
-neither does a listener); a mishearing already recorded for it in `ACCEPT`;
+neither does a listener — and the red and pattern lists also pass a
+sound-alike map, *Say It for the red words*); a mishearing already recorded for it in `ACCEPT`;
 and, **on the nonsense list only**, anything within one sound of it. That
 last one is off for real words on purpose: "bread" for "bred" is exactly
 the error worth catching, while "vab" has no dictionary entry to come back

@@ -623,7 +623,9 @@ window.BlendGame = (function(){
     /* Homophone groups, where the list carries them. Only the red words do
        — and only they need to: their near-misses are words that sound
        identical ("to"/"two"), while the phonics lists' near-misses are
-       minimal pairs ("sled"/"bled") whose difference is the whole exercise. */
+       minimal pairs ("sled"/"bled") whose difference is the whole exercise.
+       (Their few same-sounding spellings, "heard" for herd, are in
+       SOUNDALIKES below.) */
     var HOMOPHONES = cfg.homophones || null;
     var SOUNDALIKES = cfg.soundalikes || null;
     /* A list of words the spelling rules get wrong (the red words). The
