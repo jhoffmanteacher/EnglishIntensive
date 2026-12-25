@@ -524,14 +524,10 @@ window.MatchGame = (function(){
     var comebackList = [];    // the deck the button will play, built at render time
 
     var comeback = Core.comebackStore(comebackKey);
-    // Mastered words are cleared BEFORE the round's misses are merged in, so
-    // a word got right and then missed again later in the same round ends up
-    // correctly still in the deck.
-    function persistComeback(){
-      var store = comeback.read();
-      mastered.forEach(function(w){ store = Core.comebackMastered(store, w); });
-      comeback.write(Core.comebackMerge(store, missed, Date.now()));
-    }
+    // Written after every answer, so leaving mid-round keeps it. The round's
+    // own copy of the deck, made in startGame (Core.comebackRound).
+    var deckRound = null;
+    function persistComeback(){ deckRound.save(mastered, missed, Date.now()); }
 
     /* ---------------- render ---------------- */
     function renderCombo(){
@@ -601,6 +597,7 @@ window.MatchGame = (function(){
       pool = queue.length >= TILES ? queue : ALL;
       idx = 0; score = 0; streak = 0; best = 0; right = 0;
       missed = []; mastered = []; tries = 0; busy = false; fixing = false;
+      deckRound = Core.comebackRound(comeback);
       show("s-play");
       render();
     }
@@ -641,6 +638,7 @@ window.MatchGame = (function(){
       // Only a first-try pick clears the comeback deck — finding it after a
       // wrong guess is still the stumble the deck exists to catch.
       if(tries === 0 && mastered.indexOf(queue[idx]) === -1) mastered.push(queue[idx]);
+      persistComeback();
       lockTiles();
       tile.classList.add("right");
       tile.classList.remove("gone");
@@ -693,6 +691,7 @@ window.MatchGame = (function(){
       // rather than watched going past.
       fixing = true;
       if(missed.indexOf(target) === -1) missed.push(target);
+      persistComeback();
       report(target, false, tries);
       lockTiles();
       setTimeout(function(){ tile.classList.remove("wrong"); tile.classList.add("gone"); }, 420);
@@ -865,6 +864,7 @@ window.MatchGame = (function(){
       if(fixing){ next(); return; }
       var t = queue[idx];
       if(missed.indexOf(t) === -1) missed.push(t);
+      persistComeback();
       report(t, false, tries);
       streak = 0;
       next();

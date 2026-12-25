@@ -971,6 +971,34 @@
                         must(q("#uiCount").textContent === "2/8", "the next card never came up after the spelling: " + q("#uiCount").textContent);
                       });
                     } },
+    /* The same with Listen off: no mic to protect, but the next card must
+       still not come up under the spelling. */
+    "cards-red-spell-quiet": { engine: "CardGame", list: "red-1-cards", fake: true,
+                    cfg: function(c){
+                      // Eight solid words, "said" first: enough for a speed round.
+                      c.allWords = c.mastered = ["s{ai}d"].concat(c.allWords.filter(function(w){
+                        return window.GameCore.parseEntry(w).word !== "said"; }).slice(0, 7));
+                      recordTimed(c);
+                      try{ localStorage.setItem("cardListen", "0"); }catch(e){}
+                      var until_ = 0;
+                      window.__said = [];
+                      window.speechSynthesis.speak = function(u){ window.__said.push(String(u.text)); until_ = Date.now() + 2500; };
+                      Object.defineProperty(window.speechSynthesis, "speaking", { configurable: true, get: function(){ return Date.now() < until_; } });
+                    },
+                    drive: function(q, click, wait){
+                      if(q("#shufLbl").textContent !== "Off") click(q("#btnShuffle"));
+                      click(q("#btnSpeed"));
+                      must(q("#uiWord").textContent === "said", "the first card is " + q("#uiWord").textContent);
+                      click(q("#btnFlip"));
+                      click(q("#btnMiss"));
+                      must(/s\. a\. i\. d/i.test(window.__said.join(" ")), "the word wasn't spelled out: " + window.__said.join(" | "));
+                      return wait(2000).then(function(){
+                        must(q("#uiCount").textContent === "1/8", "the next card came up while the spelling was still playing: " + q("#uiCount").textContent);
+                        return wait(1000);
+                      }).then(function(){
+                        must(q("#uiCount").textContent === "2/8", "the next card never came up after the spelling: " + q("#uiCount").textContent);
+                      });
+                    } },
     /* Got it sits one key away from the flip. After a flip the focus
        must not be ON it — Space, the key that flipped the card, would
        then be a click on "Got it" — and 1 / 2 have to work from wherever

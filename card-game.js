@@ -774,14 +774,10 @@ window.CardGame = (function(){
     var comebackList = [];    // the deck the button will play, built at render time
 
     var comeback = Core.comebackStore(comebackKey);
-    // Mastered words are cleared BEFORE the round's misses are merged in, so
-    // a word read right and then missed again later in the same round (only
-    // possible in a list that repeats it) ends up correctly still in the deck.
-    function persistComeback(){
-      var store = comeback.read();
-      mastered.forEach(function(w){ store = Core.comebackMastered(store, w); });
-      comeback.write(Core.comebackMerge(store, missed, Date.now()));
-    }
+    // Written after every answer, so leaving mid-round keeps it. The round's
+    // own copy of the deck, made in startGame (Core.comebackRound).
+    var deckRound = null;
+    function persistComeback(){ deckRound.save(mastered, missed, Date.now()); }
 
     /* ---------------- render ---------------- */
     function renderCombo(){
@@ -941,25 +937,29 @@ window.CardGame = (function(){
       queue = shuffleOn ? shuffled(list) : list.slice();
       idx = 0; score = 0; streak = 0; best = 0; right = 0;
       missed = []; mastered = []; busy = false; waiting = false;
+      deckRound = Core.comebackRound(comeback);
       fastCount = 0;
       ctxTick = 0;
       show("s-play");
       render();
     }
 
-    /* The next card opens the mic ~400 ms after it renders. A spelled-out
-       red word ("s. a. i. d. said", at 0.75) runs 4-6 s, longer than the
-       beat below, so with Listen on the mic opened on the computer's own
-       voice. The beat is the least wait; with Listen on the card then
-       also waits for the voice to stop. The cap is for a browser that
-       leaves `speaking` stuck on, which must not stall the game. */
+    /* A spelled-out red word ("s. a. i. d. said", at 0.75) runs 4-6 s,
+       longer than the beat below. With Listen on, the next card opened the
+       mic ~400 ms after rendering, on the computer's own voice. After a Not
+       yet in the speed round, the next card came up with the voice still
+       spelling the last word. So the beat is the least wait, and in those
+       two cases (Listen on, or `afterVoice`) the card then waits for the
+       voice to stop. Got it with Listen off does not wait: the speed round
+       is about pace. The cap is for a browser that leaves `speaking` stuck
+       on, which must not stall the game. */
     var SPEECH_WAIT_MAX = 9000;
-    function scheduleNext(ms){
+    function scheduleNext(ms, afterVoice){
       if(pending) clearTimeout(pending);
       pending = setTimeout(function(){
         pending = null;
         function go(){ busy = false; next(); }
-        if(!(listenOn && window.EIListen && window.speechSynthesis)){ go(); return; }
+        if(!(window.speechSynthesis && (afterVoice || (listenOn && window.EIListen)))){ go(); return; }
         var since = now();
         (function wait(){
           var talking = false;
@@ -1035,6 +1035,7 @@ window.CardGame = (function(){
         var milestone = streak % 5 === 0;
         score += pts;
         if(mastered.indexOf(word) === -1) mastered.push(word);
+        persistComeback();
         $("flipCard").className = "flip flipped rated-yes";
         $("uiBackHint").innerHTML = "<b>+" + pts + " points</b>" + (mult > 1 ? " (×" + mult + " combo)" : "") +
           " — now say it out loud.";
@@ -1054,6 +1055,7 @@ window.CardGame = (function(){
         $("uiStreak").textContent = 0;
         renderCombo();
         if(missed.indexOf(word) === -1) missed.push(word);
+        persistComeback();
         $("flipCard").className = "flip flipped rated-no";
         // The gaps the student marked and didn't need go red where they
         // are; the ones they missed slide in gold. Both stay on the front
@@ -1116,6 +1118,7 @@ window.CardGame = (function(){
         var milestone = streak % 5 === 0;
         score += pts;
         if(mastered.indexOf(word) === -1) mastered.push(word);
+        persistComeback();
         $("flipCard").className = "flip flipped rated-yes";
         $("uiBackHint").innerHTML = "<b>+" + pts + " points</b>" + (mult > 1 ? " (×" + mult + " combo)" : "");
         $("uiScore").textContent = score;
@@ -1136,6 +1139,7 @@ window.CardGame = (function(){
         // "fast" beside a miss reads as praise for it. The count still has it.
         $("uiFast").hidden = true;
         if(missed.indexOf(word) === -1) missed.push(word);
+        persistComeback();
         // Only on a miss: a transcript that matched teaches nobody anything.
         reportHeard(word, heardText);
         $("flipCard").className = "flip flipped rated-no";
@@ -1153,8 +1157,8 @@ window.CardGame = (function(){
       }
       // A miss waits for Next. Not in the speed round, which is about pace.
       if(!gotIt && !speedRound){ waitForNext(); return; }
-      // Long enough for the slow read on a miss to finish.
-      scheduleNext(gotIt ? 900 : 1600);
+      // A miss that gets here is the speed round's: wait out its spelling.
+      scheduleNext(gotIt ? 900 : 1600, !gotIt);
     }
 
     function waitForNext(){
@@ -1470,6 +1474,7 @@ window.CardGame = (function(){
       if(busy) return;
       var t = queue[idx];
       if(missed.indexOf(t) === -1) missed.push(t);
+      persistComeback();
       report(t, false);
       streak = 0;
       next();
