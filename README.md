@@ -3808,6 +3808,19 @@ the others into Other lists in the library's order) and the picker behind a
 *Change these games* fold, saved as before with **Save games**. A student with
 nothing gets *Give Red Words*, an empty Other lists editor, and the same fold.
 
+**Ticks not saved yet are a draft** (`gameDraft`), as a sequence's edits are.
+They used to be lost without a word on a click to another student. A redraw
+(*Read it right*, say) puts them back with the fold open and *"Not saved yet."*
+beside Save games; leaving asks the same question as for a sequence draft, and
+so do the buttons that put a list into a section and so take the fold away
+(*Put these in order*, *Give Red Words*, *Add this list*, *Use it*, *Copy*).
+Opening *Add a list* or changing the percent makes an empty draft, not a
+sequence, so the fold stays. The draft ends when the ticks are saved, when
+they are back to what is saved, or when it is dropped; a failed save keeps it,
+and until a save lands leaving still asks. *Saved* means the ids the picker
+drew (`savedTicks`): an id with no box cannot be ticked, so it never counts as
+a change.
+
 **Stop using this sequence** (after a confirm that names it — *"Stop using the
 Red Words sequence for Ana Lopez?"* — and says what leaves and that the other
 stays) deletes that section's field and writes the other back exactly as

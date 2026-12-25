@@ -1623,9 +1623,10 @@
       return offered.indexOf(m.key) !== -1 || held(m);
     });
   }
-  function pickerHtml(scopeId, selected){
+  // `held` (else `selected`) is what the scope holds: it decides which retired boxes exist.
+  function pickerHtml(scopeId, selected, held){
     var on = function(id){ return (selected || []).indexOf(id) !== -1; };
-    var shown = on;
+    var shown = function(id){ return on(id) || (held || []).indexOf(id) !== -1; };
     var sc = esc(scopeId);
 
     function box(id){
@@ -1760,10 +1761,13 @@
         toggleGroup(pickerInputs(scope, function(l){ return l.family === parts[1] && String(l.listNum) === parts[2]; }));
       }
       refreshSummary(scope);
+      if(scope === "student") ticksChanged();
     });
     root.addEventListener("change", function(e){
       var cb = e.target;
-      if(cb && cb.matches && cb.matches("input[data-scope]")) refreshSummary(cb.dataset.scope);
+      if(!cb || !cb.matches || !cb.matches("input[data-scope]")) return;
+      refreshSummary(cb.dataset.scope);
+      if(cb.dataset.scope === "student") ticksChanged();
     });
   }
 
@@ -2804,22 +2808,57 @@
     return parts.join(" · ");
   }
 
+  // ---- ticks in "Change these games" ----
+  /* The ticks a teacher has changed and not saved, so that a redraw (after
+     Read it right, say) puts them back and leaving asks first: { uid, ids
+     (ticked), boxes (every id the picker drew), sending (Save games is on
+     the wire) }, or null. Only one student's page can be ticked at a time.
+     There is no such draft beside a sequence draft: the fold is only there
+     while neither section has a list. */
+  var gameDraft = null;
+  // What is saved, as far as the picker can show it: an id with no box cannot be ticked.
+  function savedTicks(d){
+    return effectiveLists(d.uid).ids.filter(function(id){ return d.boxes.indexOf(id) !== -1; });
+  }
+  function sameIds(a, b){
+    function within(x, y){ return x.every(function(id){ return y.indexOf(id) !== -1; }); }
+    return within(a, b) && within(b, a);
+  }
+  // Ticked differently from what is saved, or a save of them that hasn't landed yet.
+  function ticksDirty(){ return !!gameDraft && (!!gameDraft.sending || !sameIds(gameDraft.ids, savedTicks(gameDraft))); }
+  // A box or a mini toggle was pressed in the fold.
+  function ticksChanged(){
+    if(!detailUid) return;
+    var d = { uid: detailUid, ids: checkedLists(), boxes: pickerInputs("student").map(function(cb){ return cb.dataset.list; }),
+              sending: !!gameDraft && gameDraft.uid === detailUid && !!gameDraft.sending };
+    gameDraft = d;
+    if(!ticksDirty()) gameDraft = null;
+    var note = $("tANote");
+    if(note){ note.className = "saveNote"; note.textContent = gameDraft ? "Not saved yet." : ""; }
+  }
+  // Save games has landed or failed: what was sent is saved now, or is still to save.
+  function ticksSettled(uid){
+    if(!gameDraft || gameDraft.uid !== uid) return;
+    gameDraft.sending = false;
+    if(!ticksDirty()) gameDraft = null;
+  }
+
   // ---- leaving with unsaved edits ----
   // Ask, if there are edits that would be lost. Does not drop anything.
   function confirmLeaveDraft(what){
-    if(!seqDirty()) return true;
-    var s = studentByUid(draftUid());
+    if(!seqDirty() && !ticksDirty()) return true;
+    var s = studentByUid(draftUid() || gameDraft.uid);
     return window.confirm("Changes to " + (s ? stuName(s) + "’s" : "this student’s") +
                           " word lists haven’t been saved yet. " + what + " and lose them?");
   }
-  function dropDraft(){ drafts = [null, null]; resetSeqUI(); }
+  function dropDraft(){ drafts = [null, null]; gameDraft = null; resetSeqUI(); }
   function leaveDraftOk(what){
     if(!confirmLeaveDraft(what)) return false;
     dropDraft();
     return true;
   }
   window.addEventListener("beforeunload", function(e){
-    if(seqDirty() || noteUnsaved()){ e.preventDefault(); e.returnValue = ""; }
+    if(seqDirty() || ticksDirty() || noteUnsaved()){ e.preventDefault(); e.returnValue = ""; }
   });
 
   // ---- the editor ----
@@ -3091,13 +3130,15 @@
   function seqPanelHtml(s){
     var uid = s.uid, eff = effectiveLists(uid), d = draftFor(uid, 0), d2 = draftFor(uid, 1);
     var name = esc(stuName(s)) + "’s word lists";
-    var fold = '<details class="seqFold"><summary>Change these games</summary>' +
+    // Ticks not saved yet are drawn as they were left, with the fold open.
+    var ticks = gameDraft && gameDraft.uid === uid && ticksDirty() ? gameDraft : null;
+    var fold = '<details class="seqFold"' + (ticks ? " open" : "") + '><summary>Change these games</summary>' +
       '<p class="note">This student sees exactly what is ticked here, and nothing else. ' +
       "Each list can be played several ways — tick each way they should get it.</p>" +
-      pickerHtml("student", eff.ids) +
+      pickerHtml("student", ticks ? ticks.ids : eff.ids, eff.ids) +
       '<div class="rowActions stickyActions">' +
         '<button class="btn sm" id="tSaveA">Save games</button>' +
-        '<span class="saveNote" id="tANote"></span></div></details>';
+        '<span class="saveNote" id="tANote">' + (ticks ? "Not saved yet." : "") + "</span></div></details>";
 
     // A student with games and no order: say so, and offer to put them in order.
     if(!d && !d2 && eff.ids.length){
@@ -3110,11 +3151,14 @@
         fold + "</div>";
     }
 
-    var nothing = !d && !d2, dirty = draftUid() === uid && seqDirty();
+    var dirty = draftUid() === uid && seqDirty();
+    /* The fold stays while neither section holds anything: opening Add a list
+       or changing the percent makes an empty draft, which is no sequence. */
+    function bare(x){ return !x || (!x.hasPlan && !x.steps.length); }
     // Save is there when there is something to write: a list, or lists taken out (an emptied sequence is a change).
     var canSave = dirty || (d && d.steps.length > 0) || (d2 && d2.steps.length > 0);
     var main = (d ? editorHtml(s, d, 0) : giveRedHtml()) +
-      editorHtml(s, d2 || emptyDraft(uid, 1), 1, nothing ? fold : "");
+      editorHtml(s, d2 || emptyDraft(uid, 1), 1, bare(d) && bare(d2) ? fold : "");
     main += '<div class="seqSave" id="seqSave"' + (dirty ? "" : " hidden") + ' role="status">' +
         '<span class="seqCount">Changes not saved yet</span>' +
         '<span class="saveNote" id="seqNote"></span>' +
@@ -3133,6 +3177,8 @@
     var s = studentByUid(detailUid), el = $("stuPanel-lists");
     if(!s || !el) return;
     el.innerHTML = seqPanelHtml(s);
+    // A list has gone into a section and the fold with it (the teacher said yes to losing the ticks).
+    if(gameDraft && gameDraft.uid === s.uid && !el.querySelector("#tSaveA")) gameDraft = null;
     bindPickers();
     var sels = focus ? (Array.isArray(focus) ? focus : [focus]) : [], f = null, k;
     for(k=0;k<sels.length && !f;k++){
@@ -3324,7 +3370,7 @@
       var data = stopBody(uid, Date.now(), which);
       return commitStudentBody(uid, data).then(function(){
         seqSaving = false;
-        dropDraft();
+        if(!gameDraft || gameDraft.uid === uid) dropDraft();
         render();
         if(detailUid === uid) seqSaved(alone ? "Stopped. Their lists are all at once again." : "Stopped. They have one sequence now.", which);
       });
@@ -3351,6 +3397,10 @@
     // first, and a no leaves the editor exactly as it was.
     if(act === "discard" && seqDirty() &&
        !window.confirm("Throw away your changes to " + stuName(s) + "’s word lists?")) return;
+    // These put lists into a section, which takes the games fold away with any unsaved ticks in it.
+    var takesFold = { "inorder": "Put these in order", "give-red": "Give Red Words", "add-go": "Add this list",
+                      "ready-go": "Use this sequence", "copy-go": "Copy these lists" };
+    if(takesFold.hasOwnProperty(act) && ticksDirty() && !confirmLeaveDraft(takesFold[act])) return;
     // Selectors for focus, inside this editor.
     var box = '[data-which="' + which + '"] ';
     function F(sel){ return box + sel; }
@@ -3657,6 +3707,7 @@
     if(opened){
       lastDetailUid = detailUid; detailTab = "lists"; resetSeqUI();
       for(var dk=0;dk<2;dk++) if(drafts[dk] && drafts[dk].uid !== detailUid) drafts[dk] = null;
+      if(gameDraft && gameDraft.uid !== detailUid) gameDraft = null;
     }
     var sum = Adaptive.summarize(s.stats);
 
@@ -4177,6 +4228,8 @@
     var note = $("tANote");
     var lists = checkedLists();
     var stu = studentByUid(uid);
+    // Until it lands, leaving still asks, as it does for a sequence being saved.
+    if(gameDraft && gameDraft.uid === uid) gameDraft.sending = true;
 
     /* A student who hasn't signed in yet is edited the same way and
        written somewhere else — their roster row, which store.js reads on
@@ -4195,10 +4248,12 @@
       })
         .then(function(){
           note.className = "saveNote ok"; note.textContent = "Saved.";
+          ticksSettled(uid);
           render();
         })
         .catch(function(err){
           if(applied){ if(wasRow) roster[em] = wasRow; else delete roster[em]; }
+          ticksSettled(uid);
           note.className = "saveNote err";
           note.textContent = err && err.gone ? "Not saved. " + GONE_TEXT
             : rosterReadable
@@ -4220,10 +4275,12 @@
     })
       .then(function(){
         note.className = "saveNote ok"; note.textContent = "Saved.";
+        ticksSettled(uid);
         render();
       })
       .catch(function(){
         if(applied){ if(before) assignments[uid] = before; else delete assignments[uid]; }
+        ticksSettled(uid);
         note.className = "saveNote err"; note.textContent = "Didn't save — check the network and try again.";
       });
   }
@@ -6312,12 +6369,12 @@
       defaultAddIds: defaultAddIds, waysEditorHtml: waysEditorHtml, SAY_WHY: SAY_WHY,
       READY_MADE: READY_MADE, planBody: planBody, stopBody: stopBody, wayLine: wayLine, stuLine: stuLine,
       stepTitle: stepTitle, stepWays: stepWays, openText: openText, givePlan: givePlan, seqPanelHtml: seqPanelHtml, seqDirty: seqDirty,
-      leaveDraftOk: leaveDraftOk,
+      leaveDraftOk: leaveDraftOk, ticksDirty: ticksDirty,
       renderDetail: renderDetail, seqAct: seqAct, commitStudentBody: commitStudentBody,
       switchView: switchView, render: render, refresh: refresh,
       getDraft: function(k){ return drafts[k ? 1 : 0]; },
       getDraft2: function(){ return drafts[1]; },
-      reset: function(){ noteDrafts = {}; noteSaving = {}; noteFailed = {}; noteClash = {}; noteBase = {}; noteWrote = {}; drafts = [null, null]; seqSaving = false; resetSeqUI(); detailTab = "lists"; lastDetailUid = null; detailUid = null; view = "roster"; picked = {}; closeGive(); svEditing = null; nameBusy = false; },
+      reset: function(){ noteDrafts = {}; noteSaving = {}; noteFailed = {}; noteClash = {}; noteBase = {}; noteWrote = {}; drafts = [null, null]; gameDraft = null; seqSaving = false; resetSeqUI(); detailTab = "lists"; lastDetailUid = null; detailUid = null; view = "roster"; picked = {}; closeGive(); svEditing = null; nameBusy = false; },
       open: function(uid){ view = "roster"; detailUid = uid; },
       setDb: function(d){ db = d; }
     }

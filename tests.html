@@ -5925,6 +5925,71 @@
          Array.prototype.map.call(body.querySelectorAll(".seqTag"), function(t){ return t.textContent; }).slice(0, 4).join(","), "Finished,Finished,Now,Next");
     });
 
+    /* Ticks in "Change these games" are a draft, like a sequence's edits:
+       kept through a redraw, asked about before they are lost. */
+    function box(id){ return body.querySelector('input[data-list="' + id + '"]'); }
+    function tNote(){ return body.querySelector("#tANote").textContent; }
+    function leaving(){ var e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; }
+    var OTHER = "red-2-cards", HELD = "red-1-say";
+    guard("unsaved ticks are a draft", function(){
+      feed(fixture()); T.open("u2"); T.renderDetail();
+      asked.length = 0;
+      eq("an untouched page has nothing to lose", T.ticksDirty() + "/" + tNote() + "/" + leaving(), "false//false");
+      box(OTHER).click();
+      eq("a tick is an unsaved edit", T.ticksDirty() + "/" + tNote() + "/" + leaving(), "true/Not saved yet./true");
+      box(OTHER).click();
+      eq("ticked and unticked again is not", T.ticksDirty() + "/" + tNote() + "/" + leaving(), "false//false");
+      body.querySelectorAll(".stuPick")[2].click();
+      eq("…and switching student asks nothing", asked.length, 0);
+
+      T.open("u2"); T.renderDetail();
+      box(OTHER).click(); box(HELD).click();
+      T.renderDetail();
+      eq("a redraw puts the ticks back", box(OTHER).checked + "/" + box(HELD).checked, "true/false");
+      eq("…with the fold open and the note", body.querySelector("details.seqFold").open + "/" + tNote(), "true/Not saved yet.");
+      answer = false; asked.length = 0;
+      body.querySelectorAll(".stuPick")[2].click();
+      eq("switching student asks, in the usual words", asked[0], "Changes to Ben Ortiz’s word lists haven’t been saved yet. Switch to another student and lose them?");
+      eq("…a no keeps the ticks", box(OTHER).checked + "/" + T.ticksDirty(), "true/true");
+      asked.length = 0; body.querySelector("#tBack").click();
+      eq("…going back asks too", asked.length + "/" + !!body.querySelector("#tSaveA"), "1/true");
+      asked.length = 0; T.switchView("lists");
+      eq("…and a sidebar item", asked.length + "/" + !!body.querySelector("#tSaveA"), "1/true");
+      asked.length = 0; body.querySelector('[data-seq="inorder"]').click();
+      eq("…and Put these in order, which a no leaves alone", asked.length + "/" + T.getDraft() + "/" + box(OTHER).checked, "1/null/true");
+      answer = true;
+      body.querySelector('[data-seq="inorder"]').click();
+      eq("a yes puts them in order and drops the ticks", !!T.getDraft() + "/" + T.ticksDirty(), "true/false");
+      body.querySelector('[data-seq="discard"]').click();
+      eq("…so Discard brings back what is saved", box(OTHER).checked + "/" + box(HELD).checked + "/" + tNote(), "false/true/");
+
+      body.querySelector('[data-pk-row="student|red|2"]').click();
+      eq("a mini toggle is a tick too", T.ticksDirty() + "/" + tNote(), "true/Not saved yet.");
+      body.querySelector('[data-pk-row="student|red|2"]').click();
+      eq("…and pressed again is none", T.ticksDirty(), false);
+      box(OTHER).click(); asked.length = 0;
+      body.querySelectorAll(".stuPick")[2].click();
+      T.open("u2"); T.renderDetail();
+      eq("a yes on leaving drops them", box(OTHER).checked + "/" + T.ticksDirty(), "false/false");
+    });
+    guard("unsaved ticks, for a student with nothing", function(){
+      feed(fixture()); T.open("u3"); T.renderDetail();
+      asked.length = 0;
+      box(OTHER).click();
+      body.querySelector('[data-which="1"] [data-seq="add-open"]').click();
+      eq("opening Add a list keeps the fold and the tick", !!box(OTHER) && box(OTHER).checked, true);
+      body.querySelector('[data-which="1"] [data-seq="bar-"]').click();
+      eq("…as changing the percent does, without asking", box(OTHER).checked + "/" + asked.length, "true/0");
+      answer = false;
+      body.querySelector('[data-seq="give-red"]').click();
+      eq("Give Red Words asks, and a no gives nothing", asked.length + "/" + T.seqDirty() + "/" + box(OTHER).checked, "1/false/true");
+      asked.length = 0;
+      body.querySelector('[data-which="1"] [data-seq="ready-go"]').click();
+      eq("…so does a ready-made sequence", asked.length + "/" + T.seqDirty(), "1/false");
+      answer = true;
+      body.querySelector('[data-seq="give-red"]').click();
+      eq("a yes gives them and drops the ticks", T.seqDirty() + "/" + T.ticksDirty(), "true/false");
+    });
     guard("a student who has not signed in", function(){
       feed({ students: [], roster: { "pat@seq.org": { name: "Pat Roe", plan: planDoc(), classId: "c3", teachers: [ME] } } });
       T.open("roster:pat@seq.org"); T.renderDetail();
@@ -8116,6 +8181,28 @@
       return ticks(40).then(function(){
         var d = (db.log.filter(function(x){ return x.col === "assignments"; })[0] || {}).data || {};
         eq("the stamp is the class's teachers now", d.classId + "/" + (d.teachers || []).join(), "c3/" + [ME, "x@seq.org"].join());
+      });
+    });
+    guardAsync("saved ticks are no longer a draft", function(){
+      feed(fixture()); T.setDb(fakeDb());
+      T.open("u2"); T.renderDetail();
+      body.querySelector('input[data-list="red-2-cards"]').click();
+      body.querySelector("#tSaveA").click();
+      eq("until the save lands, leaving still asks", T.ticksDirty(), true);
+      return ticks(40).then(function(){
+        eq("saved: nothing left to lose", T.ticksDirty(), false);
+        eq("…and the page shows the tick", body.querySelector('input[data-list="red-2-cards"]').checked, true);
+      });
+    });
+    guardAsync("a failed Save games keeps the ticks", function(){
+      feed(fixture()); T.setDb(fakeDb(true));
+      T.open("u2"); T.renderDetail();
+      body.querySelector('input[data-list="red-2-cards"]').click();
+      body.querySelector("#tSaveA").click();
+      return ticks(40).then(function(){
+        eq("still a draft", T.ticksDirty(), true);
+        T.renderDetail();
+        eq("…and a redraw shows it", body.querySelector('input[data-list="red-2-cards"]').checked, true);
       });
     });
     guardAsync("Save games for a student whose roster row has gone since writes nothing", function(){
