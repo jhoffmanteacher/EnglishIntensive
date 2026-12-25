@@ -8332,6 +8332,27 @@
         eq("…and the page shows the tick", body.querySelector('input[data-list="red-2-cards"]').checked, true);
       });
     });
+    /* The fold is drawn again by the editor's own redraw (Add a list, the
+       percent): Save games must work there, and leave no empty section. */
+    guardAsync("Save games works after the editor has drawn the page again", function(){
+      function run(uid, col, id, press){
+        T.reset(); feed(uid === "u3" ? fixture() : { students: [], roster: { "pat@seq.org": { name: "Pat Roe", classId: "c3", teachers: [ME] } } });
+        var db = fakeDb(); T.setDb(db);
+        T.open(uid); T.renderDetail();
+        body.querySelector('[data-which="1"] [data-seq="' + press + '"]').click();
+        box(OTHER).click();
+        body.querySelector("#tSaveA").click();
+        return ticks(40).then(function(){
+          var w = db.log[0] || {}, what = uid + " after " + press + ": ";
+          eq(what + "one write, of the ticks", db.ops + " " + w.col + "/" + w.id + " " + ((w.data || {}).lists || []).join(), "1 " + col + "/" + id + " " + OTHER);
+          eq(what + "the no-order view, with no empty section", !!body.querySelector(".seqNoOrder") + "/" + body.querySelectorAll(".seqEditor").length, "true/0");
+          eq(what + "no draft is left", T.getDraft() + "/" + T.getDraft2() + "/" + T.ticksDirty() + "/" + leaving(), "null/null/false/false");
+        });
+      }
+      return run("u3", "assignments", "u3", "add-open")
+        .then(function(){ return run("u3", "assignments", "u3", "bar-"); })
+        .then(function(){ return run("roster:pat@seq.org", "roster", "pat@seq.org", "add-open"); });
+    });
     guardAsync("a failed Save games keeps the ticks", function(){
       feed(fixture()); T.setDb(fakeDb(true));
       T.open("u2"); T.renderDetail();

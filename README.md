@@ -3867,7 +3867,10 @@ beside Save games; leaving asks the same question as for a sequence draft, and
 so do the buttons that put a list into a section and so take the fold away
 (*Put these in order*, *Give Red Words*, *Add this list*, *Use it*, *Copy*).
 Opening *Add a list* or changing the percent makes an empty draft, not a
-sequence, so the fold stays. The draft ends when the ticks are saved, when
+sequence, so the fold stays. A save of the ticks drops that empty draft, so the
+page shows the games rather than an empty section. **Save games** is heard on
+`#tBody` (`bindSeq`), not bound on the button, because the editor's own redraw
+draws the fold again. The draft ends when the ticks are saved, when
 they are back to what is saved, or when it is dropped; a failed save keeps it,
 and until a save lands leaving still asks. *Saved* means the ids the picker
 drew (`savedTicks`): an id with no box cannot be ticked, so it never counts as

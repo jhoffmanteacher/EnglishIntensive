@@ -2852,6 +2852,15 @@
                           " word lists haven’t been saved yet. " + what + " and lose them?");
   }
   function dropDraft(){ drafts = [null, null]; gameDraft = null; resetSeqUI(); }
+  /* Once games are saved: a draft that holds nothing (Add a list opened, or
+     the percent changed, over an empty section) would go on drawing empty
+     sections in place of them. */
+  function dropEmptyDrafts(uid){
+    [0, 1].forEach(function(k){
+      var d = drafts[k];
+      if(d && d.uid === uid && !d.hasPlan && !d.steps.length){ drafts[k] = null; seqUIs[k] = seqUIFresh(); }
+    });
+  }
   function leaveDraftOk(what){
     if(!confirmLeaveDraft(what)) return false;
     dropDraft();
@@ -3558,6 +3567,9 @@
     if(!root || root._eiSeqBound) return;
     root._eiSeqBound = true;
     root.addEventListener("click", function(e){
+      /* Save games, in the games fold. Heard here, not bound on the button:
+         the panel is drawn by renderDetail and again by repaintLists. */
+      if(e.target.closest && e.target.closest("#tSaveA")){ saveStudentAssignment(detailUid); return; }
       var b = e.target.closest ? e.target.closest("[data-seq]") : null;
       if(!b || b.disabled || !root.contains(b)) return;
       seqAct(b.dataset.seq, b);
@@ -4004,7 +4016,6 @@
         note.className = "saveNote err"; note.textContent = "Didn’t delete — check the network and try again.";
       });
     });
-    if($("tSaveA")) $("tSaveA").addEventListener("click", function(){ saveStudentAssignment(s.uid); });
     if(!s.pending){
       var noteBox = $("tNote");
       noteBox.addEventListener("input", function(){
@@ -4257,6 +4268,7 @@
         .then(function(){
           note.className = "saveNote ok"; note.textContent = "Saved.";
           ticksSettled(uid);
+          dropEmptyDrafts(uid);
           render();
         })
         .catch(function(err){
@@ -4284,6 +4296,7 @@
       .then(function(){
         note.className = "saveNote ok"; note.textContent = "Saved.";
         ticksSettled(uid);
+        dropEmptyDrafts(uid);
         render();
       })
       .catch(function(){
