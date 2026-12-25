@@ -250,3 +250,116 @@ h3{font-size:18px;color:var(--muted);margin:26px 0 2px;font-weight:600;letter-sp
   .star{opacity:1;transform:none}
   .confetti-piece{display:none}
 }
+
+/* ---- short screens (the school Chromebook) ----
+   A 1366x768 Chromebook leaves a page about 608px tall, and at the sizes
+   above every round ran past the bottom: the "I heard" chip, the hint and
+   the buttons under the word were out of sight. This block takes the room
+   from padding, gaps, the score tiles and the mic button. Screens taller
+   than 760px never see it.
+
+   - Every selector starts with #app because the engines inject their own
+     <style> after this file, and these rules have to beat it. !important is
+     only for the margins the engines write as style="" attributes.
+   - min-width keeps a phone held upright on the layout it already had.
+   - The floors: the word stays 84px or more (Match it tiles 34px), student
+     text 14px or more, buttons 40px tall or more. */
+@media (max-height: 760px) and (min-width: 700px){
+  /* 60px clears the fixed Home button and name chip (41px tall at 14px). */
+  body{padding:60px 16px 6px}
+
+  /* score tiles: label and number on one line */
+  #app .hud{margin-bottom:6px}
+  #app .stat{display:flex;align-items:baseline;justify-content:center;gap:10px;
+    padding:6px 12px;min-height:42px;border-radius:12px}
+  #app .stat .val{font-size:22px}
+  /* beside the number, so the combo never changes the row's height */
+  #app .combo{min-height:0}
+  #app .track{margin:0 0 6px}
+
+  /* word card */
+  #app .wordcard{padding:12px 20px;border-radius:20px}
+  #app .hint{margin-bottom:4px;line-height:1.3}
+  #app .word{font-size:clamp(84px,11vw,96px);margin:0}
+  #app .miclabel{margin-top:6px;min-height:24px;font-size:18px;line-height:1.35}
+  #app .heard{margin-top:3px;padding:3px 14px}
+  #app .dxmsg{margin-top:3px}
+  #app .chunkword{font-size:24px}
+  #app .keyhint{line-height:1.35}
+  /* the pop-up starts higher, so it still passes above the word */
+  #app .wordcard .popup:not(.miss){top:34px;font-size:40px}
+
+  /* mic: one row, the button centred and its label beside it, so the
+     button does not move when the label's words change */
+  #app .micwrap{display:grid;grid-template-columns:1fr auto 1fr;column-gap:28px;margin-top:6px}
+  #app .mic{grid-column:2;width:64px;height:64px}
+  #app .mic svg{width:30px;height:30px}
+  #app .micwrap .keyhint{grid-column:3;justify-self:start;text-align:left}
+
+  /* buttons under the round */
+  #app .rate{margin-top:8px}
+  #app .rate .btn{padding:11px 26px}
+  #app .rate + .keyhint{margin-top:6px !important}
+  #app .toolbar{margin-top:8px}
+  #app .toolbar .btn{padding:9px 20px}
+
+  /* Cards and Split it */
+  /* Both faces in one grid cell, so the card is as tall as the taller one.
+     Above, the back takes the front's height, and with this little padding
+     its "The word is" and "fast" lines ran over the card's edges. */
+  #app .flipinner{display:grid}
+  #app .flipface,#app .flipface.back{grid-area:1/1;position:relative;inset:auto;min-width:0}
+  #app .flipface{padding:14px 22px}
+  #app .flipface .word{margin:2px 0}
+  #app .flipface .facehint{margin-top:6px}
+  #app .fastpill{margin-top:4px}
+  #app .heardline{margin-top:4px}
+
+  /* Spell it */
+  #app .word.typed{font-size:72px}
+  #app .spellform{margin-top:4px}
+  #app .spellinput{padding:7px 14px;font-size:26px}
+  #app .spellform .btn{padding:11px 26px}
+  #app .sbox{padding:6px 4px}
+  #app .parts{margin-top:3px}
+
+  /* Blend it */
+  #app .dots{margin:4px 0 8px;min-height:20px}
+  #app .revealword{font-size:88px;margin:0}
+
+  /* Match it */
+  #app .listen{margin:0 0 10px}
+  #app .speakbtn{padding:10px 30px}
+  #app .listen .miclabel{margin-top:4px}
+  #app .tiles{gap:10px}
+  #app .tile{padding:14px 14px}
+  #app .tiles + .keyhint{margin-top:8px !important}
+
+  /* start screens */
+  #app #s-start .card,#app #s-check .card{padding:16px 28px;border-radius:20px}
+  #app #s-start h1,#app #s-check h1{font-size:32px;margin-bottom:2px}
+  #app #s-start .sub,#app #s-check .sub{margin-bottom:8px;line-height:1.35}
+  #app .note,#app .rule{margin-bottom:8px;padding:8px 16px;font-size:15px;line-height:1.4}
+  #app .note .tag,#app .rule .tag{margin-bottom:2px}
+  #app .rule ul{margin-top:2px}
+  #app .rule li{margin:0}
+  #app .rule .tip{margin-top:4px;font-size:15px}
+  #app #btnDirections{margin-bottom:6px !important;padding:8px 18px}
+  #app .steps{line-height:1.45}
+  #app .rvwrap{margin-top:6px}
+  #app #btnReadingView{padding:8px 18px}
+  #app .decklbl{margin:8px 0 4px !important}
+  #app .deckbtn{padding:9px 14px}
+  #app #s-start .row,#app #s-check .row{margin-top:10px !important}
+  #app #s-start .row .btn,#app #s-check .row .btn{padding-top:9px;padding-bottom:9px}
+  #app .listennote{margin-top:6px}
+
+  /* end screens */
+  #app #s-end .card{padding:18px 28px}
+  #app #s-end .sub{margin-bottom:10px}
+  #app .stars{font-size:36px;margin-bottom:2px}
+  #app h3{margin-top:12px}
+  #app .grid{margin-top:8px}
+  #app .chip{padding:8px}
+  #app #s-end .row{margin-top:14px !important}
+}
