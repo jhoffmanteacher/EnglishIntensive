@@ -866,6 +866,18 @@ picked per list with a `theme` key. The key, the `celebrate()` and `reset()`
 calls, and the SVG and keyframes behind them are deleted; `tests.html` pins the
 fill growing as the round goes.
 
+**Short screens.** A 1366×768 school Chromebook leaves a page about
+**608px** tall (768 less Chrome's bars, the shelf and a bookmarks bar; an
+estimate, not measured on the carts). At full size every round ran past it,
+so after a miss the "I heard" chip, the hint and the buttons were out of
+sight. The `@media (max-height: 760px)` block at the end of `blend-game.css`
+tightens the game pages there: score tiles on one line, less padding, a
+smaller mic beside its label. Taller screens don't see it, and neither does
+anything narrower than 700px. The engines inject their styles after that
+file, so each rule in the block starts with `#app` to beat them. **Anything
+added to a game screen must be checked at 1366×608**, in Reading view too:
+nothing fails on its own when a screen grows past the bottom.
+
 ## Listening: what every mic mode shares
 
 The helpers live in `game-core.js` and are pinned in `tests.html`; the
