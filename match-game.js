@@ -331,7 +331,7 @@ window.MatchGame = (function(){
   }
   .deckbtn:hover{border-color:var(--accent)}
   .deckbtn:active{transform:translateY(2px)}
-  .deckbtn.on{background:var(--accent);color:#1a1206;border-color:var(--accent)}
+  .deckbtn.on{background:var(--accent-fill);color:#1a1206;border-color:var(--accent)}
   .deckbtn .n{opacity:.7;font-weight:700;font-size:14px;margin-left:6px}
   .decklbl{color:var(--muted);font-size:15px;margin:0 0 10px}
 
@@ -343,7 +343,7 @@ window.MatchGame = (function(){
      panel makes its own room. */
   .listen{position:relative;text-align:center;margin:18px 0 20px}
   .speakbtn{
-    background:var(--accent);color:#1a1206;font-family:inherit;font-weight:800;
+    background:var(--accent-fill);color:#1a1206;font-family:inherit;font-weight:800;
     font-size:clamp(19px,3.4vw,24px);padding:18px 34px;border-radius:20px;
     box-shadow:0 14px 34px rgba(0,0,0,.4);
     transition:transform .12s, filter .12s;
@@ -802,11 +802,11 @@ window.MatchGame = (function(){
       $("uiStreak").textContent = streak;
       renderCombo();
       if(milestone){
-        Core.popup($("popup"), streak + " in a row!", "#ffc94d", true);
+        Core.popup($("popup"), streak + " in a row!", "var(--accent)", true);
         Core.confettiBurst($("s-play"), 18);
         snd.combo();
       } else {
-        Core.popup($("popup"), "✓ +" + pts, "#3ddc97");
+        Core.popup($("popup"), "✓ +" + pts, "var(--good)");
         snd.good();
       }
       scheduleNext(1000);
@@ -818,7 +818,7 @@ window.MatchGame = (function(){
       $("uiStreak").textContent = 0;
       renderCombo();
       tries++;
-      Core.popup($("popup"), "✗", "#ff6b6b");
+      Core.popup($("popup"), "✗", "var(--bad)");
       snd.bad();
       tile.classList.add("wrong");
       tile.disabled = true;

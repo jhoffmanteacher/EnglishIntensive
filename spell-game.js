@@ -153,7 +153,7 @@ window.SpellGame = (function(){
   .spellinput{
     font-family:inherit;font-size:28px;font-weight:700;letter-spacing:3px;text-align:center;
     width:min(340px,78%);padding:14px 18px;border-radius:16px;
-    background:var(--bg);color:var(--ink);border:2px solid var(--line);outline:none;
+    background:var(--bg);color:var(--ink);border:2px solid var(--edge);outline:none;
     transition:border-color .15s ease;
   }
   .spellinput:focus{border-color:var(--accent)}
@@ -171,7 +171,7 @@ window.SpellGame = (function(){
   .sbox{
     font-family:inherit;font-size:30px;font-weight:800;letter-spacing:2px;text-align:center;
     width:74px;padding:12px 4px;border-radius:14px;
-    background:var(--bg);color:var(--ink);border:2px solid var(--line);outline:none;
+    background:var(--bg);color:var(--ink);border:2px solid var(--edge);outline:none;
     transition:border-color .15s ease, background .15s ease, color .15s ease;
   }
   .sbox:focus{border-color:var(--accent)}
@@ -703,11 +703,11 @@ window.SpellGame = (function(){
       $("uiStreak").textContent = streak;
       renderCombo();
       if(milestone){
-        Core.popup($("popup"), streak + " in a row!", "#ffc94d", true);
+        Core.popup($("popup"), streak + " in a row!", "var(--accent)", true);
         Core.confettiBurst($("wordCard"), 18);
         snd.combo();
       } else {
-        Core.popup($("popup"), "✓ +" + pts, "#3ddc97");
+        Core.popup($("popup"), "✓ +" + pts, "var(--good)");
         snd.good();
       }
       scheduleNext(1100);
@@ -720,7 +720,7 @@ window.SpellGame = (function(){
       renderCombo();
       tries++;
       $("wordCard").className = "wordcard wrong";
-      Core.popup($("popup"), "✗", "#ff6b6b");
+      Core.popup($("popup"), "✗", "var(--bad)");
       snd.bad();
 
       if(tries < 2){

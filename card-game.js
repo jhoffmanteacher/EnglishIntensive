@@ -199,7 +199,7 @@ window.CardGame = (function(){
   }
   .deckbtn:hover{border-color:var(--accent)}
   .deckbtn:active{transform:translateY(2px)}
-  .deckbtn.on{background:var(--accent);color:#1a1206;border-color:var(--accent)}
+  .deckbtn.on{background:var(--accent-fill);color:#1a1206;border-color:var(--accent)}
   .deckbtn .n{opacity:.7;font-weight:700;font-size:14px;margin-left:6px}
   .decklbl{color:var(--muted);font-size:15px;margin:0 0 10px}
 
@@ -313,7 +313,10 @@ window.CardGame = (function(){
      with six faint bars in it is a word nobody can read. */
   .splitword{display:inline-flex;align-items:center;flex-wrap:wrap;justify-content:center}
   .splitword .ltr{font-size:inherit}
+  /* font-size: a button does not take the word's, so .86em was 11px of bar
+     beside a 96px word. */
   .gap{
+    font-size:inherit;
     width:16px;height:.86em;margin:0 -2px;padding:0;border:none;border-radius:3px;
     background:transparent;cursor:pointer;vertical-align:middle;
     transition:background .12s ease;
@@ -813,7 +816,9 @@ window.CardGame = (function(){
     // Before the flip: one button, one key, nothing that gives the word away.
     // After it: the two ratings, and only then the "hear it again" button.
     function renderFace(){
-      $("flipCard").className = "flip" + (flipped ? " flipped" : "");
+      // Only a "Not yet" waits, so say its rating again: this rewrites the
+      // class, and the red edge was gone before anyone saw it.
+      $("flipCard").className = "flip" + (flipped ? " flipped" : "") + (waiting ? " rated-no" : "");
       $("flipBack").setAttribute("aria-hidden", flipped ? "false" : "true");
       // Invisible while face down: that also keeps its button from Tab and
       // from a screen reader, which the turned-away face alone does not.
@@ -1078,11 +1083,11 @@ window.CardGame = (function(){
         $("uiStreak").textContent = streak;
         renderCombo();
         if(milestone){
-          Core.popup($("popup"), streak + " in a row!", "#ffc94d", true);
+          Core.popup($("popup"), streak + " in a row!", "var(--accent)", true);
           Core.confettiBurst($("cardStage"), 18);
           snd.combo();
         } else {
-          Core.popup($("popup"), "✓ +" + pts, "#3ddc97");
+          Core.popup($("popup"), "✓ +" + pts, "var(--good)");
           snd.good();
         }
       } else {
@@ -1097,7 +1102,7 @@ window.CardGame = (function(){
         // face, next to the letters they belong between.
         markSplitAnswer(want);
         $("uiBackHint").textContent = "Here's where it comes apart. Say it out loud.";
-        Core.popup($("popup"), "✗", "#ff6b6b");
+        Core.popup($("popup"), "✗", "var(--bad)");
         snd.bad();
       }
       // The back shows the dotted word either way — that IS the answer.
@@ -1161,11 +1166,11 @@ window.CardGame = (function(){
         $("uiStreak").textContent = streak;
         renderCombo();
         if(milestone){
-          Core.popup($("popup"), streak + " in a row!", "#ffc94d", true);
+          Core.popup($("popup"), streak + " in a row!", "var(--accent)", true);
           Core.confettiBurst($("cardStage"), 18);
           snd.combo();
         } else {
-          Core.popup($("popup"), "✓ +" + pts, "#3ddc97");
+          Core.popup($("popup"), "✓ +" + pts, "var(--good)");
           snd.good();
         }
       } else {
@@ -1183,7 +1188,7 @@ window.CardGame = (function(){
         // entire reason to be here, and it's coming back either way.
         $("uiBackHint").textContent = "That one comes back. Say it once more." +
           (speedRound ? "" : " Then press Next.");
-        Core.popup($("popup"), "✗", "#ff6b6b");
+        Core.popup($("popup"), "✗", "var(--bad)");
         snd.bad();
         /* For a word with heart letters the slow read isn't the lesson —
            the spelling is. "s. a. i. d. said", one utterance, because four

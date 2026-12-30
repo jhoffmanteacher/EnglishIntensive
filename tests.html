@@ -2096,6 +2096,94 @@
       try{ if(saved === null) localStorage.removeItem("eiView"); else localStorage.setItem("eiView", saved); }catch(e){}
       C.writeView(C.readView());
     })();
+
+    /* Cream sets the colour tokens again on the card (site.css), so these
+       pairs are what everything in a card is drawn in. boot-check.html looks
+       at the text the engines draw; this pins the tokens themselves. */
+    (function(){
+      var root = document.documentElement, had = root.classList.contains("view-cream");
+      var host = document.createElement("div");
+      host.innerHTML = '<div class="wordcard"></div><div class="flipface"></div>' +
+        '<div class="cardstage"><div class="popup"></div></div><div class="miclabel"></div>';
+      document.body.appendChild(host);
+      var outside = host.querySelector(".miclabel");
+      function token(el, name){ return getComputedStyle(el).getPropertyValue(name).trim(); }
+      function luminance(hex){
+        var h = hex.slice(1);
+        if(h.length === 3) h = h.replace(/./g, "$&$&");
+        var v = [0, 2, 4].map(function(i){
+          var x = parseInt(h.substr(i, 2), 16) / 255;
+          return x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
+        });
+        return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+      }
+      function ratio(a, b){
+        var x = luminance(a), y = luminance(b);
+        return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+      }
+
+      root.classList.remove("view-cream");
+      var darkColor = getComputedStyle(outside).color;
+      root.classList.add("view-cream");
+      [".wordcard", ".flipface", ".cardstage > .popup"].forEach(function(sel){
+        var card = host.querySelector(sel);
+        // The dark pairs pass too, so say first that this is the paper one.
+        eq("cream " + sel + " is paper", token(card, "--panel"), "#fbf6e9");
+        ["--ink", "--muted", "--accent", "--good", "--bad"].forEach(function(fg){
+          ["--panel", "--panel2", "--bg"].forEach(function(bg){
+            var r = ratio(token(card, fg), token(card, bg));
+            eq("cream " + sel + ": " + fg + " can be read on " + bg, r >= 4.5, true, r.toFixed(2) + ":1");
+          });
+        });
+        eq("cream " + sel + " leaves the filled buttons bright",
+           [token(card, "--accent-fill"), token(card, "--good-fill"), token(card, "--bad-fill")].join(","),
+           "#ffc94d,#3ddc97,#ff6b6b");
+      });
+      // Match it's message is a .miclabel on the dark page.
+      eq("cream leaves a .miclabel outside a card alone", getComputedStyle(outside).color, darkColor);
+
+      root.classList.toggle("view-cream", had);
+      host.remove();
+    })();
+
+    /* Wide reaches the word wherever it is read (site.css). Some of those
+       places are buttons, which take none of their parent's spacing. */
+    (function(){
+      var root = document.documentElement, had = root.classList.contains("view-wide");
+      var host = document.createElement("div");
+      host.innerHTML = '<div class="word">x</div><button type="button" class="chip">x</button>' +
+        '<button type="button" class="tile">x</button><div class="revealword">x</div><div class="wgw">x</div>' +
+        '<span class="chunkword">x</span><span class="parts"><span class="hword">x</span></span>' +
+        '<div class="word"><span class="chunkword">x</span></div>';
+      document.body.appendChild(host);
+      var els = Array.prototype.slice.call(host.children);
+      els.forEach(function(el){ el.style.fontSize = "100px"; });
+      // The split and the red word in a message line, then a split inside .word.
+      var inner = [".parts .hword", ".word .chunkword"].map(function(s){ return host.querySelector(s); });
+      inner[0].style.fontSize = "100px";
+      els.splice(6, 2, inner[0], inner[1]);
+      function spacing(){ return els.map(function(el){ return getComputedStyle(el).letterSpacing; }).join(","); }
+
+      root.classList.add("view-wide");
+      eq("wide reaches the word, chips, tiles, Blend it's word, the one-minute grid and a split or red word",
+         spacing(), "10px,10px,8px,10px,10px,6px,6px,10px");
+      root.classList.remove("view-wide");
+      eq("…and Normal is left alone", spacing(), "normal,normal,normal,normal,normal,normal,normal,normal");
+
+      // A word turned into tap-to-hear pieces keeps its width.
+      var style = 'class="word" style="font-size:100px;letter-spacing:5px;white-space:nowrap"';
+      host.innerHTML = "<div " + style + "><span>stamp</span></div><div " + style + ">" +
+        C.tapMarkup(C.tapPieces("stamp", null), null, "") + "</div>";
+      var plain = host.querySelector(".word > span").getBoundingClientRect().width;
+      var tapped = host.querySelector(".tapword").getBoundingClientRect().width;
+      eq("a tap-to-hear piece has the word's spacing",
+         getComputedStyle(host.querySelector(".tapbit")).letterSpacing, "5px");
+      eq("…so the word is as wide as it was before it became tappable",
+         Math.abs(tapped - plain) < 3, true, tapped.toFixed(1) + " vs " + plain.toFixed(1));
+
+      root.classList.toggle("view-wide", had);
+      host.remove();
+    })();
   })();
 
   /* ══════════════════════════════════════════════════════════════════
