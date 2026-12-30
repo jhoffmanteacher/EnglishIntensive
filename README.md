@@ -593,6 +593,11 @@ matches a word sees the plain form, so the marks changed no stat key;
 they produced before, because those strings have a term of practice behind
 them.
 
+A mark covers what the phonics lists don't get a student to, and no more.
+*wh* is red in *who* because it says /h/ there, not what it says in *when* on
+the sh / ch / th list; *ea* in *feature* and *ee* in *guarantee* say "ee", as
+Vowel Teams teaches, so they are not red.
+
 Marking is by hand, deliberately: `phonemes()` could flag the vowel team in
 every word, regular ones included, but "which part can't be sounded out" is
 a teaching judgement the encoder doesn't know. Unmarked words are unmarked
