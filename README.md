@@ -3977,7 +3977,8 @@ sorted (`inTeachingOrder`): `draftWays`, `draftAdd`, `draftReplaceLater`,
 `planBody`, `givePlan` and `savedBody` no longer put Say it back. In Add a list
 and Assign activities the Say it box starts ticked and can be unticked, with
 one line under the boxes: *"Say it is the one activity that hears the student
-read. Untick it only if you mean to."* A step without Say it finishes on the
+read. Untick it only if you mean to."* (For Nonsense Words, whose Say it is
+checked by the student, the line says that instead: `sayWhy`.) A step without Say it finishes on the
 ways it has, Cards alone included: that is the teacher's call. The
 dashboard is the only writer of a plan, so nothing patches a stored step on
 read (nor re-sorts one: a step's stored order is the order its ways open). Lists

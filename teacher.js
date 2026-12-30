@@ -2942,7 +2942,7 @@
         return '<label class="check"><input type="checkbox" data-ways="' + esc(id) + '"' +
           sayAttrs(id, which, step.ids.indexOf(id) !== -1) + ">" + esc(modeTitleOf(id)) + "</label>";
       }).join("") +
-      '<p class="muted tiny seqSayWhy" id="' + sid(which, "seqSayWhy") + '">' + esc(SAY_WHY) + "</p>" +
+      '<p class="muted tiny seqSayWhy" id="' + sid(which, "seqSayWhy") + '">' + esc(sayWhy(ids)) + "</p>" +
       '<div class="rowActions"><button type="button" class="btn sm" data-seq="ways-done" data-i="' + i + '">Done</button>' +
       '<button type="button" class="btn ghost sm" data-seq="ways-cancel" data-i="' + i + '">Cancel</button>' +
       '<span class="saveNote err" id="' + sid(which, "waysNote") + '" role="status"></span></div></div>';
@@ -3038,7 +3038,13 @@
      default, and the teacher can turn it off): the one line that says why
      it matters, tied to the box. */
   var SAY_WHY = "Say it is the one activity that hears the student read. Untick it only if you mean to.";
+  // Nonsense Words' Say it does not listen: the student checks their own reading there.
+  var SAY_SELF = "On this list, Say it does not hear the student. They check their own reading.";
   function isSayId(id){ var l = WordLists.byId(id); return !!(l && l.mode === "say"); }
+  function sayWhy(ids){
+    var l = WordLists.byId(ids.filter(isSayId)[0]);
+    return l && l.config.selfCheck ? SAY_SELF : SAY_WHY;
+  }
   function sayAttrs(id, which, on){ return (on ? " checked" : "") + (isSayId(id) ? ' aria-describedby="' + sid(which, "seqSayWhy") + '"' : ""); }
   function addPanelHtml(d, which, exclude){
     var ui = seqUIs[which];
@@ -3067,7 +3073,7 @@
         return '<label class="check"><input type="checkbox" data-addway="' + esc(id) + '"' +
           sayAttrs(id, which, ui.addIds.indexOf(id) !== -1) + ">" + esc(modeTitleOf(id)) + "</label>";
       }).join("") + "</div>" +
-      '<p class="muted tiny seqSayWhy" id="' + sid(which, "seqSayWhy") + '">' + esc(SAY_WHY) + "</p>" +
+      '<p class="muted tiny seqSayWhy" id="' + sid(which, "seqSayWhy") + '">' + esc(sayWhy(cur.ids)) + "</p>" +
       '<div class="rowActions"><button type="button" class="btn sm" data-seq="add-go" id="' + sid(which, "seqAddGo") + '"' +
         (ui.addIds.length ? "" : " disabled") + ">Add to the end</button>" +
       '<button type="button" class="btn ghost sm" data-seq="add-cancel">Cancel</button>' +
@@ -6435,7 +6441,7 @@
       draftIndex: draftIndex, draftMove: draftMove, draftRemove: draftRemove, draftWays: draftWays,
       draftAdd: draftAdd, draftBar: draftBar, draftMoveOn: draftMoveOn, draftGoBack: draftGoBack,
       draftReplaceLater: draftReplaceLater, addsAny: addsAny, stepsFromIds: stepsFromIds, readyMadeSteps: readyMadeSteps,
-      defaultAddIds: defaultAddIds, waysEditorHtml: waysEditorHtml, SAY_WHY: SAY_WHY,
+      defaultAddIds: defaultAddIds, waysEditorHtml: waysEditorHtml, SAY_WHY: SAY_WHY, SAY_SELF: SAY_SELF,
       READY_MADE: READY_MADE, planBody: planBody, stopBody: stopBody, wayLine: wayLine, stuLine: stuLine,
       stepTitle: stepTitle, stepWays: stepWays, openText: openText, givePlan: givePlan, seqPanelHtml: seqPanelHtml, seqDirty: seqDirty,
       leaveDraftOk: leaveDraftOk, ticksDirty: ticksDirty, hardestRows: hardestRows,

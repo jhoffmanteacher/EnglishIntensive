@@ -6723,6 +6723,11 @@
          Array.prototype.map.call(body.querySelectorAll('[data-which="1"] [data-addway]'), function(c){ return c.dataset.addway; }).join(","), "blends-start-1-match,initial-blends,blends-start-1-cards,blends-start-1-spell");
       eq("…not locked: the teacher can untick it", body.querySelector('[data-addway="initial-blends"]').disabled, false);
       eq("…with one line saying why it matters", body.querySelector("#seqSayWhy2").textContent, "Say it is the one activity that hears the student read. Untick it only if you mean to.");
+      var nonsense = { steps: [{ ids: window.WordLists.idsOfList("nonsense", 1) }], which: 1 };
+      var box = document.createElement("div");
+      box.innerHTML = T.waysEditorHtml(nonsense, 0, 1);
+      eq("…but for Nonsense Words it says the student checks their own reading",
+         box.querySelector(".seqSayWhy").textContent, "On this list, Say it does not hear the student. They check their own reading.");
       eq("…and Add is ready", body.querySelector("#seqAddGo2").disabled, false);
       eq("…and the hint stays hidden, with Say it ticked", body.querySelector("#seqAddHint2").hidden, true);
       eq("…and the hint is computed visibly hidden", getComputedStyle(body.querySelector("#seqAddHint2")).display, "none");
