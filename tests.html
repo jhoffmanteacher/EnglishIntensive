@@ -8400,6 +8400,66 @@
         T.closeImport();
       });
     });
+    function workbook(sheets){
+      var files = {}, wb = "", rels = "";
+      sheets.forEach(function(sh, i){
+        var n = i + 1, rows = sh[2].map(function(row, r){
+          return '<row r="' + (r + 1) + '">' + row.map(function(c, k){
+            return '<c r="' + String.fromCharCode(65 + k) + (r + 1) + '" t="inlineStr"><is><t>' + c + "</t></is></c>";
+          }).join("") + "</row>";
+        }).join("");
+        files["xl/worksheets/sheet" + n + ".xml"] = "<worksheet><sheetData>" + rows + "</sheetData></worksheet>";
+        wb += '<sheet name="' + sh[0] + '" sheetId="' + n + '"' + (sh[1] ? ' state="' + sh[1] + '"' : "") + ' r:id="rId' + n + '"/>';
+        rels += '<Relationship Id="rId' + n + '" Target="worksheets/sheet' + n + '.xml"/>';
+      });
+      files["xl/workbook.xml"] = '<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' + wb + "</sheets></workbook>";
+      files["xl/_rels/workbook.xml.rels"] = "<Relationships>" + rels + "</Relationships>";
+      return zipOf(files);
+    }
+    var head = ["Student ID", "Name"];
+    var three = function(){ return workbook([
+      ["Old year", "hidden", [head, ["111111", "Old Student"]]],
+      ["How to", "", [["Type your roster on the next sheet"]]],
+      ["Period 3", "", [head, ["828758", "Ana Ruiz"]]]
+    ]); };
+    guardAsync("an .xlsx with several sheets reads the first visible one with student IDs, and names it", function(){
+      return T.xlsxToRows(three()).then(function(rows){
+        eq("the hidden sheet and the one with no IDs are passed over", JSON.stringify(rows), '[["Student ID","Name"],["828758","Ana Ruiz"]]');
+        eq("…and the sheet's name comes back", rows.sheetName, "Period 3");
+        return T.xlsxToRows(workbook([["Gone", "veryHidden", [head, ["1", "x"]]], ["Sheet1", "", [head, ["828759", "Sam Lee"]]]]));
+      }).then(function(rows){
+        eq("with one visible sheet there is no name to give", rows.sheetName === undefined && rows[1][0], "828759");
+        return T.xlsxToRows(workbook([["A", "", [["nothing here"]]], ["B", "", [["nor here"]]]]));
+      }).then(function(rows){
+        eq("with no IDs anywhere the first sheet is read", rows[0][0] + "|" + rows.sheetName, "nothing here|A");
+      });
+    });
+    guardAsync("the Import box names the sheet it read, and the same file can be chosen again", function(){
+      feed(fixture()); T.setDb(fakeDb());
+      T.openImport();
+      var input = document.getElementById("riFile"), RealReader = window.FileReader;
+      var dt = new DataTransfer();
+      dt.items.add(new File([three()], "roster.xlsx"));
+      input.files = dt.files;
+      // A real FileReader answers on a later task, after the runner has read the page.
+      window.FileReader = function(){
+        var reader = this;
+        this.readAsArrayBuffer = function(){ Promise.resolve().then(function(){ reader.result = three(); reader.onload(); }); };
+      };
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      return ticks(200).then(function(){
+        window.FileReader = RealReader;
+        var text = document.getElementById("riPreview").textContent;
+        eq("the preview names the sheet", /read from the sheet “Period 3”/.test(text), true, text.slice(0, 120));
+        eq("a chosen file is held until the box is clicked again", input.value !== "", true);
+        input.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+        eq("…and a click empties it, so the same file counts as a change", input.value, "");
+        var paste = document.getElementById("riPaste");
+        paste.value = "Student ID,Name\n1,A B"; paste.dispatchEvent(new Event("input", { bubbles: true }));
+        eq("typing in the box drops the sheet's name", /read from the sheet/.test(document.getElementById("riPreview").textContent), false);
+        T.closeImport();
+      });
+    });
     /* The admin's page holds every teacher's classes, so two can share a
        name. An import goes to one the admin teaches, and a menu says whose
        a class is. */

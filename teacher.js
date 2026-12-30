@@ -975,6 +975,7 @@
      at and Import pressed. */
   var importWrap = null;
   var importParsed = null;
+  var importSheet = "";     // the sheet a workbook was read from, when it has more than one
   var importBusy = false;   // a write is in flight: Import stays off, so a second press cannot make the classes twice
 
   /* `restore` (Escape, Cancel, a click outside) puts focus back on the
@@ -985,6 +986,7 @@
     if(importWrap && importWrap.parentNode) importWrap.parentNode.removeChild(importWrap);
     importWrap = null;
     importParsed = null;
+    importSheet = "";
     importBusy = false;   // the flag belongs to the dialog: a new one starts with Import available
     if(had && restore){
       var b = document.getElementById("tImport");
@@ -1204,6 +1206,7 @@
       "<p class=\"note\"><b>" + taking + (taking === 1 ? " student" : " students") + "</b> ready" +
       (moving ? ", <b>" + moving + "</b> changing class" : "") +
       (p.errors.length ? ", <b>" + p.errors.length + "</b> " + (p.errors.length === 1 ? "row" : "rows") + " left out" : "") +
+      (importSheet ? " · read from the sheet “" + esc(importSheet) + "”" : "") +
       (p.idFrom ? " · the ID came from “" + esc(p.idFrom) + "”, not " + p.idNot.map(function(h){ return "“" + esc(h) + "”"; }).join(" or ") : "") +
       (p.hadHeader ? guessedNote(p.guessed) : " · no header row found, so the columns were guessed from their shape" +
         (p.guessed.last ? ". Names were read as last name, then first name" : "")) +
@@ -1226,8 +1229,10 @@
      Ported from the teachertools roster reader. An .xlsx is a zip: its
      directory is read by hand and each part inflated with the browser's
      own DecompressionStream ("deflate-raw"), so there is no library and no
-     script to allow in the CSP. The first sheet is read, with its shared
-     strings and inline strings. Rows keep their sheet row number (a skipped
+     script to allow in the CSP. Hidden sheets are passed over; of the rest,
+     the first with student IDs in it is read (or else the first), and when
+     there is more than one the result carries its name (`sheetName`). Shared
+     strings and inline strings are both read. Rows keep their sheet row number (a skipped
      row comes back as an empty one), so an error's "line" is the row in
      Excel. Resolves to an array of arrays of text; rejects if the file
      isn't a workbook this can read. */
@@ -1269,24 +1274,12 @@
         return !t.parentNode || t.parentNode.localName !== "rPh";
       }).map(function(t){ return t.textContent; }).join("");
     }
-    return Promise.all([get("xl/workbook.xml"), get("xl/_rels/workbook.xml.rels"), get("xl/sharedStrings.xml")]).then(function(r){
-      var sheetPath = "xl/worksheets/sheet1.xml";
-      if(r[0] && r[1]){
-        var first = tags(xml(r[0]), "sheet")[0];
-        var rid = first && (first.getAttribute("r:id") ||
-          first.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id"));
-        Array.prototype.forEach.call(tags(xml(r[1]), "Relationship"), function(rel){
-          if(rel.getAttribute("Id") !== rid) return;
-          var t = rel.getAttribute("Target") || "";
-          sheetPath = t.charAt(0) === "/" ? t.slice(1) : "xl/" + t;
-        });
-      }
-      var shared = r[2] ? Array.prototype.map.call(tags(xml(r[2]), "si"), runs) : [];
-      return get(sheetPath).then(function(sheet){
-        if(!sheet) throw new Error("no sheet");
-        var doc = xml(sheet);
-        if(doc.getElementsByTagName("parsererror").length) throw new Error("bad sheet");
-        var rows = [], at = 0;
+    // One sheet's XML as rows of text; none when it isn't a sheet of cells.
+    function sheetRows(sheet, shared){
+      if(!sheet) return [];
+      var doc = xml(sheet);
+      if(doc.getElementsByTagName("parsererror").length) return [];
+      var rows = [], at = 0;
         Array.prototype.forEach.call(tags(doc, "row"), function(row){
           var n = parseInt(row.getAttribute("r"), 10) || at + 1;
           // A gap in the numbering is kept as empty rows (at most 50 of
@@ -1307,10 +1300,37 @@
           for(var k = 0; k < cells.length; k++) if(cells[k] === undefined) cells[k] = "";
           rows.push(cells);
         });
-        // A sheet that gave no rows at all was not understood: say so,
-        // rather than showing an empty preview as if the file were empty.
-        if(!rows.length) throw new Error("no rows");
-        return rows;
+      return rows;
+    }
+    function hasIds(rows){
+      var p = GameCore.parseRoster(GameCore.tableToText(rows));
+      return p.rows.length > 0 || p.columns.id !== undefined;
+    }
+    return Promise.all([get("xl/workbook.xml"), get("xl/_rels/workbook.xml.rels"), get("xl/sharedStrings.xml")]).then(function(r){
+      var sheets = [], paths = {};
+      if(r[0] && r[1]){
+        Array.prototype.forEach.call(tags(xml(r[1]), "Relationship"), function(rel){
+          var t = rel.getAttribute("Target") || "";
+          paths[rel.getAttribute("Id")] = t.charAt(0) === "/" ? t.slice(1) : "xl/" + t;
+        });
+        Array.prototype.forEach.call(tags(xml(r[0]), "sheet"), function(sh){
+          if(/hidden/i.test(sh.getAttribute("state") || "")) return;   // hidden or veryHidden
+          var rid = sh.getAttribute("r:id") ||
+            sh.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id");
+          if(paths[rid]) sheets.push({ name: sh.getAttribute("name") || "", path: paths[rid] });
+        });
+      }
+      if(!sheets.length) sheets = [{ name: "", path: "xl/worksheets/sheet1.xml" }];
+      var shared = r[2] ? Array.prototype.map.call(tags(xml(r[2]), "si"), runs) : [];
+      return Promise.all(sheets.map(function(s){ return get(s.path); })).then(function(texts){
+        var read = texts.map(function(t, i){ return { name: sheets[i].name, rows: sheetRows(t, shared) }; })
+          .filter(function(x){ return x.rows.length; });
+        // No rows at all was not understood: say so, rather than showing an
+        // empty preview as if the file were empty.
+        if(!read.length) throw new Error("no rows");
+        var pick = (read.length > 1 && read.filter(function(x){ return hasIds(x.rows); })[0]) || read[0];
+        if(sheets.length > 1) pick.rows.sheetName = pick.name;
+        return pick.rows;
       });
     });
   }
@@ -1392,7 +1412,8 @@
     newBox.addEventListener("input", renderImportPreview);
 
     var paste = document.getElementById("riPaste");
-    paste.addEventListener("input", function(){ readImport(paste.value); });
+    // Typed over, the box is no longer the sheet it was read from.
+    paste.addEventListener("input", function(){ importSheet = ""; readImport(paste.value); });
 
     var drop = document.getElementById("riDrop");
     var file = document.getElementById("riFile");
@@ -1400,16 +1421,16 @@
       if(!f) return;
       var note = document.getElementById("riNote");
       if(note) note.textContent = "";
-      function show(text){ paste.value = text; readImport(paste.value); }
+      function show(text, sheet){ importSheet = sheet || ""; paste.value = text; readImport(paste.value); }
       function fail(){
         if(note) note.textContent = "That file couldn't be read. Save it as CSV, or paste the roster.";
       }
       if(/\.xlsx$/i.test(f.name)){
-        // A workbook is a zip. Its first sheet becomes tab-separated text
+        // A workbook is a zip. One of its sheets becomes tab-separated text
         // and goes through the same reader as a pasted roster.
         var xr = new FileReader();
         xr.onload = function(){
-          xlsxToRows(xr.result).then(function(rows){ show(GameCore.tableToText(rows)); }, fail);
+          xlsxToRows(xr.result).then(function(rows){ show(GameCore.tableToText(rows), rows.sheetName); }, fail);
         };
         xr.onerror = fail;
         xr.readAsArrayBuffer(f);
@@ -1427,6 +1448,8 @@
       fr.readAsArrayBuffer(f);
     }
     file.addEventListener("change", function(){ takeFile(file.files && file.files[0]); });
+    // Picking the same file again, fixed, must count as a change.
+    file.addEventListener("click", function(){ file.value = ""; });
     ["dragenter","dragover"].forEach(function(ev){
       drop.addEventListener(ev, function(e){ e.preventDefault(); drop.classList.add("over"); });
     });

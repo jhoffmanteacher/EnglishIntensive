@@ -4512,7 +4512,9 @@ names) already coped with that, and `parseRoster` took its ideas from it:
   header again or whose first cell starts with a title/footer word
   (`ROSTER_JUNK`, teachertools' `JUNK`: *Page 2*, *Total*, *Printed*,
   *Teacher*, *Class Roster*…) is skipped silently, **only when the row has no
-  ID-shaped value** (four or more digits after one `#`, or `<digits>@seq.org`).
+  ID-shaped value** (four or more digits after one `#`, or `<digits>@seq.org`)
+  and its first cell isn't a school address (*teacher@seq.org* is a row to
+  report, not the word *Teacher*).
   A real student row is never dropped without a word, whatever their name
   looks like (*Grade Reyes, 828758* is kept). The same junk test runs on a
   file with no header at all.
@@ -4532,8 +4534,11 @@ names) already coped with that, and `parseRoster` took its ideas from it:
 
 **Excel (.xlsx).** The file input in `teacher.js` (`xlsxToRows`) opens the
 workbook itself: a zip, read by hand, each part inflated with the browser's
-`DecompressionStream("deflate-raw")`, first sheet only, shared and inline
-strings. No library, nothing for the CSP to allow. The sheet's rows become
+`DecompressionStream("deflate-raw")`, shared and inline strings. Hidden
+sheets are passed over; of the visible ones the first with student IDs in it
+is read (else the first), and when there is more than one the preview names
+it. The file box is emptied on click, so choosing the same file again after
+fixing it counts as a change. No library, nothing for the CSP to allow. The sheet's rows become
 tab-separated text (`GameCore.tableToText`, pure and tested; a cell with a
 tab, quote or line break is quoted CSV-style) which is put in the paste box
 and read like any pasted roster. Empty sheet rows stay empty lines, so an
@@ -4618,7 +4623,10 @@ file still goes to `guessColumns` as before. `hadHeader` says which it was.
   all digits, at least four long, and none repeats, and its header isn't a
   kind of number that isn't the sign-in ID (state, school, phone, zip, grade,
   birth, date, year, room, teacher, course, row, line, a bare `#` or `No`).
-  A column of `<digits>@seq.org` addresses counts too, read as the digits. If
+  A column of `@seq.org` addresses, at least half of them `<digits>@seq.org`,
+  counts too, read as the digits; the rest are a teacher's, and each is left
+  out with *Not a student address*. With no header row such a column is taken
+  before any column of digits, so addresses alone are a roster. If
   one column passes it is used. If several do, one whose header sounds like an
   ID (*id*, *perm*, *number*, *student*, *pupil*…) wins; if that doesn't settle
   it, nothing is picked and the import stops with one message naming the
