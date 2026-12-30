@@ -1031,7 +1031,7 @@ window.CardGame = (function(){
     function armSpeedFlip(){
       if(speedTimer){ clearTimeout(speedTimer); speedTimer = null; }
       if(!speedRound) return;
-      speedTimer = setTimeout(function(){ speedTimer = null; flip(); }, SPEED_FLIP_MS);
+      speedTimer = setTimeout(function(){ speedTimer = null; flip(true); }, SPEED_FLIP_MS);
     }
 
     /* ---------------- game flow ---------------- */
@@ -1094,11 +1094,15 @@ window.CardGame = (function(){
       render();
     }
 
-    function flip(){
+    /* byTimer is the speed round's own turn. It saves no time: 2 s is under
+       adaptive.js's SLOW_MS, so a word the student needed 4-5 s for was
+       averaged down by each Got it until it counted as "at pace". Tested
+       against true because the Flip button hands this a click event. */
+    function flip(byTimer){
       if(busy || flipped) return;
       if(SPLIT){ checkSplit(); return; }
       if(speedTimer){ clearTimeout(speedTimer); speedTimer = null; }
-      flipMs = timedMs(shownAt ? now() - shownAt : 0, awayThisCard);
+      flipMs = byTimer === true ? 0 : timedMs(shownAt ? now() - shownAt : 0, awayThisCard);
       flipped = true;
       renderFace();
       if(flipMs && flipMs < FAST_MS){ fastCount++; $("uiFast").hidden = false; }

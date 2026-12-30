@@ -3169,8 +3169,8 @@ keeps a word slow for one more right answer. It is capped, not dropped: a
 dropped time would make a student who takes ten seconds on every word look
 fluent, and they are who the slow line is for. A flip where the tab was hidden
 while the card was face down (`visibilitychange`) passes no time at all: that
-clock measured a student who was somewhere else. The answer counts either
-way.
+clock measured a student who was somewhere else. A card the Speed round
+turned by itself passes none either (below). The answer still counts.
 
 The stat gains `lat`, a running average of how long a **correct** answer took.
 Wrong answers aren't timed: that clock measures how long a student stared at
@@ -3202,6 +3202,13 @@ themselves after two seconds so there is no waiting the clock out. Useless
 as practice; the only thing on the site that asks whether a word can be read
 without thinking about it. Not offered in Split it (`SPLIT`): the self-flip
 is that mode's check, so a half-finished split would be saved as a miss.
+
+A card the timer turned passes no time, exactly like an away flip, and never
+counts as fast. It used to pass the timer's own 2 s, which is under
+`SLOW_MS`: a word that took a student 4-5 s was averaged down round after
+round of only pressing *Got it*, was at pace by about the fourth, and could
+finish a list. The answer still counts right or wrong, and a card the student
+flips before the timer is timed like any other.
 
 Never-practiced words sit at a flat weight of 3.0, between "solid" and
 "shaky", so new material keeps flowing without crowding out what's failing.
