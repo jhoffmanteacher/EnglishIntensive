@@ -2398,8 +2398,12 @@ The round's own list can't supply the near miss a pattern list needs: every
 word on Silent e has a silent e, so *hope* never sat beside *hop*, and a
 student could answer without looking at the thing being taught.
 `CLOSE_PAIRS` in `word-lists.js` gives every word on the nine pattern lists
-one or two real words that differ in exactly what its list teaches (*hope* /
-*hop*, *ship* / *sip*, *jumped* / *jump*), passed to the engine as `pairs`.
+one or two real words to sit beside it, passed to the engine as `pairs`.
+Nearly all differ in exactly what the list teaches (*hope* / *hop*, *ship* /
+*sip*, *jumped* / *jump*). The exceptions have no better real word: *grin* /
+*green*, *stem* / *steam*, *drum* / *dream* and *plum* / *plump* keep the
+starting blend, *lump* (*limp*, *lamp*) keeps its ending blend and *broil* /
+*boil* keeps *oi*.
 The word lists are the teacher's and don't change. Red Words passes none: its
 lists already hold look-alikes.
 
@@ -2417,9 +2421,13 @@ lists already hold look-alikes.
 
 To add one: never a word that sounds the same as its list word, or as anything
 else that can share the screen (one map serves every family, because finished
-lists' words come back in other rounds), never a heteronym, nothing crude.
-`tests.html` compares sounds with `phonemes()`, which can't tell *car* from
-*care* or *her* from *here*; it names those two as known.
+lists' words come back in other rounds), never a heteronym, nothing crude. Say
+the partner alone and out loud first: the computer says it to a teenager with
+nothing around it, so a slur, or a word that comes out as a swear, is out
+however plain it looks. `tests.html` keeps a short blocked list; it is a
+backstop, not the check. It also compares sounds with `phonemes()`, which
+can't tell *car* from *care* or *her* from *here*; it names those two as
+known.
 
 ### Words in context
 

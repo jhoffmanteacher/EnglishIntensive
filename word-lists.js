@@ -555,9 +555,10 @@ var PATTERN_SOUNDALIKES = {
    Match it draws its wrong answers from the round's own list, so on
    Silent e every tile had a silent e and "hope" never sat beside "hop":
    a student could answer without looking at the pattern being taught.
-   This gives every word on the pattern lists one or two real words that
-   differ in exactly what its list teaches, to sit on screen with it
-   (match-game.js, pairedTiles and withPartnerTurns).
+   This gives every word on the pattern lists one or two real words to sit
+   on screen with it (match-game.js, pairedTiles and withPartnerTurns).
+   Nearly all differ in exactly what the list teaches. A few have no better
+   real word and keep it: green, steam, dream, plump, limp / lamp, boil.
 
    A partner is NOT a list word. It is never recorded, scheduled or
    counted, and no list gains or loses a word because of it.
@@ -566,23 +567,27 @@ var PATTERN_SOUNDALIKES = {
    other word that can share the screen. Never a heteronym (read, live,
    wind): the computer has to say it one way. Nothing crude.
 
+   Say each partner alone, out loud, before adding it. The computer says
+   it to a teenager with nothing around it, and a harmless-looking word
+   can come out as a swear or a slur.
+
    One map for every family, for the same reason as PATTERN_SOUNDALIKES:
    a finished list's words come back inside another family's round. */
 var CLOSE_PAIRS = {
   // Starting Blends
   "blip":["lip"],"crop":["cop"],"clam":["claim","cam"],"grab":["gab"],"flub":["club"],"grin":["green"],"glad":["lad"],"prop":["pop"],"plop":["pop"],"trip":["tip","rip"],
   "plum":["plump"],"trot":["rot","tot"],"sled":["led"],"bled":["bed"],"slug":["lug"],"fled":["fed"],"scam":["cam"],"glen":["den"],"skip":["sip"],"spin":["pin"],
-  "snip":["nip","sip"],"spot":["pot"],"stem":["steam"],"drum":["dream"],"bran":["ran","brain"],"drag":["rag"],"crab":["cab"],"frog":["fog"],
+  "snip":["sip"],"spot":["pot"],"stem":["steam"],"drum":["dream"],"bran":["ran","brain"],"drag":["rag"],"crab":["cab"],"frog":["fog"],
 
   // Blend Words
   "soft":["sort"],"golf":["goal","gold"],"honk":["hog"],"cost":["cot","coast"],"pond":["pod"],"vest":["vet"],"nest":["net"],"tent":["ten"],"kelp":["keep"],"helm":["hem"],
-  "elk":["elf"],"sect":["set"],"tusk":["tuck"],"dusk":["duck"],"lump":["limp","lamp"],"hunk":["hug"],"damp":["dam"],"sand":["sad"],"pant":["pan","pat"],"sank":["sack"],
-  "gasp":["gas","gap"],"raft":["rat"],"wisp":["wish"],"lisp":["lip"],"risk":["brisk"],"mink":["mint"],"link":["blink","lint"],"kilt":["kit"],"silk":["sick"],"milk":["mill"],"sift":["sit"],
+  "elk":["elf"],"sect":["set"],"tusk":["tuck"],"dusk":["duck"],"lump":["limp","lamp"],"hunk":["hug"],"damp":["dap"],"sand":["sad"],"pant":["pan","pat"],"sank":["sack"],
+  "gasp":["gas","gap"],"raft":["rat"],"wisp":["wish"],"lisp":["lip"],"risk":["rink"],"mink":["mint"],"link":["lint"],"kilt":["kit"],"silk":["sick"],"milk":["mill"],"sift":["sit"],
 
   // sh / ch / th
-  "shop":["hop","stop"],"shed":["sled"],"ship":["sip"],"shut":["hut","shot"],"dash":["dish"],"fish":["fist"],"rush":["rust"],"cash":["catch","cast"],"chip":["clip"],"chop":["cop"],
-  "chat":["cat"],"much":["mush","mud"],"rich":["reach"],"lunch":["lung"],"bench":["bend"],"thin":["tin"],"thick":["tick","trick"],"math":["mat"],"path":["pat"],"moth":["moss"],
-  "bath":["bat"],"when":["hen","then"],"whip":["hip"],"which":["wish"],"back":["bag","bake"],"neck":["net"],"luck":["lock"],"rock":["rod","rack"],"check":["cheek"],"shock":["sock"],
+  "shop":["hop","stop"],"shed":["sled"],"ship":["sip"],"shut":["hut","shot"],"dash":["dad"],"fish":["fist"],"rush":["rust"],"cash":["catch","cast"],"chip":["clip"],"chop":["cop"],
+  "chat":["cat"],"much":["mush","mud"],"rich":["rip"],"lunch":["lung"],"bench":["bend"],"thin":["tin"],"thick":["tick","trick"],"math":["mat"],"path":["pat"],"moth":["moss"],
+  "bath":["bat"],"when":["hen","then"],"whip":["hip"],"which":["wish"],"back":["bag","bake"],"neck":["net"],"luck":["lug"],"rock":["rod","rack"],"check":["chess"],"shock":["sock"],
 
   // Silent e
   "make":["mat"],"game":["gum"],"late":["let"],"shade":["shed"],"grape":["grip"],"snake":["snack"],"plane":["plan"],"bike":["big"],"time":["tip"],"ride":["rid"],

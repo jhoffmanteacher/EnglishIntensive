@@ -4638,6 +4638,14 @@
     eq("no partner is its own word or another word on that list", same.join(", "), "");
     eq("every partner is plain lowercase letters", odd.join(", "), "");
     eq("no partner is a spelling Say it accepts for a list word", accepted.join(", "), "");
+    /* The computer says a partner to a teenager with nothing around it.
+       A short regular word can easily be a slur, a swear or a body joke. */
+    var BLOCKED = ["nip","dam","damn","hell","ass","butt","tit","sex","cum","pee","poo","piss","crap","fart","suck","hump","ho","hoe"];
+    var crude = [];
+    Object.keys(PAIRS).forEach(function(w){
+      PAIRS[w].forEach(function(x){ if(BLOCKED.indexOf(x) !== -1) crude.push(w + " " + x); });
+    });
+    eq("no partner is a word the computer shouldn't say alone", crude.join(", "), "");
     /* The two left are different words to a listener. phonemes() can't
        tell them apart: it says AR for "car" and "care", ER for "her" and
        "here". Anything else on this line is a real sound-alike. */

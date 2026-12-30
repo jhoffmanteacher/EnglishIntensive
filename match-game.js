@@ -36,11 +36,11 @@
  *
  * A pattern list can't supply its own near misses: every word on Silent e
  * has a silent e, so "hope" never sits beside "hop". `pairs` names, for a
- * list word, real words that differ in the very thing the list teaches. A
- * word with a partner is shown with it, two more list words come with
- * theirs, and a few extra turns in a full round ask for a partner, so that
- * "the one with the e" is never a safe guess. Partners are not list words:
- * they are never reported, saved or counted for the teacher. Without
+ * list word, close real words, nearly all differing in the very thing the
+ * list teaches. A word with a partner is shown with it, two more list words
+ * come with theirs, and a few extra turns in a full round ask for a partner,
+ * so that "the one with the e" is never a safe guess. Partners are not list
+ * words: they are never reported, saved or counted for the teacher. Without
  * `pairs` none of this happens.
  *
  * Screens, scoring and the end-of-round summary match the other engines, so
