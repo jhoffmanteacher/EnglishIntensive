@@ -551,6 +551,74 @@ var PATTERN_SOUNDALIKES = {
   "resting": ["wresting"]
 };
 
+/* ── Close partners for Match it ──────────────────────────────────────
+   Match it draws its wrong answers from the round's own list, so on
+   Silent e every tile had a silent e and "hope" never sat beside "hop":
+   a student could answer without looking at the pattern being taught.
+   This gives every word on the pattern lists one or two real words that
+   differ in exactly what its list teaches, to sit on screen with it
+   (match-game.js, pairedTiles and withPartnerTurns).
+
+   A partner is NOT a list word. It is never recorded, scheduled or
+   counted, and no list gains or loses a word because of it.
+
+   Never add a word that sounds the same as its list word, or as any
+   other word that can share the screen. Never a heteronym (read, live,
+   wind): the computer has to say it one way. Nothing crude.
+
+   One map for every family, for the same reason as PATTERN_SOUNDALIKES:
+   a finished list's words come back inside another family's round. */
+var CLOSE_PAIRS = {
+  // Starting Blends
+  "blip":["lip"],"crop":["cop"],"clam":["claim","cam"],"grab":["gab"],"flub":["club"],"grin":["green"],"glad":["lad"],"prop":["pop"],"plop":["pop"],"trip":["tip","rip"],
+  "plum":["plump"],"trot":["rot","tot"],"sled":["led"],"bled":["bed"],"slug":["lug"],"fled":["fed"],"scam":["cam"],"glen":["den"],"skip":["sip"],"spin":["pin"],
+  "snip":["nip","sip"],"spot":["pot"],"stem":["steam"],"drum":["dream"],"bran":["ran","brain"],"drag":["rag"],"crab":["cab"],"frog":["fog"],
+
+  // Blend Words
+  "soft":["sort"],"golf":["goal","gold"],"honk":["hog"],"cost":["cot","coast"],"pond":["pod"],"vest":["vet"],"nest":["net"],"tent":["ten"],"kelp":["keep"],"helm":["hem"],
+  "elk":["elf"],"sect":["set"],"tusk":["tuck"],"dusk":["duck"],"lump":["limp","lamp"],"hunk":["hug"],"damp":["dam"],"sand":["sad"],"pant":["pan","pat"],"sank":["sack"],
+  "gasp":["gas","gap"],"raft":["rat"],"wisp":["wish"],"lisp":["lip"],"risk":["brisk"],"mink":["mint"],"link":["blink","lint"],"kilt":["kit"],"silk":["sick"],"milk":["mill"],"sift":["sit"],
+
+  // sh / ch / th
+  "shop":["hop","stop"],"shed":["sled"],"ship":["sip"],"shut":["hut","shot"],"dash":["dish"],"fish":["fist"],"rush":["rust"],"cash":["catch","cast"],"chip":["clip"],"chop":["cop"],
+  "chat":["cat"],"much":["mush","mud"],"rich":["reach"],"lunch":["lung"],"bench":["bend"],"thin":["tin"],"thick":["tick","trick"],"math":["mat"],"path":["pat"],"moth":["moss"],
+  "bath":["bat"],"when":["hen","then"],"whip":["hip"],"which":["wish"],"back":["bag","bake"],"neck":["net"],"luck":["lock"],"rock":["rod","rack"],"check":["cheek"],"shock":["sock"],
+
+  // Silent e
+  "make":["mat"],"game":["gum"],"late":["let"],"shade":["shed"],"grape":["grip"],"snake":["snack"],"plane":["plan"],"bike":["big"],"time":["tip"],"ride":["rid"],
+  "slide":["slid"],"smile":["smell"],"prize":["print"],"white":["wit"],"hope":["hop"],"home":["hum"],"joke":["jog"],"stone":["stun"],"broke":["brick"],"code":["cod"],
+  "cute":["cut"],"mule":["mill"],"tune":["tub"],"flute":["flat"],"rude":["rub"],"theme":["them"],"these":["this"],"huge":["hug"],
+
+  // ar / or / er
+  "car":["care","cat"],"park":["pack","pork"],"dark":["dock"],"farm":["form"],"sharp":["shape","shop"],"start":["stand"],"card":["cord"],"smart":["smash"],"fork":["folk"],"corn":["cone"],
+  "storm":["stomp"],"short":["shot"],"sport":["spot"],"horn":["harm"],"north":["month"],"torch":["touch"],"her":["here","hem"],"term":["trim"],"fern":["fin"],"herd":["hard"],
+  "perk":["peck"],"bird":["bid"],"skirt":["skit"],"first":["fist"],"shirt":["shut"],"dirt":["dart"],"burn":["barn","bun"],"turn":["torn"],"hurt":["hut"],"curb":["cub"],
+
+  // Vowel Teams
+  "rain":["ran"],"paint":["pant"],"train":["trap"],"chain":["chin"],"wait":["wet"],"day":["dad"],"play":["plan"],"stay":["star"],"tray":["try"],"spray":["spy"],
+  "feet":["fit"],"green":["grin"],"sheep":["ship"],"speed":["sped"],"street":["strut"],"team":["tame"],"beach":["bench"],"cheap":["chip"],"dream":["drum"],"least":["last","list"],
+  "boat":["boot"],"coat":["cot"],"road":["rod"],"goal":["gull"],"toast":["test"],"show":["shop"],"grow":["grew"],"snow":["now"],"throw":["threw"],"bowl":["ball","bell"],
+
+  // oi / oy
+  "annoy":["annual"],"appoint":["apart"],"avoid":["avid"],"boyish":["bookish"],"broil":["boil"],"choice":["chose"],"cloying":["closing"],"coil":["cool"],"coin":["corn"],
+  "convoy":["convey"],"coy":["cow"],"decoy":["decay"],"deploy":["delay"],"destroy":["destiny"],"devoid":["divide"],"droid":["dried"],"employ":["empty"],"enjoy":["envy"],
+  "foil":["fail","fool"],"hoist":["host"],"join":["jail"],"joint":["jolt"],"loyal":["local"],"moist":["most","mist"],"noise":["nose"],"poison":["person","prison"],"ploy":["play"],"royal":["rival"],
+  "soil":["sail"],"soy":["say"],"spoil":["spill"],"toil":["tail"],"void":["vote"],
+
+  // Endings
+  "jumps":["jump"],"hands":["hand"],"camps":["camp"],"lifts":["lift"],"wishes":["wish"],"boxes":["box"],"benches":["bench"],"dishes":["dish"],
+  "jumped":["jump"],"helped":["help"],"wished":["wish"],"camped":["camp","camping"],"picked":["pick"],"filled":["fill"],"spelled":["spell","spelling"],"yelled":["yell","yelling"],"smelled":["smell"],
+  "rested":["rest"],"landed":["land","landing"],"planted":["plant"],"melted":["melt"],"hunted":["hunt"],"tested":["test"],
+  "jumping":["jump"],"helping":["help"],"thinking":["think"],"fishing":["fish"],"resting":["rest"],"standing":["stand"],"crushing":["crush","crushed"],
+
+  // Multisyllable
+  "public":["publish"],"goblin":["gobble"],"fabric":["fable"],"gossip":["glossy"],"napkin":["napping"],"sunlit":["sunlight"],"submit":["summit"],"antic":["antique"],
+  "onset":["offset"],"subset":["sunset"],"hubcap":["hiccup"],"picnic":["picket"],"attic":["attack"],"until":["unit"],"cabin":["cabinet"],"index":["indent"],"mascot":["basket"],
+  "unfit":["outfit"],"habit":["rabbit"],"panic":["panel"],"exam":["example","exact"],"hectic":["heroic"],"comic":["cosmic","comet"],"victim":["victory"],"robin":["ribbon"],"muffin":["muffle"],
+  "bobbin":["bobcat"],"upset":["update"],"fantastic":["fantasy"],"volcanic":["volcano"],"inhibit":["exhibit"],"magnetic":["magnet"],"inhabit":["inherit"],
+  "disgusted":["disgust"],"maximum":["maximize"],"minimum":["minimal"]
+};
+
 /* ══════════════════════════════════════════════════════════════════════
    The families.
 
@@ -593,6 +661,7 @@ window.LIST_FAMILIES = [
     order: ["match", "say", "cards", "spell"],
     pages: { say: "initial-blends-game.html" },
     modeConfig: {
+      match: { pairs: CLOSE_PAIRS },
       say: { blend: "start", soundalikes: PATTERN_SOUNDALIKES },
       cards: { soundalikes: PATTERN_SOUNDALIKES },
       // One box, not sound boxes: every letter here is its own sound, so
@@ -619,6 +688,7 @@ window.LIST_FAMILIES = [
     order: ["match", "say", "cards", "spell"],
     pages: { say: "blend-words-game.html" },
     modeConfig: {
+      match: { pairs: CLOSE_PAIRS },
       say: { blend: "end" },
       cards: { soundalikes: PATTERN_SOUNDALIKES },
       spell: { rule: BLENDS_END_RULE }
@@ -741,6 +811,7 @@ window.LIST_FAMILIES = [
     order: ["match", "say", "cards", "spell"],
     config: { highlight: /sh|ch|th|wh|ck/i },
     modeConfig: {
+      match: { pairs: CLOSE_PAIRS },
       say:   { blend: "start", blendLength: 0, soundalikes: PATTERN_SOUNDALIKES },
       cards: { soundalikes: PATTERN_SOUNDALIKES },
       spell: { rule: DIGRAPH_RULE, sentences: DIGRAPH_SENTENCES, boxes: true }
@@ -765,6 +836,7 @@ window.LIST_FAMILIES = [
     // The vowel, the consonant after it and the e: the unit the rule is about.
     config: { highlight: /[aeiou][^aeiou]e$/i },
     modeConfig: {
+      match: { pairs: CLOSE_PAIRS },
       say:   { blend: "start", blendLength: 0, soundalikes: PATTERN_SOUNDALIKES },
       cards: { soundalikes: PATTERN_SOUNDALIKES },
       spell: { rule: SILENT_E_RULE, sentences: SILENT_E_SENTENCES }
@@ -788,6 +860,7 @@ window.LIST_FAMILIES = [
     order: ["match", "say", "cards", "spell"],
     config: { highlight: /ar|or|er|ir|ur/i },
     modeConfig: {
+      match: { pairs: CLOSE_PAIRS },
       say:   { blend: "start", blendLength: 0, soundalikes: PATTERN_SOUNDALIKES },
       cards: { soundalikes: PATTERN_SOUNDALIKES },
       spell: { rule: R_VOWEL_RULE, sentences: R_VOWEL_SENTENCES, boxes: true }
@@ -811,6 +884,7 @@ window.LIST_FAMILIES = [
     order: ["match", "say", "cards", "spell"],
     config: { highlight: /ai|ay|ee|ea|oa|ow/i },
     modeConfig: {
+      match: { pairs: CLOSE_PAIRS },
       say:   { blend: "start", blendLength: 0, soundalikes: PATTERN_SOUNDALIKES },
       cards: { soundalikes: PATTERN_SOUNDALIKES },
       spell: { rule: VOWEL_TEAM_RULE, sentences: VOWEL_TEAM_SENTENCES, boxes: true }
@@ -848,7 +922,7 @@ window.LIST_FAMILIES = [
       // word is solid, one card in three shows it inside its sentence
       // instead of alone. See card-game.js.
       cards: { sentences: OI_OY_SENTENCES, soundalikes: PATTERN_SOUNDALIKES },
-      match: { choices: 6, sentences: OI_OY_SENTENCES }
+      match: { choices: 6, sentences: OI_OY_SENTENCES, pairs: CLOSE_PAIRS }
     },
     lists: [{ n: 1, ids: { say: "oi-oy-read", spell: "oi-oy-spell" }, words: OI_OY_WORDS }]
   },
@@ -876,6 +950,7 @@ window.LIST_FAMILIES = [
     order: ["match", "say", "cards", "spell"],
     config: { highlight: /(?:ing|ed|es|s)$/i },
     modeConfig: {
+      match: { pairs: CLOSE_PAIRS },
       say:   { blend: "start", blendLength: 0, soundalikes: PATTERN_SOUNDALIKES },
       cards: { soundalikes: PATTERN_SOUNDALIKES },
       spell: { rule: ENDINGS_RULE }
@@ -901,6 +976,7 @@ window.LIST_FAMILIES = [
     order: ["split", "match", "say", "cards", "spell"],
     pages: { say: "multisyllable-words-game.html" },
     modeConfig: {
+      match: { pairs: CLOSE_PAIRS },
       say: {
         blend: "start", blendLength: 0,
         // "up set" is upset: see isMatchCore. This list only.
@@ -989,6 +1065,8 @@ window.LIST_FAMILIES = [
       // them: with the Listen toggle on, the cards judge a spoken answer,
       // and no recogniser separates "to" from "two".
       cards: { note: RED_NOTE_CARDS, homophones: RED_HOMOPHONES, soundalikes: RED_SOUNDALIKES, sentences: RED_SENTENCES },
+      // No CLOSE_PAIRS: the red lists already hold their own look-alikes
+      // (would / could / should), which is what Match it shows here.
       match: { note: RED_NOTE_MATCH, choices: 6, homophones: RED_HOMOPHONES, sentences: RED_SENTENCES }
     },
     lists: RED_LISTS.map(function(words, i){ return { n: i + 1, words: words }; })
