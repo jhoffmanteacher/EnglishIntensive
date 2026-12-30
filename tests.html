@@ -5907,6 +5907,18 @@
       try{ localStorage.removeItem(KEY); }catch(e){}
     });
 
+    /* ---- Back can restore a page from memory without running it ---- */
+    guard("a page restored by Back", function(){
+      var P = window.EIPractice._internals, n = 0, was = P.setReload(function(){ n++; });
+      function show(persisted){ window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: persisted })); }
+      try{
+        show(false);
+        eq("an ordinary load does not reload", n, 0);
+        show(true);
+        eq("a page brought back from memory (Back) reloads, so the tiles are current", n, 1);
+      }finally{ P.setReload(was); }
+    });
+
     /* ---- the home page's Play rows: in teaching order inside a sequence only ---- */
     guard("the home page's rows in a sequence", function(){
       var AS = window.EIPractice._internals.appendSections;

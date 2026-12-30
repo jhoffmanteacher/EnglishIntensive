@@ -598,6 +598,15 @@ window.EIPractice = (function(){
     return d;
   }
 
+  /* ── Back ─────────────────────────────────────────────────────────
+     The browser's Back (the Chromebook's Back key) can bring a page back from
+     memory without running it again: the tiles showed the old counts, and a
+     student who had just finished their list still saw it, with no "New list"
+     line, until a reload. So start again. Every student page loads this file;
+     the dashboard, which keeps unsaved edits, does not. */
+  var reloadPage = function(){ location.reload(); };
+  window.addEventListener("pageshow", function(e){ if(e.persisted) reloadPage(); });
+
   /* ── the test student ─────────────────────────────────────────────
      A teacher playing as their test student (store.js, ?as=test) is on
      what looks exactly like a student's page, and it is worth one small
@@ -661,5 +670,7 @@ window.EIPractice = (function(){
            REVIEW_CAP: REVIEW_CAP,
            _internals: { queryList: queryList, pageName: pageName, previewText: previewText,
                          planNotice: planNotice, seenKey: seenKey, appendSections: appendSections, familyTile: familyTile, testBar: testBar,
-                         listFor: listFor, addReviewWords: addReviewWords } };
+                         listFor: listFor, addReviewWords: addReviewWords,
+                         // Swaps what a page brought back by Back does, for a test; returns the old one.
+                         setReload: function(f){ var was = reloadPage; reloadPage = f; return was; } } };
 })();

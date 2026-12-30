@@ -673,6 +673,12 @@ chooser would carry the same title (Multisyllable has a Cards list and a
 Split it list), each tile adds its mode's name. A list id belonging to a
 different page redirects there.
 
+The browser's Back can bring a page back from memory without running it again:
+the tiles showed the old counts, and a student who had just finished their
+list still saw it. So a page restored that way reloads itself (`practice.js`,
+`pageshow` with `persisted`). Every student page loads that file; the
+dashboard, which keeps unsaved edits, does not.
+
 A student in a sequence sees, of the list they are on, only the ways open so
 far (*One way at a time*, under *Sequences*): a new Start row appears at the
 bottom of the tile as each opens (a sequence's tiles list their rows in the
