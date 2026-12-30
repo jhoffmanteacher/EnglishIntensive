@@ -812,7 +812,10 @@ window.GameCore = (function(){
   /* diagnose(heard, target, opts) -> null when they match, else
        { kind, span:[start,end], heard, message }
      opts is what Say It already knows about the list: { atStart,
-     blendLength, soundSeq, highlight }. */
+     blendLength, soundSeq, highlight }. `typed: true` says `heard` is what
+     the student typed (Spell it's sound boxes), not what a mic heard. Rule 0
+     and IRREGULAR_HEARD are about reading out loud and are skipped: "fear"
+     typed for "far" is a wrong vowel, not a word to read slowly. */
   function diagnose(heard, target, opts){
     opts = opts || {};
     var word = String(target == null ? "" : target);
@@ -849,7 +852,7 @@ window.GameCore = (function(){
 
     // 0. The word, with an ending added. First, or rules 1 and 3 would
     //    blame the blend or the vowel for it.
-    var ending = addedEnding(best, normalize(word));
+    var ending = opts.typed ? "" : addedEnding(best, normalize(word));
     if(ending){
       var tail = out("extra", spanOf(spans.length - 1));
       tail.message = "You added an ending: " + ending;
@@ -878,7 +881,7 @@ window.GameCore = (function(){
     }
 
     // The sounds of an irregular word can't be compared (IRREGULAR_HEARD).
-    if(has(IRREGULAR_HEARD, best)) return out("other", [0, word.length]);
+    if(!opts.typed && has(IRREGULAR_HEARD, best)) return out("other", [0, word.length]);
 
     // 3-6. The first thing the alignment disagrees about.
     var ops = phoneticAlign(hPh, tPh), o;

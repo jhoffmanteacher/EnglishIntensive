@@ -402,6 +402,13 @@
   });
   eq("diagnose: ...but the blend being practised is still named first", dg("they","sled",D_START).kind, "blend");
   eq("diagnose: ...and so is a missing target sound", dg("they","coin",D_OY).kind, "sound");
+  // `typed` (Spell it's boxes): the two rules about reading out loud are off.
+  [["far","fear","vowel / Check the vowel: ar","other / Read it slowly, left to right"],
+   ["boy","boys","extra / That's one sound too many","extra / You added an ending: s"]].forEach(function(e){
+    function said(typed){ var d = dg(e[1], e[0], { atStart:true, blendLength:0, typed:typed }); return d.kind + " / " + d.message; }
+    eq("diagnose: " + e[1] + " typed for " + e[0] + " is judged as spelling", said(true), e[2]);
+    eq("diagnose: ...the same pair heard by a mic", said(false), e[3]);
+  });
 
   // ---- Regular accepts sound-alikes, Challenge does not ----
   eq("crab <- krab, Regular", match("krab","crab",1,START), true);
@@ -11316,6 +11323,13 @@
       t.eq("only the first box red: it doesn't land in a full green one", on(), "sbox0");
     });
 
+    // The box hint judges typing: moth typed "both" is a wrong letter, not a word to read slowly.
+    engineTest("spell box hint", window.SpellGame, { words: ["moth"], boxes: true }, function(t){
+      ["b","o","th"].forEach(function(v, i){ t.q("#sbox" + i).value = v; });
+      t.click("#btnCheck"); t.tick(700); t.click("#btnCheck");
+      t.eq("names the wrong sound", (t.q("#uiMsg").querySelector(".dxmsg") || {}).textContent, "Listen to the m sound");
+    });
+
     /* One press, one try. A double press on Enter or Check, and a held
        Enter, sent the same answer twice and showed the word to a student
        who never got a second try. */
@@ -11541,9 +11555,9 @@
           // Answers when the test says so, as getUserMedia does.
           enable: function(){ mic.enables++; return { then: function(fn){ mic.ready = function(){ mic.armed = true; fn(true); }; } }; },
           available: function(){ return mic.armed; },
-          start: function(){ mic.starts++; },
+          start: function(){ mic.starts++; mic.recording = true; },
           stop: function(){ return { then: function(){} }; },
-          drop: function(){}, release: function(){}, play: function(){}
+          drop: function(){ mic.recording = false; }, release: function(){}, play: function(){}
         };
       };
       try{ engineTest(cfg.name, window.CardGame, cfg, function(t){ body(t, mic); }); }
@@ -11566,6 +11580,12 @@
       t.click("#btnFlip");
       mic.ready();
       t.eq("ready after the flip: that card isn't recorded", mic.starts, 0);
+    });
+    withMic({ name: "cards, ended face down", words: ["cat","dog"], listen: true }, function(t, mic){
+      mic.ready();
+      t.eq("the card up is being recorded", mic.recording, true);
+      t.click("#btnQuit");
+      t.eq("End practice stops the recorder", mic.recording, false);
     });
     withMic({ name: "cards, Listen off", words: ["cat","dog"] }, function(t, mic){
       t.eq("a student who never turned Listen on is asked for nothing", mic.enables + " " + mic.listens, "0 0");
@@ -12236,6 +12256,17 @@
       t.eq("back: listening again", !!mic.live(), true);
       t.click("#btnQuit");
       t.eq("ending on word 1 is not a mic problem", t.text("#uiTitle") + "|" + t.text("#uiSummary"), "Good practice!|");
+    });
+
+    // One minute's Skip too: a double click, or a held Space, is one word.
+    micTest("one minute skip", window.FluencyGame, { words: ["cat","dog","pig","sun"] }, function(t){
+      function click(n){ t.q("#btnSkip").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: n })); }
+      click(1); click(2);
+      t.eq("one double click skips one word", t.text("#uiWrong"), "1");
+      if(document.activeElement) document.activeElement.blur();   // Space on the page, not on a button
+      t.key(" "); t.key(" ", true); t.key(" ", true);
+      t.eq("a held Space skips one word", t.text("#uiWrong"), "2");
+      t.click("#btnDone");
     });
 
     var plays = { n: 0 };

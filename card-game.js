@@ -1360,6 +1360,8 @@ window.CardGame = (function(){
       // The round is over; the mic has no business staying open on the
       // end screen. It comes back with the next card.
       if(window.EIListen) window.EIListen.stop();
+      // Nor the recorder: a round can end on a card still face down.
+      if(selfRec) selfRec.drop();
       busy = false;
       waiting = false;
       if(window.speechSynthesis){ try{ window.speechSynthesis.cancel(); }catch(e){} }

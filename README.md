@@ -2143,6 +2143,10 @@ wrong. **A common irregular word** heard (*great*, *one*, *they*, *both*,
 from a list word whose real sounds differ from `phonemes()`; a word left off it
 only means the old hint. Neither changes what counts as right.
 
+Spell it's sound boxes call `diagnose()` on what the student typed, with
+`typed: true`, which skips both: they are about reading out loud. "fear" typed
+for **far** is a wrong vowel, not a word to read slowly.
+
 It is built on `phonemeSpans()`, which is `phonemes()` with the letters kept:
 each sound carries the slice of the word that spells it, so the reveal can
 light up **cr** rather than say "the second phoneme". Silent letters fold
@@ -2225,11 +2229,11 @@ said right (and, only then, confetti). A round ended before anything was tried
 has no summary line (it read "0 of 0 words (0%)"). The scoring math is a pure
 function (`Core.pointsFor()` in `game-core.js`) covered by `tests.html`.
 
-**One press of Skip is one skip**, in every activity that has Skip but One
-minute (`Core.onePress`, registered on the button before the engine's own
-listener): the second click of a double click, and the repeats of a held
-Enter, used to skip the next word too and store it as a miss though nobody had
-seen it.
+**One press of Skip is one skip**, in every activity that has Skip
+(`Core.onePress`, registered on the button before the engine's own listener):
+the second click of a double click, and the repeats of a held Enter, used to
+skip the next word too and store it as a miss though nobody had seen it. In
+One minute, where Space skips, a held Space skips one word.
 
 ### Correct/wrong feedback
 
@@ -2958,17 +2962,19 @@ finished), so the student's own voice from the speakers is never judged. A
 new card stops it.
 
 **In memory only.** The clip is a blob URL, alive only while its card is on
-screen and revoked when the next arrives. Nothing is stored or uploaded: a
-recording of a fifteen-year-old struggling to read is not a thing to keep,
-and the moment it is kept somebody has to decide who may hear it.
+screen and revoked when the next arrives, or when the round ends (which also
+stops a recording still running). Nothing is stored or uploaded: a recording
+of a fifteen-year-old struggling to read is not a thing to keep, and the
+moment it is kept somebody has to decide who may hear it.
 
 Feature-detected (`MediaRecorder`), and only enabled where the microphone
-prompt has already been answered — after Say It's mic check, when the cards'
+prompt has already been answered: after Say It's mic check, when the cards'
 Listen toggle is switched on, or as a cards round starts with Listen left on
 from last time. The stream arrives a moment after the first word is up, so
-that word's recording starts then (a card only if it is still face down). It
-never causes a prompt of its own: a student who never turned Listen on is not
-asked, and where there is no permission the button never appears.
+that word's recording starts then (on the cards, only if the card is still
+face down). It never causes a prompt of its own: a student who never turned
+Listen on is not asked, and where there is no permission the button never
+appears.
 
 ## Adaptive practice
 

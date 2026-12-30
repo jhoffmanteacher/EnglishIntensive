@@ -817,7 +817,8 @@ window.SpellGame = (function(){
       var boxHint = "";
       if(BOXES && badBoxes.length === 1){
         var dx = Core.diagnose(typedRaw, target, {
-          atStart: true, blendLength: 0, soundSeq: null, highlight: highlightRe
+          atStart: true, blendLength: 0, soundSeq: null, highlight: highlightRe,
+          typed: true
         });
         if(dx) boxHint = dx.message;
       }
