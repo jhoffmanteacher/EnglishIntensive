@@ -983,6 +983,14 @@ wording. The rules:
 
 A word on two lists has one entry. A word with no entry simply shows nothing.
 
+**Recorded, not played yet.** Every meaning is also an mp3 in the site's
+Kokoro voice, `audio/meanings/<slug>.mp3` with a `manifest.json`, but the site
+does not play them yet: the speaker button still uses the browser's voice. A
+clip is named for its text, not its word (lower case, accents off, hyphens),
+so an edited meaning finds no file instead of playing the old recording; after
+adding or changing one, run `python tools/kokoro-meanings/build.py --missing`
+(set-up and check: `tools/kokoro-meanings/README.md`).
+
 **The test.** `tests.html` fails on a real word with no meaning, an entry for
 a word that is on no such list, a word written twice, and a text that is
 empty, untrimmed, has angle brackets or runs past 12 words. It also runs the
