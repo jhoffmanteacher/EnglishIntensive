@@ -16,11 +16,15 @@ if [ -z "$CHROME" ]; then
   done
 fi
 PORT="${PORT:-8000}"
-GAMES="say say-red say-nonsense say-nonsense-keys say-nonsense-quiet nomic-say-nonsense nomic-control say-accept say-accept-not say-join say-red-island say-red-alike say-red-reveal say-ending-reveal say-back say-back-miss say-back-quiet say-noise say-quiet say-late say-net say-nomic say-skip say-skip-missed say-hear-help spell spell-multi spell-multi-right spell-blends spell-red spell-red-contraction cards cards-heart-tap cards-nonsense cards-listen cards-red-spell cards-red-spell-quiet cards-keys split split-end split-hold split-hold-press split-hold-skip split-hold-space split-hold-quit split-hold-again split-hold-leave split-right match match-say fluency fluency-revision fluency-skip fluency-net fluency-silent fluency-saved fluency-nonsense-quiet fluency-nomic blendit blendit-lights blendit-retry blendit-retry-fail blendit-nonsense blendit-nonsense-again nomic-blendit-nonsense blendit-nomic blendit-skip say-again-chunks say-again-chunks-all cards-comeback-chunks say-again-chunks-review cards-review-chunks blendit-again blendit-again-reveal"
+GAMES="say say-red say-nonsense say-nonsense-keys say-nonsense-quiet nomic-say-nonsense nomic-control say-accept say-accept-not say-join say-red-island say-red-alike say-red-reveal say-ending-reveal say-back say-back-miss say-back-quiet say-noise say-quiet say-late say-net say-nomic say-skip say-skip-missed say-hear-help spell spell-multi spell-multi-right spell-blends spell-red spell-red-contraction cards cards-heart-tap cards-nonsense cards-listen cards-red-spell cards-red-spell-quiet cards-keys split split-end split-hold split-hold-press split-hold-skip split-hold-space split-hold-quit split-hold-again split-hold-leave split-right match match-say fluency fluency-revision fluency-skip fluency-net fluency-silent fluency-saved fluency-nonsense-quiet fluency-nomic blendit blendit-lights blendit-retry blendit-retry-fail blendit-nonsense blendit-nonsense-again nomic-blendit-nonsense blendit-nomic blendit-skip say-again-chunks say-again-chunks-all cards-comeback-chunks say-again-chunks-review cards-review-chunks blendit-again blendit-again-reveal say-word say-word-notyet say-word-cancel say-word-again say-word-missing cards-word cards-word-cancel cards-word-speed cards-word-missing blendit-word blendit-word-cancel blendit-word-missing"
 fail=0
 for g in $GAMES; do
+  # The word-recording cases run the real players, with the engines' own
+  # gaps between sounds (Blend it: about 3 s a card), so they need longer.
+  budget=4000
+  case "$g" in *-word|*-word-*) budget=40000 ;; esac
   out=$("$CHROME" --headless=new --disable-gpu --no-sandbox --enable-logging=stderr --v=1 \
-        --virtual-time-budget=4000 --dump-dom "http://localhost:$PORT/tools/boot-check.html?g=$g" 2>/tmp/ei-boot-$g.txt)
+        --virtual-time-budget=$budget --dump-dom "http://localhost:$PORT/tools/boot-check.html?g=$g" 2>/tmp/ei-boot-$g.txt)
   title=$(printf '%s' "$out" | grep -o '<title>[^<]*' | sed 's/<title>//')
   bad=$(grep -E 'Uncaught|Refused to' /tmp/ei-boot-$g.txt | grep -v favicon | head -3)
   if [ "${title#ok}" = "$title" ] || [ -n "$bad" ]; then
@@ -29,19 +33,28 @@ for g in $GAMES; do
     fail=1
   fi
 done
-# The phoneme clips are real. phonemeAudio() believes the manifest, so an
-# empty file plays as a gap in the word: R.mp3 and J.mp3 once shipped as
-# 331 bytes of silence each and Blend it said "crab" as /k/ /a/ /b/. A
+# The clips are real. phonemeAudio() and wordAudio() believe their
+# manifests, so an empty file plays as a gap: R.mp3 and J.mp3 once shipped
+# as 331 bytes of silence each and Blend it said "crab" as /k/ /a/ /b/. A
 # clip with sound in it is over a kilobyte; an empty MP3 frame is not.
 # (tools/make-phonemes.sh checks the loudness itself when it builds them.)
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-for f in "$ROOT"/audio/ph/*.mp3; do
-  [ -e "$f" ] || { echo "--- clips: none found in audio/ph"; fail=1; break; }
-  n=$(wc -c < "$f" | tr -d ' ')
-  if [ "$n" -lt 800 ]; then
-    echo "--- clips: $(basename "$f") is $n bytes — that is silence, not a sound"
-    fail=1
-  fi
+for dir in audio/ph audio/words; do
+  for f in "$ROOT/$dir"/*.mp3; do
+    [ -e "$f" ] || { echo "--- clips: none found in $dir"; fail=1; break; }
+    n=$(wc -c < "$f" | tr -d ' ')
+    if [ "$n" -lt 800 ]; then
+      echo "--- clips: $dir/$(basename "$f") is $n bytes — that is silence, not a sound"
+      fail=1
+    fi
+  done
+done
+# Every word the manifest lists has its file: a listed word with none is
+# offered to a student and then says nothing.
+listed=$(python3 -I -c 'import json,sys; print(" ".join(json.load(open(sys.argv[1]))["words"]))' "$ROOT/audio/words/manifest.json" 2>/dev/null)
+[ -n "$listed" ] || { echo "--- clips: no word list in audio/words/manifest.json"; fail=1; }
+for w in $listed; do
+  [ -f "$ROOT/audio/words/$w.mp3" ] || { echo "--- clips: the manifest lists $w, and audio/words/$w.mp3 is missing"; fail=1; }
 done
 [ $fail = 0 ] && echo "engines ok: $GAMES"
 exit 0

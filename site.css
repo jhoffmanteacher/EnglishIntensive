@@ -138,9 +138,11 @@ html.view-cream .gap:not(.on):not(.want):not(.miss):hover{background:rgba(138,94
   transition:background .12s ease, color .12s ease;
 }
 .tapbit:hover{background:rgba(255,201,77,.16);color:var(--accent)}
-.tapbit.playing{background:var(--accent-fill);color:#1a1206}
+.tapbit.playing,
+.tapword.saying .tapbit{background:var(--accent-fill);color:#1a1206}
 /* A red letter in it would be red on gold. It keeps its underline. */
-.tapbit.playing .heart{color:inherit}
+.tapbit.playing .heart,
+.tapword.saying .heart{color:inherit}
 .tapsep{color:var(--muted);font-weight:400;margin:0 .02em}
 .taphint{color:var(--muted);font-size:14px;margin-top:8px}
 

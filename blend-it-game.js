@@ -31,6 +31,12 @@
  * words, so on a made-up one it scored a right reading and a wrong one
  * alike; see `selfCheck` in word-lists.js for the measurement. The
  * listening code below stays for any list that is judged by ear.
+ *
+ * With cfg.wordClips too (the same list, 2026-12-30) there is a recording
+ * of each word (GameCore.wordAudio; the synthesiser would say "verb" for
+ * "vab"). It plays only after the student has had their go: at Check, after
+ * the sounds, on Hear it again / H, and once more on Not yet. Before Check,
+ * Sounds again plays the sounds and never the word.
  */
 window.BlendItGame = (function(){
   "use strict";
@@ -99,7 +105,7 @@ window.BlendItGame = (function(){
         <li>Put on <b>headphones</b>.</li>
         <li>Listen to the <b>sounds</b>.</li>
         <li>Say the <b>whole word</b> out loud.</li>
-        <li>Press <b>Check</b>. Then click <b>Got it</b> or <b>Not yet</b>.</li>` : `
+        <li>Press <b>Check</b>${cfg.wordClips ? " to hear the word" : ""}. Then click <b>Got it</b> or <b>Not yet</b>.</li>` : `
         <li>Put on <b>headphones with a mic</b>.</li>
         <li>Click <b>Allow</b> for the mic.</li>
         <li>Listen to the <b>sounds</b>.</li>
@@ -157,7 +163,8 @@ window.BlendItGame = (function(){
     </div>
 
     <div class="toolbar">
-      <button class="btn ghost" id="btnHear">${Core.icon("volume-2")}Sounds again <span class="kbd">H</span></button>
+      <button class="btn ghost" id="btnHear">${Core.icon("volume-2")}Sounds again <span class="kbd">H</span></button>${cfg.wordClips ? `
+      <button class="btn ghost" id="btnWord" type="button" style="display:none">${Core.icon("volume-2")}Hear it again <span class="kbd">H</span></button>` : ""}
       <button class="btn ghost" id="btnSkip">Skip ▸</button>
       <button class="btn ghost" id="btnQuit">End practice</button>
     </div>
@@ -194,6 +201,8 @@ window.BlendItGame = (function(){
        behind this one flag, so no later edit can open a recogniser on a
        list the student checks themselves. */
     var SELF_CHECK = !!cfg.selfCheck;
+    // The recordings of the words (header). Read only in a self-check.
+    var WORD_CLIPS = SELF_CHECK && !!cfg.wordClips;
     // The one calm progress track every game shares (GameCore.progress).
     var prog = Core.progress();
 
@@ -206,6 +215,7 @@ window.BlendItGame = (function(){
       intro: cfg.intro || "Hear the sounds, then say the word.",
       note: cfg.note || "",
       selfCheck: SELF_CHECK,
+      wordClips: WORD_CLIPS,
       progress: prog.markup()
     });
     // The Reading view panel is markup the core supplied; the core wires it.
@@ -244,6 +254,29 @@ window.BlendItGame = (function(){
     var unheard = 0;
     var audio = null;                 // the clip player, or null
     var snd = Core.sounds({ onPlay: function(ms){ holdMic(ms + 120); } });
+
+    /* ---------------- the word recordings ---------------- */
+    var wAudio = null;                // the word player, or null
+    var revealed = false;             // the word on screen has been shown and said
+    // Asked for again at each new card until it answers.
+    function loadWords(){
+      if(!WORD_CLIPS || wAudio) return;
+      Core.wordAudio().then(function(p){
+        if(!p) return;
+        wAudio = p;
+        if(playingNow()) p.load(queue[idx]);
+      });
+    }
+    function hasClip(word){ return !!(wAudio && wAudio.has(word)); }
+    // Stop whatever this card has playing or waiting to play.
+    function hush(){
+      if(!WORD_CLIPS) return;
+      if(wAudio) wAudio.cancel();
+      if(audio) audio.cancel();
+    }
+    function hearWord(){
+      if(revealed && playingNow() && hasClip(queue[idx])) wAudio.play(queue[idx]);
+    }
 
     /* ---------------- the sounds ---------------- */
     function spansOf(word){ return Core.phonemeSpans(word); }
@@ -334,6 +367,8 @@ window.BlendItGame = (function(){
         $("btnCheck").style.display = ""; $("btnCheck").disabled = true;
         $("btnGot").style.display = "none"; $("btnMiss").style.display = "none";
         $("btnHear").style.display = "";
+        revealed = false;
+        if($("btnWord")) $("btnWord").style.display = "none";
         $("uiMicState").textContent = "Wait for the sounds.";
       }
       $("uiWord").innerHTML = "";
@@ -378,6 +413,9 @@ window.BlendItGame = (function(){
       $("wordCard").className = "wordcard";
       $("uiWord").className = "revealword";
       answered = false;
+      hush();       // the last card's word must not be heard over this one
+      if(wAudio) wAudio.load(queue[idx]);
+      else loadWords();
       promptWord();
     }
 
@@ -441,10 +479,10 @@ window.BlendItGame = (function(){
 
     /* ---------------- self-check ----------------
        Check: the sounds once more, slowly, with the letters lit as each
-       one plays (the same reveal a second miss gets), then the word, then
-       the two ratings. The rating buttons wait for the sounds to end, so
-       a rating can never move the game on while the old word's letters
-       are still being lit.
+       one plays (the same reveal a second miss gets), then the word, shown
+       and (with a recording) said, then the two ratings. The rating buttons
+       wait for all of it, so a rating can never move the game on while the
+       old word's letters are still being lit.
 
        The focus goes to the row, not to "Got it": Space, the key that just
        checked the card, would otherwise be a click on it, and Space-Space
@@ -467,19 +505,30 @@ window.BlendItGame = (function(){
       playSounds(word, SLOW_GAP, true).then(function(){
         if(!sameRound(r) || queue[idx] !== word) return;
         $("uiWord").textContent = word;
-        $("uiHint").textContent = "Did you say it right?";
-        $("uiMicState").innerHTML = "Press <kbd>1</kbd> if you got it, <kbd>2</kbd> if you didn't.";
-        $("btnGot").style.display = "";
-        $("btnMiss").style.display = "";
-        busy = false;
-        $("rateRow").focus();
+        if(!hasClip(word)){ askRating(); return; }
+        wAudio.play(word).then(function(){
+          if(!sameRound(r) || queue[idx] !== word) return;
+          revealed = true;
+          $("btnWord").style.display = "";
+          askRating();
+        });
       });
+    }
+
+    function askRating(){
+      $("uiHint").textContent = "Did you say it right?";
+      $("uiMicState").innerHTML = "Press <kbd>1</kbd> if you got it, <kbd>2</kbd> if you didn't.";
+      $("btnGot").style.display = "";
+      $("btnMiss").style.display = "";
+      busy = false;
+      $("rateRow").focus();
     }
 
     function selfRate(gotIt){
       if(!SELF_CHECK || busy || !checked || answered) return;
       busy = true;
       answered = true;
+      hush();       // rating cuts the word off
       var word = queue[idx], r = round;
       report(word, gotIt, 0);
       if(gotIt){
@@ -515,7 +564,11 @@ window.BlendItGame = (function(){
         $("uiMic").innerHTML = "<b>That one comes back.</b> Say it once more.";
         Core.popup($("popup"), "✗", "var(--bad)");
         snd.bad();
-        setTimeout(function(){ if(!sameRound(r)) return; busy = false; next(); }, 1600);
+        // With a recording: the word once more, after the beep (it runs
+        // 340 ms), and a second longer to say it back.
+        var heard = hasClip(word);
+        if(heard) wAudio.play(word, 350);
+        setTimeout(function(){ if(!sameRound(r)) return; busy = false; next(); }, heard ? 2600 : 1600);
       }
     }
 
@@ -569,6 +622,7 @@ window.BlendItGame = (function(){
       stopListening();
       // Sound clips would otherwise keep playing over the end screen.
       if(audio) audio.cancel();
+      hush();
       show("s-end");
       // Words the mic never had a chance at are not part of the round.
       var total = queue.length - unheard;
@@ -927,6 +981,7 @@ window.BlendItGame = (function(){
       });
     }
     loadClips(0);
+    loadWords();
 
     if(!window.speechSynthesis) $("btnDirections").disabled = true;
     else $("btnDirections").addEventListener("click", function(){ sayParts(Core.directionParts($("s-start"))); });
@@ -940,6 +995,7 @@ window.BlendItGame = (function(){
       $("btnCheck").addEventListener("click", selfCheck);
       $("btnGot").addEventListener("click", function(){ selfRate(true); });
       $("btnMiss").addEventListener("click", function(){ selfRate(false); });
+      if($("btnWord")) $("btnWord").addEventListener("click", hearWord);
     }
     $("btnHear").addEventListener("click", function(){
       if(!playingNow() || busy || checked) return;
@@ -982,7 +1038,11 @@ window.BlendItGame = (function(){
           selfCheck();
         } else if(checked && e.key === "1"){ e.preventDefault(); selfRate(true); }
         else if(checked && e.key === "2"){ e.preventDefault(); selfRate(false); }
-        else if((e.key === "h" || e.key === "H") && !onButton){ e.preventDefault(); if(!busy && !checked) playSounds(queue[idx], SLOW_GAP, false); }
+        else if(e.key === "h" || e.key === "H"){
+          e.preventDefault();
+          if(revealed) hearWord();      // after Check: the word
+          else if(!onButton && !busy && !checked) playSounds(queue[idx], SLOW_GAP, false);
+        }
         return;
       }
       if(e.target && e.target.tagName === "BUTTON") return;
@@ -994,6 +1054,7 @@ window.BlendItGame = (function(){
       micOn = false;
       stopMicLoop(); stopListening(); stopMicCheck();
       if(audio) audio.cancel();
+      hush();
       if(window.speechSynthesis){ try{ window.speechSynthesis.cancel(); }catch(e){} }
     });
   }
