@@ -395,9 +395,15 @@
       }
       students = [];
       var teachers = knownTeachers();
+      /* A teacher taken off the site is no longer a known teacher, but their
+         test student's practice is still theirs and no student. Its
+         assignment says what it is, and neither upkeep job touches it. */
+      var testUids = {};
+      snaps[1].forEach(function(doc){ if((doc.data() || {}).test === true) testUids[doc.id] = true; });
       snaps[0].forEach(function(doc){
         var d = doc.data() || {};
         if(d.email && teachers[low(d.email)]) return;
+        if(testUids[doc.id]) return;
         var st = stampData(d); st.id = doc.id; st.email = asText(d.email);
         raw.students.push(st);
         students.push({
@@ -425,13 +431,13 @@
       assignments = {};
       snaps[1].forEach(function(doc){
         assignments[doc.id] = doc.data() || {};
-        raw.assignments[doc.id] = stampData(assignments[doc.id]);
+        if(!testUids[doc.id]) raw.assignments[doc.id] = stampData(assignments[doc.id]);
       });
       testStudent = buildTestStudent(meUid, assignments[meUid], snaps[7] && snaps[7].exists ? snaps[7].data() : null);
       notes = {};
       snaps[3].forEach(function(doc){
         notes[doc.id] = doc.data() || {};
-        raw.notes[doc.id] = stampData(notes[doc.id]);
+        if(!testUids[doc.id]) raw.notes[doc.id] = stampData(notes[doc.id]);
       });
       roster = {};
       rosterReadable = !!snaps[4];

@@ -3655,6 +3655,11 @@ assignment already, so adding never clobbers one). `buildTestStudent()`
 turns that doc and the teacher's own student doc into a student; the
 dashboard names it *Test student* whatever the account is called.
 
+A teacher taken off the site is no longer in `knownTeachers()`, so their
+record would turn up as a student. `loadAll()` therefore also skips any
+record whose assignment is marked `test`, and neither upkeep job (migration,
+self-heal) is given it.
+
 **It is in no list.** It is not in `students` or `everyone`, and every
 count, table, class filter, Trouble spots, both CSVs and each class's size
 are made from those two, so none of them can include it and none had to be

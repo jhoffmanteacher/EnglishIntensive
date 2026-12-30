@@ -10277,6 +10277,24 @@
       });
     });
 
+    /* A teacher taken off the site: their address is no longer a teacher's,
+       and their test student is told apart by its assignment alone. */
+    guardA("a removed teacher's test student is not a student", function(){
+      T.feed({ me: ME, meUid: MEUID, admin: true, students: [], classes: {} });
+      var d = netData();
+      d.students.x9 = { email: "gone@seq.org", name: "Gone Teacher", classId: "c3", teachers: [ME] };
+      d.assignments.x9 = { test: true, classId: "c3", teachers: [ME] };
+      d.students.x8 = { email: "also@seq.org", name: "Also Gone" };
+      d.assignments.x8 = { test: true };
+      var db = netDb(d); useDb(db);
+      return T.loadAll().then(function(){
+        eq("neither test record is listed", T.studentUids().filter(function(u){ return /x[89]/.test(u); }).join(), "");
+        eq("…the real student is", T.studentUids().indexOf("u1") !== -1, true);
+        eq("…and the upkeep makes no class or roster row for them",
+           Object.keys(db.data.classes).join() + " " + Object.keys(db.data.roster).filter(function(e){ return /gone|also/.test(e); }).join(), "c3 ");
+      });
+    });
+
     /* The upkeep's own reload. `links` is read by loadAll alone, so dropping
        its second read lets the first load and the write through. */
     function secondReadDrops(){ var n = 0; return function(p){ return p === "links" && ++n > 1 ? "unavailable" : ""; }; }
