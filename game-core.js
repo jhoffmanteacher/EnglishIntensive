@@ -1330,6 +1330,36 @@ window.GameCore = (function(){
     });
   }
 
+  /* A piece's sounds, with the piece lit (.playing) while they play, then
+     `done(ok)`. A play that is cut off resolves false at once, so the light
+     goes out with the sound; but a second press of the same piece is a newer
+     play of it, and the light is then that one's. */
+  function playLit(player, el, tokens, gap, done){
+    var run = el.litRun = (el.litRun || 0) + 1;
+    el.classList.add("playing");
+    return player.play(tokens, gap).then(function(ok){
+      if(el.litRun === run) el.classList.remove("playing");
+      if(done) done(ok);
+      return ok;
+    });
+  }
+
+  /* ---------------- one speaker for the recorded clips ----------------
+     Phoneme clips and whole-word clips (wordAudio, below) share it: a new
+     play() of either, or either one's cancel(), ends whatever was on, at
+     once. `clipRun` is the run now wanted, and a phoneme chain that finds
+     it has moved on stops. `stopClipNow` pauses the clip that is on and
+     settles its promise; each player sets it while it has one. Nothing is
+     left to run out: a word is the student's answer key, and it must not
+     start on top of a sound. */
+  var clipRun = 0;
+  var stopClipNow = null;
+  function newClipRun(){
+    clipRun++;
+    if(stopClipNow){ var stop = stopClipNow; stopClipNow = null; stop(); }
+    return clipRun;
+  }
+
   /* ---------------- phoneme clips ----------------
      A synthesiser will not say an isolated /b/. Asked for one it says
      "buh", which is the single most common thing a struggling reader has
@@ -1383,7 +1413,6 @@ window.GameCore = (function(){
       if(!list.length) return null;
       var ext = "." + String((m && m.format) || "mp3");
       var cache = {};
-      var generation = 0;
 
       function clip(token){
         if(!cache[token]){
@@ -1409,8 +1438,10 @@ window.GameCore = (function(){
 
          `onClip(i, token)`, if given, is called as each clip starts.
 
-         A new call cancels the one before it. Two overlapping reads of a
-         word is not a slower version of one read; it is noise. */
+         A new call cancels the one before it, a word clip's too: the sound
+         that is on is paused and that call resolves false at once. Two
+         overlapping reads of a word is not a slower version of one read;
+         it is noise. */
       function play(tokens, gapMs, onClip){
         // `want` keeps each clip's place in the full expanded list, so
         // onClip(i, token) means the same thing whether or not a file
@@ -1419,43 +1450,69 @@ window.GameCore = (function(){
         var want = expandPhonemes([].concat(tokens)).map(function(t, i){
           return { t: t, i: i };
         }).filter(function(c){ return have[c.t]; });
-        var mine = ++generation;
+        var mine = newClipRun();
         var gap = typeof gapMs === "number" ? gapMs : 300;
         return want.reduce(function(chain, c){
           var token = c.t;
           return chain.then(function(){
-            if(mine !== generation) return null;
+            if(mine !== clipRun) return null;
             return new Promise(function(resolve){
               var a = clip(token);
-              var done = false;
-              function finish(){
-                if(done) return;
-                done = true;
+              var over = false, limit = null, rest = null;
+              // The gap is sat out, or there is none to sit: on to the next.
+              function next(){
+                if(stopClipNow === stop) stopClipNow = null;
+                resolve();
+              }
+              // Done with this clip. Its element is kept for the next time
+              // this sound plays, so no handler or timer of ours stays on it.
+              function close(){
+                over = true;
+                clearTimeout(limit);
                 a.onended = a.onerror = null;
-                setTimeout(resolve, gap);
+              }
+              function finish(){
+                if(over) return;
+                close();
+                rest = setTimeout(next, gap);
+              }
+              // A new run: quiet at once, and no gap to sit through.
+              function stop(){
+                if(!over){ close(); try{ a.pause(); }catch(e){} }
+                clearTimeout(rest);
+                next();
+              }
+              // A clip that never fires ended (a tab that lost focus mid
+              // word) must not leave the caller's mic shut forever. Paused
+              // too, so one still loading can't sound over what comes next.
+              function giveUp(){
+                if(over) return;
+                try{ a.pause(); }catch(e){}
+                finish();
               }
               a.onended = finish;
               a.onerror = finish;
+              stopClipNow = stop;
               // Fires as each clip starts, so a caller can light a dot or a
               // letter with the sound itself instead of guessing from a
               // timer. A throw in it must not stop the sounds.
               if(typeof onClip === "function"){
                 try{ onClip(c.i, token); }catch(e){}
               }
+              if(over) return;      // onClip started something else
               try{
                 a.currentTime = 0;
                 var p = a.play();
+                // (pause() also rejects a pending play(): finish() is over by then.)
                 if(p && p.catch) p.catch(finish);
               }catch(e){ finish(); return; }
-              // A clip that never fires ended (a tab that lost focus mid
-              // word) must not leave the caller's mic shut forever.
-              setTimeout(finish, 1400);
+              limit = setTimeout(giveUp, 1400);
             });
           });
-        }, Promise.resolve()).then(function(){ return mine === generation; });
+        }, Promise.resolve()).then(function(){ return mine === clipRun; });
       }
 
-      function cancel(){ generation++; }
+      function cancel(){ newClipRun(); }
 
       // Roughly how long play() will take, for a caller that has to hold
       // a microphone shut before the promise can tell it anything.
@@ -1479,6 +1536,103 @@ window.GameCore = (function(){
       return null;
     });
     return phAudioPromise;
+  }
+
+  /* ---------------- word clips ----------------
+     Whole words the synthesiser can't say. Asked for "vab" it says "verb",
+     so the Nonsense list's words are recordings in the site's natural
+     voice: audio/words/<word>.mp3, listed in audio/words/manifest.json
+     (made by tools/kokoro-words/). The engines play one only after the
+     student has tried the word (README.md, "Word clips").
+
+     Built like phonemeAudio(): the manifest is fetched once per page, and
+     wordAudio() resolves to a player, or to null when there is none, which
+     hides everything that would use it. A failed fetch is forgotten after
+     a few seconds. The manifest comes through the browser's ordinary
+     cache, never "force-cache": a stale copy would hide words that have
+     been added since. */
+  var WORD_DIR = "audio/words/";
+  var WORD_MAX_MS = 5000;      // clips are under 1.6 s; one that never ends must not hang a caller
+  var wordAudioPromise = null;
+
+  function wordAudio(){
+    if(wordAudioPromise) return wordAudioPromise;
+    wordAudioPromise = (window.fetch
+      ? window.fetch(WORD_DIR + "manifest.json")
+          .then(function(r){ if(!r.ok) throw new Error("no manifest"); return r.json(); })
+      : Promise.reject(new Error("no fetch"))
+    ).then(function(m){
+      var list = (m && m.words) || [];
+      if(!list.length) return null;
+      var have = {};
+      list.forEach(function(w){ have[w] = true; });
+      var ext = "." + String(m.format || "mp3");
+      var cache = {};
+
+      function has(word){ return Object.prototype.hasOwnProperty.call(have, word); }
+      function clip(word){
+        if(!cache[word]){
+          var a = new Audio(WORD_DIR + encodeURIComponent(word) + ext);
+          a.preload = "auto";
+          cache[word] = a;
+        }
+        return cache[word];
+      }
+      // Fetch a word's clip ahead of time, so it plays without a lag.
+      function load(word){ if(has(word)) clip(word); }
+
+      /* Say the word after `delayMs` (to let a beep finish). Resolves true
+         when the clip ran its course, false when something cut it off or
+         there was nothing to play. The delay lives in here so that a
+         cancel() during it stops the word too: no caller is left holding a
+         timer that could fire on a later card. */
+      function play(word, delayMs){
+        newClipRun();
+        if(!has(word)) return Promise.resolve(false);
+        return new Promise(function(resolve){
+          var a = null, wait = null, limit = null, done = false;
+          function end(ran){
+            if(done) return;
+            done = true;
+            clearTimeout(wait);
+            clearTimeout(limit);
+            if(stopClipNow === stop) stopClipNow = null;
+            if(a) a.onended = a.onerror = null;
+            resolve(ran);
+          }
+          function stop(){
+            if(a){ try{ a.pause(); }catch(e){} }
+            end(false);
+          }
+          // A clip that failed is dropped, so the next play asks for it
+          // again. (pause() also rejects a pending play(); by then we are
+          // done, and the good clip is kept.)
+          function failed(){
+            if(done) return;
+            delete cache[word];
+            end(false);
+          }
+          stopClipNow = stop;
+          wait = setTimeout(function(){
+            a = clip(word);
+            a.onended = function(){ end(true); };
+            a.onerror = failed;
+            limit = setTimeout(stop, WORD_MAX_MS);
+            try{
+              a.currentTime = 0;
+              var p = a.play();
+              if(p && p.catch) p.catch(failed);
+            }catch(e){ failed(); }
+          }, delayMs || 0);
+        });
+      }
+
+      return { has: has, load: load, play: play, cancel: function(){ newClipRun(); } };
+    }).catch(function(){
+      setTimeout(function(){ wordAudioPromise = null; }, 5000);
+      return null;
+    });
+    return wordAudioPromise;
   }
 
 
@@ -2571,6 +2725,8 @@ window.GameCore = (function(){
     nonAnswers: Object.keys(NON_ANSWERS),
     expandPhonemes: expandPhonemes,
     phonemeAudio: phonemeAudio,
+    playLit: playLit,
+    wordAudio: wordAudio,
     selfRecorder: selfRecorder,
     tapPieces: tapPieces,
     tapMarkup: tapMarkup,

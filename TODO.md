@@ -272,11 +272,12 @@ survives the commit that made them.
   *inhabit*, *maximum* / *minimum*) are minimal pairs that a clear read does
   separate, and telling them apart by ear is the skill those lists are for.
   Adding groups there would remove the exercise.
-- **Match it for the nonsense words.** The game *says* a word and asks the
-  student to find it. A synthesiser handed "vab" guesses, and often enough
-  guesses "verb" that the answer key would be wrong. A list with no meanings
-  can only be read, not heard. Same reason their cards mode runs with
-  `speak: false`.
+- **Match it and Spell it for the nonsense words.** Both *say* a word and ask
+  the student to find it or type it, with the browser's voice. A synthesiser
+  handed "vab" guesses, and often enough guesses "verb" that the answer key
+  would be wrong; the same reason every mode on the list runs with
+  `speak: false`. Since 2026-12-30 all 40 words have recorded clips (README,
+  *Word clips*), so either could be built on those if it is wanted.
 - **Splitting `word-lists.js`.** It's ~500 lines, mostly word arrays and the
   prose explaining where they came from. Splitting the families into their
   own files would mean six files to open to answer "what is this student

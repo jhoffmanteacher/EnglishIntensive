@@ -445,20 +445,20 @@ real words or soundalikes (*ted*, *wat*, *lim*). On 3 December 2026 five
 were swapped for review reasons and put back the same day for that reason.
 Raise a doubtful word with the teacher instead.
 
-Some gaps are deliberate. **Nonsense words** have no Match it: that game
-*says* a word and asks the student to find it, and a synthesiser handed
-"vab" guesses — often "verb", so the answer key would be wrong. A list with
-no meanings can only be read, not heard, and for the same reason it has
-no Spell it: there is no word to hear and type. Every one of its modes runs with
-`speak: false` for the same reason: the cards' flip shows the word without
-pronouncing it; Say It has no Hear it button or H key, its reveal shows the
-word and says only the hint, and tap-to-hear plays the sounds but not the
-word; One minute lists the missed words without reading them back; Blend
-It's reveal plays the sounds and stops. The student reads, and since
-2026-12-16 **checks themselves**: the computer no longer listens to this
-list at all (see *Self-check*). One minute is retired here too, so it is
-offered nowhere (see *Retired modes*). Blend It is offered only on Nonsense
-Words, self-checked. Split It is only for the multisyllable list, the only
+Some gaps are deliberate. **Nonsense words** have no Match it and no Spell
+it. Both *say* a word and ask the student to find it or type it, both do that
+with the browser's voice, and a synthesiser handed "vab" guesses — often
+"verb", so the answer key would be wrong. Since 2026-12-30 there are recorded
+clips of all 40 (*Word clips*), so either could be built on those; neither
+has been. Every mode on the list runs with `speak: false` for the same
+reason, and that key means **no synthesiser**: Say It has no Hear it button,
+tap-to-hear hands the word to no voice, and One minute lists the missed words
+without reading them back. Where the student hears the word, it is the
+recording, and only after they have tried it (`wordClips`). The student
+reads, and since 2026-12-16 **checks themselves**: the computer no longer
+listens to this list at all (see *Self-check*). One minute is retired here
+too, so it is offered nowhere (see *Retired modes*). Blend It is offered only
+on Nonsense Words, self-checked. Split It is only for the multisyllable list, the only
 list with syllable dots to check against. The **red words** got a say-it mode
 late, after the reason they lacked one proved wrong — see *Say It for the
 red words* below.
@@ -1936,9 +1936,12 @@ student is the judge.
 no recogniser, no Voice button, no Hear it. The word shows. The student reads
 it aloud and presses **Check** (the button, or Space or Enter). The check
 plays the word's sounds, one clip at a time, the letters lighting as each
-plays (the same clips and `GameCore.tapPieces` as *Tap to hear*; never the
-whole word spoken, `speak: false`). Then **✓ Got it** (key 1) or **✗ Not yet**
-(key 2). Got it counts right, with the streak, points and stars of Say it;
+plays (the same clips and `GameCore.tapPieces` as *Tap to hear*), and then
+the whole word from its recording, every letter lit (*Word clips*). Without
+the sound clips it is just the word. **✓ Got it** (key 1) and **✗ Not yet**
+(key 2) are there from the moment of Check, and pressing one cuts the audio
+off. **Hear it again** (the button, or H) appears then too, and only then. A
+tapped sound is followed by the word. Got it counts right, with the streak, points and stars of Say it;
 Not yet is a miss, and the word comes back in the round and the comeback pass.
 The result is reported like a card rating: `onResult(word, true, 0, null)` for
 Got it and `onResult(word, false, 0, null)` for Not yet. Neither carries a time
@@ -1948,13 +1951,24 @@ and no error kind, because nothing was heard.
 **The flow, Blend it** (`blend-it-game.js`): the sounds play as before (spread
 out, then closer). The student says the whole word and presses **Check**
 (enabled once the sounds have played). The word appears with its sounds lit,
-as in Blend it's reveal, and then the same Got it / Not yet pair. It is not
-timed: the clock would include the prompt and the blending.
+as in Blend it's reveal, is then spoken from its recording, and then the same
+Got it / Not yet pair appears, with **Hear it again** (the button, or H).
+**Sounds again** before Check plays only the sounds. It is not timed: the
+clock would include the prompt and the blending.
 
 **The flow, Cards** (`card-game.js`): the cards already were self-rated. Only
 the optional **Listen** hint goes: `listenAvailable()` is false under
 `selfCheck`, so no toggle, no pulse, no recogniser, and a stored
-`cardListen=1` is ignored. Other lists keep Listen.
+`cardListen=1` is ignored. Other lists keep Listen. The word is heard when
+the card is flipped, again after Not yet, from **Hear it again** (or H) and
+after a tapped sound: nothing before the flip.
+
+**Not yet says it once more.** In all three, the word is said again just
+after the "not yet" beep, so the last thing the student hears is the word, and
+they have time to say it back. Say it and Blend it move on after 2.6 s
+instead of 1.6; the cards wait for Next anyway, except in the speed round,
+which waits the same 2.6 s. Where there is no recording, the pace is as it
+was.
 
 **Timing.** Say it and Blend it report no `ms` on Got it or Not yet. (Say it was
 timed to Check briefly on 2026-12-16 and was changed back.) The clock would run from the word showing to
@@ -1972,14 +1986,19 @@ checked. The handler ignores Space and Enter whose target is a button;
 
 **Dashboard and home.** `WordLists.needsOf(family, mode)` is the mode's
 `needs` ("mic", "headphones" or "") with the family's own override
-(`needs` on the family): Say it on Nonsense Words has none, Blend it keeps
-headphones. The home page's chip and the dashboard's picker read it. One
+(`needs` on the family): Say it and Blend it on Nonsense Words are both
+headphones. Say it needs no microphone there, but since 2026-12-30 what the
+student checks themselves against is heard. The home page's chip and the dashboard's picker read it. One
 minute on Nonsense is retired (*Retired modes*), so the order there is Blend
 it → Say it → Cards.
 
-**Tests.** `tests.html` pins the flag (which lists have it, that no other
-does, the intro copy) and `needsOf`. `tools/boot-check.html` drives the flow
-through the real engines with no recogniser: `say-nonsense`,
+**Tests.** `tests.html` pins both flags (which lists have them, that no other
+does, the intro copy), `needsOf`, the word-clip player and the manifest
+against the list. The `*-word` cases in `tools/boot-check.html` drive the
+recordings through all three engines: nothing before the try, the right word
+after it, nothing on the next card or the end screen, and no button without a
+file. The flow itself is driven there too, through the real engines with no
+recogniser: `say-nonsense`,
 `say-nonsense-keys`, `say-nonsense-quiet`, `blendit-nonsense`,
 `blendit-nonsense-again`, `cards-nonsense`, and three cases that count
 `FakeSR`, `getUserMedia` and `EIListen` and must see none (`nomic-say-nonsense`,
@@ -2057,8 +2076,10 @@ so it never traps a student.
 The say-back is practice, not an answer. The miss was already reported with
 the reveal, and nothing in the say-back touches the score, the streak, the
 comeback deck or the student's record: getting a word after being told it
-isn't knowing it. A made-up word is still never read aloud (`speak: false`);
-the student says it back from the letters. `tools/boot-check` drives both
+isn't knowing it. The listening path never reads a made-up word aloud
+(`speak: false`, and it plays no recording either: `wordClips` is read only
+under `selfCheck`, because an open microphone would hear the clip); the
+student says it back from the letters. `tools/boot-check` drives both
 paths (`say-back`, `say-back-miss`).
 
 The say-back is judged on a fresh recogniser session. A spoken reveal
@@ -2167,10 +2188,13 @@ words across lists on purpose.
 `cards-game.html` serves every family's cards mode, taking the list from
 `?list=`. Two config keys are worth knowing:
 
-- `speak: false` — the flip shows the word without pronouncing it. The
+- `speak: false` — the browser's voice never says the word. The
   nonsense-word list needs this: a synthesiser handed "vab" guesses, wrong
-  often enough to teach the wrong answer. Directions are still read aloud;
-  only the word itself goes quiet, and the "Hear it again" button with it.
+  often enough to teach the wrong answer. Directions are still read aloud.
+  By itself the key leaves the flip silent, with no "Hear it again" button.
+- `wordClips: true` — beside `speak: false`, the word is said from a
+  recording instead (*Word clips*). The button comes back, on a flipped card
+  whose word has a file.
 - Syllable-dotted entries (`fan·tas·tic`) show plain on the front — the
   student has to read it cold — and chunked on the back, where the split
   earns its keep. The plain word is what gets spoken, rated and stored.
@@ -2288,8 +2312,10 @@ A round too short to fill its tiles (a three-word comeback deck) widens to the
 whole word list.
 
 `match-game.html` serves every family's Match it mode except the nonsense
-words, which have none — the game works by *saying* the word, and there is
-no reliable way to say a word that isn't one. Syllable dots are stripped
+words, which have none — the game works by *saying* the word with the
+browser's voice, and that voice can't reliably say a word that isn't one.
+Recorded clips of the 40 now exist (*Word clips*), so it could be built on
+them; it hasn't been. Syllable dots are stripped
 on the way in: a dotted tile would both give the split away and mark that
 tile out from its distractors.
 
@@ -2553,11 +2579,13 @@ spectral flux, high-band burst):
 Setup and the one rebuild command are in `tools/kokoro-phonemes/README.md`.
 The tool is build-time only; the clips are committed and nothing on the site
 needs it. `tools/boot-check.sh` reports a clip too small to hold a sound
-(under 800 bytes; the smallest stop is about 1.5 KB). Whenever clips change
+(under 800 bytes; the smallest stop is about 1.5 KB), here and in
+`audio/words/`. Whenever clips change
 length, update the per-clip figure in `phonemeAudio().estimate()` (now
 450 ms; mean clip 0.455 s, longest 0.57 s), which sets how long the
 microphone stays shut, and check the 1400 ms per-clip safety timeout still
-exceeds the longest clip.
+exceeds the longest clip. A clip that timeout gives up on is paused, so one
+still loading can't sound over whatever comes next.
 
 `GameCore.phonemeAudio()` fetches `audio/ph/manifest.json` once per page and
 resolves to a player — `play(tokens, gapMs, onClip)`, `has()`, `estimate()`,
@@ -2570,6 +2598,21 @@ last try failed (Blend It's retry; a good answer is never re-fetched). Null is t
 everything built on it hides rather than playing silence at a student. `x`
 and `qu` stay single tokens everywhere else (the distance arithmetic depends
 on it) and are expanded to two clips only here.
+
+There is **one speaker** for every recorded clip: a single run counter in
+`game-core.js`, shared with the word clips. Starting a phoneme run or a word
+cuts off whichever was going, and either player's `cancel()` stops both. The
+clip that is on, sound or word, is **paused at once** and its `play()`
+resolves false straight away, with no gap to sit out. Nothing is left to run
+out: pressing *Hear it again* or *Not yet* while the sounds were playing would
+otherwise start the word, which is the student's answer key, on top of a
+sound.
+
+So a cut-off run's caller hears back while the run that cut it is just
+starting, and it must not clear the newer run's lights. A pressed piece is lit
+by `GameCore.playLit()`, which leaves the light alone if the same piece has
+been pressed again, and Blend It's `playSounds()` leaves the dots and the mic
+hold to a newer run.
 
 Playing goes through the same microphone hold the spoken coach uses, so the
 recogniser never transcribes the computer's own sounds as the student's.
@@ -2594,8 +2637,9 @@ apart) before telling the student *Couldn't load the sounds. Reload the page.*
 (`blendit-retry`, `blendit-retry-fail`). On the second miss the sounds play once more and **the
 letters light up with them**, in order, using `phonemeSpans` — *that* sound
 is spelled by *those* letters, the join the whole game exists to make. Then
-the whole word, spoken; nothing for the nonsense list, where a synthesiser
-handed "vab" says "verb".
+the whole word, spoken by the browser's voice; never for the nonsense list,
+where a synthesiser handed "vab" says "verb" (its word is a recording, after
+Check).
 
 Every pause after an answer is a timer (1.2 s after a right answer, the
 reveal after a second miss), and each one notes the **round** it was made
@@ -2610,7 +2654,8 @@ the self-checked one).
 Offered on the nonsense words only (retired on the two blends families;
 see *Retired modes*), and there it is **self-checked** (*Self-check*): the
 sounds play, the student says the word and presses Check, the word appears
-with its sounds lit, and they press Got it or Not yet. No microphone. On a
+with its sounds lit and is said, and they press Got it or Not yet. No
+microphone. On a
 retired list a student still holds, it listens as above.
 `blend-it-game.js` + `blend-it-game.html`.
 
@@ -2621,7 +2666,8 @@ exist: each syllable on a dotted word, each sound on a one-syllable one.
 Press one and it plays itself, then the whole word — a part is only useful
 next to the thing it is part of. On a card the word follows only if that card
 is still up and face up when the clip ends: rating it in the meantime moved the
-round on, and the last card's word was read over the new one.
+round on, and the last card's word was read over the new one. On a
+`wordClips` list the word that follows is the recording, under the same rule.
 
 A student who has been told a word twice and still can't read it usually
 can't hear *which part* is going wrong. Pressing "tas" and hearing /t/ /a/
@@ -2641,6 +2687,52 @@ heart letters are hand-marked.
 Press-only on purpose (`tabindex="-1"`): these sit inside games where 1 and 2
 are the answer keys, and a tab stop on every syllable would put a dozen new
 stops between the student and the button they need.
+
+## Word clips
+
+**The made-up words, recorded (2026-12-30).** A student reads *vab* and
+checks themselves. Until now the site never said the whole word, so a student
+who sounded it out wrong could not find that out: the sounds one at a time are
+not the word, and the browser's voice says "verb". The 40 words of the
+Nonsense list are now recorded, in `audio/words/<word>.mp3` with
+`audio/words/manifest.json`, made by `tools/kokoro-words/` in the same Kokoro
+voice as the phoneme clips. The model is handed each word's sounds, never its
+spelling, because the clip is the answer key.
+
+**After the try, never before.** Heard first, the word is something to repeat,
+not to decode. So nothing plays until Check (Say it, Blend it) or the flip
+(cards), and there is no button for it until then.
+
+`wordClips: true` in a mode's `modeConfig` turns it on (`say`, `blendit` and
+`cards` on Nonsense Words; not the retired `fluency`). The list keeps
+`speak: false`, which is about the synthesiser only. `needs` is headphones.
+
+`GameCore.wordAudio()` fetches the manifest once per page and resolves to a
+player — `has(word)`, `load(word)`, `play(word, delayMs)`, `cancel()` — or to
+**null**, which hides the feature as with the phonemes: no button, no clip,
+and the old pace. (The printed directions still say the word is heard.) The
+manifest is fetched with the ordinary HTTP cache, not `force-cache`: a stale
+copy would hide any word added since. An engine calls `load()` as a card goes
+up, so the word starts without a lag.
+
+**A clip must never outlive its card.** The failure that matters is the next
+card's word heard before the student has tried it, or an old word said over a
+new one. So:
+
+- `play()` resolves true only if the clip ran its course. Next, Skip, End
+  practice, the finish, Practice again, leaving the page and a rating (Say it,
+  Blend it) all cancel.
+- The **delay is inside the player**, so a cancel during it works too. Engines
+  set no timer of their own to start a word.
+- A word queued behind something else (the sounds at Check, a tapped sound)
+  checks it is still the same card before it plays.
+
+The delays let a beep finish first: 250 ms after the flip or Check, 350 ms
+after the "not yet" beep, which runs 340 ms. A clip that never says it ended
+is given up after 5 s (`WORD_MAX_MS`; the clips are under 1.6 s), so no
+caller can hang on it. To add a word to a `wordClips` list, record it first:
+`tests.html` and `tools/boot-check.sh` fail while the manifest and the list
+disagree.
 
 ## Sound boxes, splitting and hearing yourself
 

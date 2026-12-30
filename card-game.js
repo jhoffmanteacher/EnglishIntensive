@@ -34,6 +34,11 @@
  * can't judge a made-up word, so nothing it suggested could be trusted)
  * doesn't offer the toggle at all.
  *
+ * A list the computer can't say (cfg.speak false) that sets cfg.wordClips
+ * has a recording of each word instead (GameCore.wordAudio; Nonsense Words,
+ * 2026-12-30). It plays where the synthesiser would have spoken, so never
+ * before the flip.
+ *
  *   CardGame.start({
  *     title: "Red Words",   // glyph: "layers" puts a line icon after it
  *     intro: "…",                       // HTML ok
@@ -455,6 +460,8 @@ window.CardGame = (function(){
        list was ever testing. Directions are still spoken; this only
        silences the word itself. */
     var SPEAK = cfg.speak !== false;
+    // …unless there is a recording of each word to play instead (header).
+    var CLIPS = !SPEAK && !!cfg.wordClips;
 
     /* selfCheck (the Nonsense list, 2026-12-16): no Listen. The recogniser
        returns only real words, so on a made-up one it scored a right
@@ -651,6 +658,26 @@ window.CardGame = (function(){
     // must never mean a card that plays silence at a student.
     var phAudio = null;
     Core.phonemeAudio().then(function(p){ phAudio = p; });
+    /* The word recordings, or null while they load or if there are none.
+       Asked for again at each new card until they answer. cardNo moves on
+       with every new card and at the end of a round: whatever is queued for
+       a card does nothing on any other. */
+    var wAudio = null, cardNo = 0;
+    function loadWords(){
+      if(!CLIPS || wAudio) return;
+      Core.wordAudio().then(function(p){
+        if(!p) return;
+        wAudio = p;
+        if(playing()) p.load(queue[idx]);
+      });
+    }
+    function hasClip(word){ return !!(wAudio && wAudio.has(word)); }
+    // Stop whatever this card has playing or waiting to play.
+    function hush(){
+      if(!CLIPS) return;
+      if(wAudio) wAudio.cancel();
+      if(phAudio) phAudio.cancel();
+    }
 
     /* Recording the student while the card is face up, in memory only.
        Enabled with the Listen toggle and nowhere else: that is where the
@@ -686,13 +713,16 @@ window.CardGame = (function(){
 
     Core.wireTaps($("uiWordBack"), function(){ return tapList; }, function(piece, i, el){
       if(!phAudio) return;
-      el.classList.add("playing");
-      var at = idx, w = tapWord;
+      var at = idx, w = tapWord, tapped = cardNo;
       // The piece, then the whole word — the part on its own is only
       // useful next to the thing it is part of.
-      phAudio.play(piece.tokens, 220).then(function(ok){
-        el.classList.remove("playing");
-        if(!ok || !SPEAK || !w) return;
+      Core.playLit(phAudio, el, piece.tokens, 220, function(ok){
+        if(!ok || !w) return;
+        if(!SPEAK){
+          // A recording waits inside its player, so a new card stops it.
+          if(tapped === cardNo && playing() && flipped && hasClip(w)) wAudio.play(w, 200);
+          return;
+        }
         setTimeout(function(){
           // Only if that card is still up and face up: a later card's word
           // would be read before the student had tried it.
@@ -760,9 +790,13 @@ window.CardGame = (function(){
     }
 
     // The word reads specifically, as opposed to the directions: these are
-    // the four places the card speaks the answer, and the only ones
-    // speak:false turns off.
-    function sayWord(text, rate){ if(SPEAK) say(text, rate); }
+    // the places the card speaks the answer, and the only ones speak:false
+    // turns off. There a recording stands in, after `delay` ms so it does
+    // not start on the beep that came with it.
+    function sayWord(text, rate, delay){
+      if(SPEAK) say(text, rate);
+      else if(hasClip(text)) wAudio.play(text, delay || 0);
+    }
 
     /* ---------------- screens ---------------- */
     function show(id){
@@ -775,7 +809,8 @@ window.CardGame = (function(){
     // this game: the card still shows the word and the student still reads
     // it. Only the check-yourself read is lost, so this warns and lets them
     // play on rather than disabling Start.
-    if(!window.speechSynthesis){
+    // (A list with recordings doesn't need the synthesiser for its words.)
+    if(!window.speechSynthesis && !CLIPS){
       var warn = $("compatWarn");
       warn.style.display = "block";
       warn.innerHTML = "<b>This browser can't talk.</b> The cards still work — you just won't hear the word when you " +
@@ -831,7 +866,7 @@ window.CardGame = (function(){
       $("btnMiss").style.display = flipped && !waiting ? "" : "none";
       $("btnNext").style.display = waiting ? "" : "none";
       $("rateRow").setAttribute("aria-label", waiting ? "Next card" : "Rate yourself");
-      $("btnHear").style.display = (flipped && SPEAK) ? "" : "none";
+      $("btnHear").style.display = (flipped && (SPEAK || hasClip(queue[idx]))) ? "" : "none";
       $("uiKeyhint").innerHTML = waiting
         ? "Press <kbd>Space</kbd> for the next card."
         : flipped
@@ -858,6 +893,10 @@ window.CardGame = (function(){
 
     function render(){
       var w = queue[idx];
+      hush();       // the last card's word must not be heard over this one
+      cardNo++;
+      if(wAudio) wAudio.load(w);
+      else loadWords();
       flipped = false;
       waiting = false;
       turnedAt = null;
@@ -1023,7 +1062,7 @@ window.CardGame = (function(){
       showHeard();
       // The word is spoken only now, on the way over — before the flip it
       // would be the answer, after it it's the check.
-      sayWord(queue[idx], NORMAL_RATE);
+      sayWord(queue[idx], NORMAL_RATE, 250);
       /* Focus goes to the row, not to "Got it". With the button focused,
          Space — the key that just flipped the card, and the key a student
          is still pressing when a speed-round card turns itself over — was
@@ -1213,12 +1252,13 @@ window.CardGame = (function(){
            the spelling is. "s. a. i. d. said", one utterance, because four
            utterances come out as four separate thoughts. */
         if(heartOf(word)) sayWord(Core.spellOut(word), SLOW_RATE);
-        else sayWord(word, SLOW_RATE);
+        else sayWord(word, SLOW_RATE, 350);    // a recording: after the beep (340 ms)
       }
       // A miss waits for Next. Not in the speed round, which is about pace.
       if(!gotIt && !speedRound){ waitForNext(); return; }
-      // A miss that gets here is the speed round's: wait out its spelling.
-      scheduleNext(gotIt ? 900 : 1600, !gotIt);
+      // A miss that gets here is the speed round's: wait out its spelling,
+      // and with a recording leave a second longer to say the word back.
+      scheduleNext(gotIt ? 900 : hasClip(word) ? 2600 : 1600, !gotIt);
     }
 
     function waitForNext(){
@@ -1249,6 +1289,8 @@ window.CardGame = (function(){
       if(pending){ clearTimeout(pending); pending = null; }
       if(speedTimer){ clearTimeout(speedTimer); speedTimer = null; }
       dropHold();
+      hush();
+      cardNo++;
       // The round is over; the mic has no business staying open on the
       // end screen. It comes back with the next card.
       if(window.EIListen) window.EIListen.stop();
@@ -1615,6 +1657,7 @@ window.CardGame = (function(){
       // the card must not turn and speak while it does. holdTimer stays set,
       // so if the page stays after all, a press still turns the card.
       if(holdTimer) clearTimeout(holdTimer);
+      hush();
       if(window.EIListen) window.EIListen.stop();
       if(selfRec) selfRec.release();
       // speechSynthesis is window-global — a word mid-utterance would
@@ -1622,6 +1665,7 @@ window.CardGame = (function(){
       if(window.speechSynthesis){ try{ window.speechSynthesis.cancel(); }catch(e){} }
     });
 
+    loadWords();
     $("btnStart").focus();
   }
 

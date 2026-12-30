@@ -18,6 +18,12 @@
  * scored a right reading and a wrong one alike. See `selfCheck` in
  * word-lists.js for the measurement. Everything below that is about the
  * mic is for the lists that still listen.
+ *
+ * With cfg.wordClips too (the same list, 2026-12-30) there is a recording
+ * of each word (GameCore.wordAudio; the synthesiser would say "verb" for
+ * "vab"). It plays only after the student has tried the word: at Check
+ * after the sounds, after a tapped sound, on Hear it again / H, and once
+ * more on Not yet. Nothing queued for a card may sound on another one.
  */
 window.BlendGame = (function(){
   "use strict";
@@ -234,9 +240,10 @@ window.BlendGame = (function(){
       <p class="sub">${cfg.intro}</p>
       <div id="compatWarn" class="warn" style="display:none"></div>
       <button class="btn ghost" id="btnDirections" type="button" style="margin-bottom:16px">${Core.icon("volume-2")}Read directions aloud</button>
-      <ol class="steps">${cfg.selfCheck ? `
+      <ol class="steps">${cfg.selfCheck ? `${cfg.wordClips ? `
+        <li>Put on <b>headphones</b>.</li>` : ""}
         <li><b>Read</b> the word out loud.</li>
-        <li>Press <b>Check</b>. Click it, or press <kbd>Space</kbd>.</li>
+        <li>Press <b>Check</b>${cfg.wordClips ? " to hear the word" : ""}. Click it, or press <kbd>Space</kbd>.</li>
         <li>Be honest. Did you read it right? Click <b>Got it</b> or <b>Not yet</b>.</li>` : `
         <li>Put on <b>headphones with a mic</b>.</li>
         <li>Click <b>Allow</b> for the mic.</li>
@@ -297,7 +304,8 @@ window.BlendGame = (function(){
       <div class="miclabel" id="uiMic" aria-live="polite">Say the word out loud</div>`}
     </div>
 
-    <div class="toolbar">${cfg.selfCheck ? "" : `
+    <div class="toolbar">${cfg.selfCheck ? (cfg.wordClips ? `
+      <button class="btn ghost" id="btnWord" type="button" style="display:none">${Core.icon("volume-2")}Hear it again</button>` : "") : `
       <button class="btn ghost" id="btnHear">${Core.icon("volume-2")}Hear it</button>
       <button class="btn ghost" id="btnSelf" style="display:none">${Core.icon("mic")}Hear yourself</button>`}
       <button class="btn ghost" id="btnSkip">Skip ▸</button>
@@ -373,6 +381,8 @@ window.BlendGame = (function(){
        the mic-check screen is never built), so no future edit can open a
        recogniser on a list that is checked by the student. */
     var SELF_CHECK = !!cfg.selfCheck;
+    // The recordings of the words (header). Read only in a self-check.
+    var WORD_CLIPS = SELF_CHECK && !!cfg.wordClips;
     // The one calm progress track every game shares (GameCore.progress).
     var prog = Core.progress();
     // "sound" mode (cfg.blend === "sound"): the target phoneme (e.g. "OY"
@@ -426,6 +436,7 @@ window.BlendGame = (function(){
       intro: cfg.intro || "Say each word out loud.<br>The computer tells you if you're right.",
       words: WORDS,
       selfCheck: SELF_CHECK,
+      wordClips: WORD_CLIPS,
       progress: prog.markup()
     });
     // The Reading view panel is markup the core supplied; the core wires it.
@@ -436,15 +447,16 @@ window.BlendGame = (function(){
     Core.wireTaps(document.getElementById("uiWord"), function(){ return revealPieces; },
       function(piece, i, el){
         if(!phAudio) return;
-        el.classList.add("playing");
+        var tapped = cardNo;
         holdMic(phAudio.estimate(piece.tokens, 220) + 900);
-        phAudio.play(piece.tokens, 220).then(function(ok){
-          el.classList.remove("playing");
+        Core.playLit(phAudio, el, piece.tokens, 220, function(ok){
           // The part, then the whole — a piece on its own is only useful
           // next to the thing it is part of.
           // (Not on a list the computer can't say: the sounds are recorded
           // clips and stay; only the synthesised whole word goes.)
           if(ok && revealWord && SPEAK) setTimeout(function(){ say(revealWord, { rate: 0.85 }); }, 200);
+          // A recorded word waits inside its player, so a new card stops it.
+          else if(ok && tapped === cardNo) sayWordClip(200);
         });
       });
 
@@ -466,6 +478,10 @@ window.BlendGame = (function(){
        screen, so the two ratings are showing. */
     var checked = false;
     var advance = null;   // the timer that moves on after feedback; cleared by finish()
+    /* Moved on by every new card and by the end of a round. Whatever is
+       queued for a card notes it, and does nothing on any other. (idx alone
+       won't do: Practice again starts at 0, maybe on the same word.) */
+    var cardNo = 0;
     /* Say it back. After the second miss the word is shown and read aloud,
        and the student says it once before the game moves on. It is
        practice, not an answer: the miss was already reported, and nothing
@@ -605,6 +621,37 @@ window.BlendGame = (function(){
     var phAudio = null;
     Core.phonemeAudio().then(function(p){ phAudio = p; });
     var revealPieces = [], revealWord = "";
+
+    /* The word recordings, or null while they load or if there are none.
+       Asked for again at each new card until they answer. */
+    var wAudio = null, sayRun = 0;
+    function loadWords(){
+      if(!WORD_CLIPS || wAudio) return;
+      Core.wordAudio().then(function(p){
+        if(!p) return;
+        wAudio = p;
+        if(playing()) p.load(queue[idx]);
+      });
+    }
+    function hasClip(word){ return !!(wAudio && wAudio.has(word)); }
+    /* The recording of the word on screen, after `delay` ms (so it never
+       starts on a beep), with all its pieces lit while it plays. */
+    function sayWordClip(delay){
+      var word = queue[idx];
+      if(!hasClip(word)) return;
+      var whole = $("uiWord").querySelector(".tapword"), run = ++sayRun;
+      if(whole) whole.classList.add("saying");
+      wAudio.play(word, delay).then(function(){
+        if(whole && run === sayRun) whole.classList.remove("saying");
+      });
+    }
+    /* Stop whatever recording this card has playing or waiting. Only a
+       wordClips list has anything that must not outlive its card. */
+    function hush(){
+      if(!WORD_CLIPS) return;
+      if(wAudio) wAudio.cancel();
+      if(phAudio) phAudio.cancel();
+    }
 
     /* Recording the student, in memory, for as long as one word is on
        screen. Enabled only after the mic check — the permission prompt
@@ -791,6 +838,10 @@ window.BlendGame = (function(){
     }
     function render(){
       var w = queue[idx];
+      hush();       // the last card's word must not be heard over this one
+      cardNo++;
+      if(wAudio) wAudio.load(w);
+      else loadWords();
       $("uiWord").innerHTML = markup(w);
       Core.markWordCase($("uiWord"), w);
       // Anything the recogniser is still saying about the last word stays
@@ -830,14 +881,16 @@ window.BlendGame = (function(){
       $("btnCheck").style.display = "";
       $("btnGot").style.display = "none";
       $("btnMiss").style.display = "none";
+      if($("btnWord")) $("btnWord").style.display = "none";   // nothing to hear before Check
       $("btnCheck").focus();
     }
 
     /* Check: the word's sounds, one after another, each piece lighting as
-       its clip plays (the same pieces tap-to-hear makes), and the two
-       ratings. The whole word is never spoken (speak: false: a synthesiser
-       handed "vab" says "verb"). Without the clips the word just stays as
-       it was, and the student rates it.
+       its clip plays (the same pieces tap-to-hear makes), then the word
+       from its recording (never the synthesiser: speak: false, it says
+       "verb" for "vab"), and the two ratings, which don't wait for either.
+       Without the sound clips the word just stays as it was and is said;
+       without the recording too, the student rates it in silence.
 
        The focus goes to the row, not to "Got it". With the button focused,
        Space — the key that just checked the card — was a click on "Got
@@ -861,23 +914,29 @@ window.BlendGame = (function(){
       $("btnMiss").style.display = "";
       snd.beep([520,720],0.09);
       $("rateRow").focus();
-      soundOut();
+      if(hasClip(word)) $("btnWord").style.display = "";
+      checkAloud();
+    }
+
+    // The sounds, then the word. Rating, a tapped sound, Hear it again or a
+    // new card cuts it off, and then no word follows.
+    function checkAloud(){
+      if(!phAudio || !revealPieces.length){ sayWordClip(250); return; }   // after the Check beep
+      var mine = cardNo;
+      soundOut().then(function(ok){
+        if(ok && mine === cardNo && !busy) sayWordClip(0);
+      });
     }
 
     // The pieces in order, each lit while it plays. Stops if the student
     // moves on, or taps a piece (a new play cancels the one before it).
     function soundOut(){
-      if(!phAudio || !revealPieces.length) return;
-      var at = idx, word = queue[idx];
-      revealPieces.reduce(function(chain, piece, i){
+      var mine = cardNo;
+      return revealPieces.reduce(function(chain, piece, i){
         return chain.then(function(go){
-          if(!go || idx !== at || queue[idx] !== word || !playing()) return false;
+          if(!go || mine !== cardNo || !playing()) return false;
           var el = $("uiWord").querySelector('[data-tap="' + i + '"]');
-          if(el) el.classList.add("playing");
-          return phAudio.play(piece.tokens, 500).then(function(ok){
-            if(el) el.classList.remove("playing");
-            return ok;
-          });
+          return el ? Core.playLit(phAudio, el, piece.tokens, 500) : phAudio.play(piece.tokens, 500);
         });
       }, Promise.resolve(true));
     }
@@ -895,6 +954,7 @@ window.BlendGame = (function(){
       if(!SELF_CHECK || busy || !checked) return;
       busy = true;
       if(phAudio) phAudio.cancel();
+      hush();       // rating cuts the word off too
       var word = queue[idx];
       report(word, gotIt, 0, null);
       if(gotIt){
@@ -933,7 +993,11 @@ window.BlendGame = (function(){
         $("uiMic").innerHTML = "<b>That one comes back.</b> Say it once more.";
         Core.popup($("popup"), "✗", "var(--bad)");
         snd.bad();
-        advance = setTimeout(function(){ advance = null; busy = false; next(); }, 1600);
+        // With a recording: the word once more, after the beep (it runs
+        // 340 ms), and a second longer to say it back.
+        var heard = hasClip(word);
+        if(heard) sayWordClip(350);
+        advance = setTimeout(function(){ advance = null; busy = false; next(); }, heard ? 2600 : 1600);
       }
     }
     /* ---------------- game flow ---------------- */
@@ -968,6 +1032,8 @@ window.BlendGame = (function(){
       // End practice can land mid-feedback; the advance timer would otherwise
       // call next() into an emptied queue and finish() a second time.
       if(advance){ clearTimeout(advance); advance = null; }
+      hush();
+      cardNo++;
       endSayBack();
       busy = false;
       micOn = false;
@@ -1668,6 +1734,7 @@ window.BlendGame = (function(){
     } else {
       voiceOn = false;
       $("btnCheck").addEventListener("click", selfCheck);
+      if($("btnWord")) $("btnWord").addEventListener("click", function(){ if(checked) sayWordClip(0); });
       $("btnGot").addEventListener("click", function(){ selfRate(true); });
       $("btnMiss").addEventListener("click", function(){ selfRate(false); });
     }
@@ -1721,6 +1788,7 @@ window.BlendGame = (function(){
         if(!checked) return;
         if(e.key === "1"){ e.preventDefault(); selfRate(true); }
         else if(e.key === "2"){ e.preventDefault(); selfRate(false); }
+        else if(e.key === "h" || e.key === "H"){ e.preventDefault(); sayWordClip(0); }
         return;
       }
       if(e.code === "Space" && playing()){
@@ -1735,6 +1803,7 @@ window.BlendGame = (function(){
     });
 
     window.addEventListener("beforeunload", function(){
+      hush();
       micOn = false; stopMicLoop(); stopListening(); stopMicCheck();
       if(selfRec) selfRec.release();
       // A coach utterance mid-sentence would otherwise keep talking over
