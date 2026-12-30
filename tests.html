@@ -5813,8 +5813,14 @@
       eq("…which plan() gives the home page as current", ST.plan().current.join(","), "red-1-say,red-1-cards");
       feed({ assignment: { plan: PLAN3 }, stats: {} });
       eq("plan() says step 1 of 3", ST.plan().sequences[0].index + "/" + ST.plan().sequences[0].count, "0/3");
-      eq("nothing moved, so nothing is written", I.dirtySeq(), false);
+      // So the first list they finish has a mark before it, and is a move.
+      eq("the first load under a plan marks where they stand, moved or not", JSON.stringify(I.seq()), '{"at":0,"of":777,"when":0}');
+      eq("…and it goes out with this load's save", I.dirtySeq() + "/" + JSON.stringify(I.payload().seq), 'true/{"at":0,"of":777,"when":0}');
+      feed({ assignment: { plan: PLAN3 }, stats: {}, seq: { at: 0, of: 777, when: 0 } });
+      eq("nothing moved and the mark is there: nothing is written", I.dirtySeq(), false);
       eq("…and the payload has no seq", "seq" in I.payload(), false);
+      feed({ assignment: { plan: PLAN3 }, stats: merge(solid("red-1-say", 18), solid("red-1-cards", 18)), seq: { at: 0, of: 777, when: 0 } });
+      eq("the first list a student finishes after that is a move, with its time", I.seq().at + "/" + (I.seq().when > 0), "1/true");
 
       var done1 = merge(solid("red-1-say", 18), solid("red-1-cards", 18));
       feed({ assignment: { plan: PLAN3 }, stats: done1 });
@@ -5854,7 +5860,7 @@
       eq("…the mark is at the end", I.seq().at, 3);
 
       // A teacher's hold.
-      feed({ assignment: { plan: merge(PLAN3, { at: 0, hold: true }) }, stats: done1 });
+      feed({ assignment: { plan: merge(PLAN3, { at: 0, hold: true }) }, stats: done1, seq: { at: 0, of: 777, when: 0 } });
       eq("a held student stays on the held step", ST.plan().sequences[0].index, 0);
       eq("…and plan() says held", ST.plan().sequences[0].hold, true);
       eq("…and nothing is written for a student who has not moved", I.dirtySeq(), false);
@@ -6052,6 +6058,9 @@
       eq("…and myLists is those two", ST.myLists().join(","), "red-1-say," + B1);
 
       feed({ assignment: { plan: R1, plan2: S2 }, stats: solid(B1, 28) });
+      eq("a first load marks both sequences where they stand, each as a landing",
+         JSON.stringify([I.seq(), I.seq2()]), '[{"at":0,"of":300,"when":0},{"at":1,"of":400,"when":0}]');
+      feed({ assignment: { plan: R1, plan2: S2 }, stats: solid(B1, 28), seq: { at: 0, of: 300, when: 0 } });
       p = ST.plan();
       eq("finishing the second's list moves the second", p.sequences.map(function(x){ return x.index; }).join(","), "0,1");
       eq("…the current lists are the first's and the second's new one", p.current.join(","), "red-1-say," + B2);
@@ -7029,6 +7038,10 @@
       eq("the dashboard does not call it moving to a new list", T.lastMove(T.studentByUid("u1")), 0);
       eq("…the flag line says nothing of the kind", ((T.flagFor(T.studentByUid("u1")) || {}).rule) === "moved", false);
       eq("…and the card does not count them", T.summaryCounts(T.classStudents(), NOWT).moved, 0);
+      // The first load writes a mark even where the teacher set them (at 0 here): no movement anywhere.
+      feed({ students: [kid("u1", "Ana", { stats: {}, lastSeen: NOWT, seq: { at: 0, of: SETAT, when: 0 } })], assignments: { u1: merge({ plan: planDoc({ at: 0 }) }, stamp) } });
+      eq("a mark equal to where the teacher set them is no move", T.lastMove(T.studentByUid("u1")) + "/" + T.summaryCounts(T.classStudents(), NOWT).moved, "0/0");
+      eq("…and moves them nowhere", A4.planPosition(planDoc({ at: 0 }), {}, ST.totalOf, { at: 0, of: SETAT, when: 0 }).state.index, 0);
       feed({ students: [kid("u1", "Ana", { stats: stats, seq: { at: 3, of: SETAT, when: NOWT - DAYMS } })], assignments: { u1: merge({ plan: planDoc({ at: 0 }) }, stamp) } });
       eq("a real move (a mark with a time) still counts", T.summaryCounts(T.classStudents(), NOWT).moved, 1);
     });

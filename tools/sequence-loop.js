@@ -56,7 +56,8 @@
    reached it; one way at a time (the first way of the step is open, the next when every way
    before it is finished so, or once it has been played) and the teaching order of each family; the walk (start at `at`; if the student's own mark is this plan's and further on,
    start there; if held, stop; else walk on while finished); the high-water mark (written by the student's own page
-   when the walk comes out further than what is stored for this plan); and each dashboard control as the README
+   on its first load under a plan, where it lands, and after that when the walk comes out further than what is stored
+   for this plan; only that later move is news); and each dashboard control as the README
    words it (Move on now, Go back, the percent, Add a list, ▲▼, Take out, a saved / ready-made / copied sequence
    replacing only the lists still to come, Save writing a changed sequence afresh at the step shown as Now and an
    unchanged one back exactly as stored, Stop, Give putting each kind where it belongs). The key keeps each student's
@@ -637,6 +638,14 @@
   // Where sequence k is in the Students row: Red Words first, so Other lists is second only beside Red Words.
   Stu.prototype.disp = function(k){ return k === 1 && this.plans[0] ? 1 : 0; };
 
+  /* The mark a load leaves for sequence k (README "The high-water mark"): the first load under a plan marks where
+     they are, a landing; after that only a move further on rewrites it, and that one is news (`moved`). */
+  function markAfterLoad(s, k){
+    var p = s.plans[k], pos = s.pos(k), mark = s.marks[k];
+    var known = !!mark && mark.of === p.setAt;
+    var stored = known && mark.at > p.at ? mark.at : p.at;
+    return known && pos.index <= stored ? mark : { at: pos.index, of: p.setAt, moved: known };
+  }
   /* What the home page should show. */
   function expectHome(s){
     var ps = s.plansList();
@@ -1063,9 +1072,7 @@
     var exp = expectHome(s);
     s.plans.forEach(function(p, k){
       if(!p) return;
-      var pos = s.pos(k), mark = s.marks[k];
-      var stored = (mark && mark.of === p.setAt && mark.at > p.at) ? mark.at : p.at;
-      if(pos.index > stored) s.marks[k] = { at: pos.index, of: p.setAt };
+      s.marks[k] = markAfterLoad(s, k);
       s.seen[k] = exp.seenNext[k];
     });
   }

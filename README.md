@@ -4007,24 +4007,29 @@ on that list and meets the next one on the next page. With no `totalOf`
 nothing moves (the safe way to be wrong, as in `listShare`).
 
 **The high-water mark.** A finished list can be replayed, and a word can drop
-out of the top box, so position is not recomputed from nothing each time. When
-it comes out further on than what was stored for this plan, the student's
-browser writes `students/{uid}.seq = { at, of, when }` — `seq2` for Other
-lists, so the two marks can never be mistaken for each other whatever their
-`setAt`s are — (through the same
-debounced save as everything else, under the same guards: no write on a failed
-read, in preview, or for the dev user) and the next load starts from there. `of`
+out of the top box, so position is not recomputed from nothing each time. The
+first load under a plan has the student's browser write where they are to
+`students/{uid}.seq = { at, of, when }` — `seq2` for Other lists, so the two
+marks can never be mistaken for each other whatever their `setAt`s are — and
+after that it writes only when the position comes out further on than what was
+stored for this plan (through the same debounced save as everything else, under
+the same guards: no write on a failed read, in preview, or for the dev user).
+The next load starts from there. `of`
 is the plan's `setAt`: a mark made under an older save of the plan is ignored
 the moment a teacher saves a new one, so re-saving a sequence recomputes from
 what the student has actually learned. `at` may equal the number of steps (past
-the last one). `when` is when they last *moved on*, and the dashboard reads it as
-news (*"Moved to a new list on Tuesday"*, the *Moved to a new list this week*
-card). The **first** mark under a plan is a *landing*, not a move — a teacher who
-gives a sequence to students already solid on its first lists puts them on a
-later list at once, and that is where they land, not something they did that
-week — so it is written with `when: 0` and only a later move, once there is a
-mark for this plan, carries the time. Without it, replaying List 1 and missing a few words would put a
-student back on List 1.
+the last one). `when` is when they last *moved on*, and it is news: to the
+dashboard (*"Moved to a new list on Tuesday"*, the *Moved to a new list this
+week* card) and to the home page (*"New list: …"*). The **first** mark under a
+plan is a *landing*, not a move — a teacher who gives a sequence to students
+already solid on its first lists puts them on a later list at once, and that is
+where they land, not something they did that week — so it is written with
+`when: 0`, even where it equals the teacher's `at`, and only a later move
+carries the time. It has to be there before the first finish: written only on
+moving, the first list a student finished looked like a landing and was never
+news. It costs no extra write, because the load's own save carries it. Without
+a mark, replaying List 1 and missing a few words would put a student back on
+List 1.
 
 **What a student could do.** `students/{uid}` is write-your-own-document, not a
 whitelist, so `seq` (and `seq2`) needed no rules change, and a student *could* edit their own

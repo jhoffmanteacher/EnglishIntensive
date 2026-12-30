@@ -79,13 +79,14 @@
    round on that list and meets the next one on the next page.
 
    THE HIGH-WATER MARK. A finished list can be replayed, and a word can
-   drop out of the top box. So position is never recomputed from nothing:
-   when it comes out further on than what was stored for this plan, the
-   new index is written to students/{uid}.seq = { at, of, when } (seq2 for
-   Other lists), and next
-   time the walk starts from there. `of` is the plan's `setAt`, so a mark
-   made under an older plan is ignored the moment a teacher saves a new
-   one. A student could edit their own `seq` (the rules let them write
+   drop out of the top box. So position is never recomputed from nothing.
+   The first load under a plan writes where the student is to
+   students/{uid}.seq = { at, of, when } (seq2 for Other lists); after that,
+   when it comes out further on than what was stored for this plan, the new
+   index is written, and next time the walk starts from there. `of` is the
+   plan's `setAt`, so a mark made under an older plan is ignored the moment
+   a teacher saves a new one. `when` is 0 on that first mark (where they
+   landed) and the time of a later move (news: see settle). A student could edit their own `seq` (the rules let them write
    their own document); the worst that does is move themselves along or
    back their own sequence, which the dashboard shows on the student's
    page as where they are.
@@ -334,17 +335,21 @@ window.EIStore = (function(){
     // Each sequence against its own mark: seq for Red Words, seq2 for Other lists.
     r.positions.forEach(function(p){
       var plan = p.plan, k = p.which, mark = seqs[k];
-      var stored = (mark && mark.of === plan.setAt && mark.at > plan.at) ? mark.at : plan.at;
-      if(p.state.index <= stored) return;
+      var known = !!mark && mark.of === plan.setAt;
+      var stored = known && mark.at > plan.at ? mark.at : plan.at;
+      if(known && p.state.index <= stored) return;
       /* `when` is when they last MOVED ON by finishing a list, and the
-         dashboard reads it as news ("Moved to a new list on Tuesday"). The
-         first mark under a plan is not that: a teacher who gives a sequence to
-         students already solid on its first lists puts them on a later list
-         at once, which is where they LAND, not something they did that week.
-         So a landing is marked with when 0, and only a later move (a mark for
-         this plan already exists) carries the time. */
-      var landing = !(mark && mark.of === plan.setAt);
-      seqs[k] = { at: p.state.index, of: plan.setAt, when: landing ? 0 : Date.now() };
+         dashboard and the home page read it as news ("Moved to a new list on
+         Tuesday", "New list: ..."). The first load under a plan writes a mark
+         where the student stands, even if that is the teacher's own `at`, with
+         when 0: a LANDING. A teacher who gives a sequence to students already
+         solid on its first lists puts them on a later list at once, which is
+         where they land, not something they did that week. Only a later move
+         (a mark for this plan already exists) carries the time. The mark has
+         to be there before the first finish: written only on moving, the first
+         list a student finished looked like a landing too, and was never news.
+         No extra write: the load's own save carries it. */
+      seqs[k] = { at: p.state.index, of: plan.setAt, when: known ? Date.now() : 0 };
       dirtySeqs[k] = true;
       scheduleSave();
     });
