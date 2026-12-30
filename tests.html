@@ -2849,6 +2849,24 @@
       eq("wordsOf(\"" + id + "\") is unchanged by the marks",
          window.WordLists.wordsOf(id).join(","), RED_PLAIN[id]);
     });
+    /* The marks as the lists carry them. Red is what the phonics lists
+       don't get a student to: "wh" saying /h/ is, "ea" or "ee" saying ee
+       is not (README "Heart letters"). */
+    (function(){
+      function heartOf(id, word){
+        var entry = window.WordLists.byId(id).words.filter(function(e){ return window.WordLists.plain(e) === word; })[0];
+        return JSON.stringify(P(entry).heart);
+      }
+      eq("who: all of it, wh says /h/", heartOf("red-3-cards","who"), "[[0,3]]");
+      eq("whose: who", heartOf("red-2-cards","whose"), "[[0,3]]");
+      eq("whom: who", heartOf("red-2-cards","whom"), "[[0,3]]");
+      eq("piano: the i says ee, the a is a short a", heartOf("red-6-cards","piano"), "[[1,2]]");
+      eq("almost: al and o", heartOf("red-6-cards","almost"), "[[0,2],[3,4]]");
+      eq("bouquet: all but the b, qu says /k/", heartOf("red-7-cards","bouquet"), "[[1,7]]");
+      eq("feature: ture, not ea", heartOf("red-9-cards","feature"), "[[3,7]]");
+      eq("guarantee: ua, not ee", heartOf("red-9-cards","guarantee"), "[[1,3]]");
+    })();
+
     eq("WordLists.plain strips braces", window.WordLists.plain("s{ai}d"), "said");
     eq("WordLists.plain strips braces and dots together", window.WordLists.plain("al{th}·ough"), "although");
 
@@ -4049,6 +4067,15 @@
       return l.mode === "spell" && !String(l.config.rule || "").replace(/<[^>]*>/g, "").trim();
     }).map(function(l){ return l.id; });
     eq("every Spell it has a rule box with words in it", ruleless.length, 0, ruleless.join(","));
+    // In rude and flute the u doesn't say its name, so the rule says so.
+    var silentStart = document.createElement("div");
+    silentStart.innerHTML = '<div class="rule">' + W.byId("silent-e-1-spell").config.rule + "</div>";
+    eq("Silent e's rule reads aloud with its tip",
+       window.GameCore.directionParts(silentStart).indexOf("In rude and flute, the u says oo.") !== -1, true);
+    // The teacher reads this on the Assign board: it names what can be given.
+    eq("the red family's note names every way to give a list",
+       W.offeredModesOf("red").filter(function(m){ return W.familyOf("red").note.indexOf(m.title) === -1; })
+        .map(function(m){ return m.title; }).join(","), "");
     eq("Nonsense Words has no Spell it (nothing to hear)", W.idFor("nonsense", 1, "spell"), null);
 
     /* Red Words · Spell it. Every red word a listener could spell another
@@ -4066,12 +4093,16 @@
     eq("every RED_SOUNDALIKES key has a spelling sentence", noSent.length, 0, noSent.join(","));
     var homNoSent = [].concat.apply([], RED_HOMOPHONES).filter(function(w){ return !rsent[w]; });
     eq("every RED_HOMOPHONES word has a spelling sentence", homNoSent.length, 0, homNoSent.join(","));
+    // Heard alone, "mister" is most naturally spelled mister.
+    eq("Mr. and Mrs. have a spelling sentence",
+       ["Mr.","Mrs."].filter(function(w){ return !rsent[w]; }).join(","), "");
+    // A key is looked up as the list writes the word, capital and period too.
     var redWords = {};
-    RED_LISTS.forEach(function(l){ l.forEach(function(e){ redWords[W.plain(e).toLowerCase()] = true; }); });
+    RED_LISTS.forEach(function(l){ l.forEach(function(e){ redWords[W.plain(e)] = true; }); });
     var strays = Object.keys(rsent).filter(function(k){ return !redWords[k]; });
     eq("every spelling sentence is for a word on a red list", strays.length, 0, strays.join(","));
     var twice = Object.keys(rsent).filter(function(k){
-      return (rsent[k].toLowerCase().match(new RegExp("(^|[^a-z'])" + k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![a-z'])", "g")) || []).length !== 1;
+      return (rsent[k].toLowerCase().match(new RegExp("(^|[^a-z'])" + k.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![a-z'])", "g")) || []).length !== 1;
     });
     eq("each spelling sentence uses its word exactly once", twice.length, 0, twice.join(","));
     eq("the cards and Match it keep the sentences they had",
@@ -4638,6 +4669,14 @@
     eq("no partner is its own word or another word on that list", same.join(", "), "");
     eq("every partner is plain lowercase letters", odd.join(", "), "");
     eq("no partner is a spelling Say it accepts for a list word", accepted.join(", "), "");
+    /* The computer says a partner to a teenager with nothing around it.
+       A short regular word can easily be a slur, a swear or a body joke. */
+    var BLOCKED = ["nip","dam","damn","hell","ass","butt","tit","sex","cum","pee","poo","piss","crap","fart","suck","hump","ho","hoe"];
+    var crude = [];
+    Object.keys(PAIRS).forEach(function(w){
+      PAIRS[w].forEach(function(x){ if(BLOCKED.indexOf(x) !== -1) crude.push(w + " " + x); });
+    });
+    eq("no partner is a word the computer shouldn't say alone", crude.join(", "), "");
     /* The two left are different words to a listener. phonemes() can't
        tell them apart: it says AR for "car" and "care", ER for "her" and
        "here". Anything else on this line is a real sound-alike. */
@@ -11627,6 +11666,14 @@
       t.eq("Skip takes it away", empty(t), "true|");
     });
 
+    if(window.speechSynthesis) engineTest("spell Mr. and Mrs.", window.SpellGame,
+      { words: ["Mr.","Mrs."], sentences: window.WordLists.byId("red-2-spell").config.sentences }, function(t){
+      t.eq("Mr. is said with its sentence", t.said.join("|"), "Mr.|Mr. Lopez teaches math.|Mr.");
+      t.said.length = 0;
+      type(t, "Mr");
+      t.tick(5000);
+      t.eq("so is Mrs.", t.said.join("|"), "Mrs.|Mrs. Chen coaches the team.|Mrs.");
+    });
     if(window.speechSynthesis) engineTest("spell meaning", window.SpellGame,
       { words: ["cat","dog","pig"], meanings: { cat: "a pet that purrs", dog: "my dog barks" } }, function(t){
       t.eq("none before a try", empty(t), "true|");

@@ -175,22 +175,22 @@ var MODES = {
 var RED_LISTS = [
   ["y{ou}","sh{oul}d","c{oul}d","s{ai}d","th{ey}","ha{ve}","{of}","{are}","wh{a}t","p{u}t",
    "w{oul}d","t{o}","y{our}","w{a}s","th{e}","{o}nce","d{o}","fr{o}m","int{o}","t{wo}"],
-  ["gi{ve}","w{ere}","m{a}ny","wh{ose}","{a}ny","h{ere}","li{ve}","s{o}me","Mrs.","Mr.",
-   "wh{ere}","{o}ther","{one}","wh{o}m","right","th{ere}","d{o}ne","gr{ea}t","d{oe}s","th{eir}"],
-  ["th{ough}t","wh{o}","c{o}me","very","ag{ai}n","aren't","w{ere}n't","m{o}ther","f{a}ther","br{o}ther",
+  ["gi{ve}","w{ere}","m{a}ny","{who}se","{a}ny","h{ere}","li{ve}","s{o}me","Mrs.","Mr.",
+   "wh{ere}","{o}ther","{one}","{who}m","right","th{ere}","d{o}ne","gr{ea}t","d{oe}s","th{eir}"],
+  ["th{ough}t","{who}","c{o}me","very","ag{ai}n","aren't","w{ere}n't","m{o}ther","f{a}ther","br{o}ther",
    "w{a}tch","ha{ve}n't","th{ey}'d","y{ou}'d","ag{ai}nst","fr{ie}nd","th{ey}'ll","we're","th{ey}'re","y{ou}'re"],
   ["b{eau}tiful","b{ee}n","bl{oo}d","n{o}ne","{o}nly","s{ay}s","{su}re","b{o}th","b{ough}t","b{uy}",
    "pr{o}ve","str{aigh}t","w{or}n","p{u}sh","t{o}day","p{u}ll","m{o}st","ch{a}nge","ch{i}ld","cl{o}th{es}"],
   ["fl{oo}d","fl{oor}","of{te}n","d{oor}","g{o}ne","l{augh}","br{ea}k","st{ea}k","{a}b{o}ve","th{ey}'ve",
    "y{ou}","l{o}se","t{ough}","v{iew}","r{ough}","fr{o}nt","l{o}ve","am{o}ng","{a}ny{one}","ans{w}er"],
-  ["n{o}thing","c{ou}sins","c{o}ver","c{ou}rage","t{owa}rd","en{ough}","thr{ough}","{su}gar","b{u}sy","{a}lmost",
-   "n{i}nth","{al}th{ough}","{al}ways","an{o}ther","{o}nion","th{ough}","pe{o}ple","b{ui}ld","pi{a}no","p{i}nt"],
+  ["n{o}thing","c{ou}sins","c{o}ver","c{ou}rage","t{owa}rd","en{ough}","thr{ough}","{su}gar","b{u}sy","{al}m{o}st",
+   "n{i}nth","{al}th{ough}","{al}ways","an{o}ther","{o}nion","th{ough}","pe{o}ple","b{ui}ld","p{i}ano","p{i}nt"],
   ["sh{o}ved","b{u}tcher","p{o}st","pr{e}tty","can{oe}","promi{se}","carrot","c{ough}","r{o}ll","d{a}nger",
-   "de{b}t","s{ew}","sh{oe}","h{ear}t","forward","s{o}n","f{our}","spirit","sw{a}n","b{ou}qu{et}"],
+   "de{b}t","s{ew}","sh{oe}","h{ear}t","forward","s{o}n","f{our}","spirit","sw{a}n","b{ouquet}"],
   ["{h}onest","t{o}ll","{h}on{or}","t{ou}ch","{hou}r","T{ue}sday","We{d}nesday","imagi{ne}","{iro}n","wind",
    "w{o}lf","w{o}n","w{ore}","m{o}ve","min{u}te","mirror","y{ou}ng","su{cc}ess","{al}ready","idea"],
   ["m{u}sic","{su}re","gara{ge}","s{y}stem","fig{u}re","fr{ie}nd","na{ti}onal","r{ea}dy","i{s}land","un{ique}",
-   "o{ce}an","radio","f{ea}t{u}re","contin{ue}","condi{ti}on","cau{ti}on","en{ough}","g{ua}rant{ee}","te{ch}n{ique}","an{xi}ous"],
+   "o{ce}an","radio","fea{ture}","contin{ue}","condi{ti}on","cau{ti}on","en{ough}","g{ua}rantee","te{ch}n{ique}","an{xi}ous"],
   ["col{ogne}","res{u}m{é}","resume","b{ou}t{ique}","f{air}","p{air}","f{ough}t","{eye}","show","sm{a}ll",
    "about","c{a}ll","f{a}ll","m{a}ll","{air}","know","large","barge","house","mouse"]
 ];
@@ -295,7 +295,7 @@ var RED_SENTENCES = {
   "resumé":  "She emailed her resumé for the job.",
   "resume":  "We will resume the game after lunch.",
   "does":    "How much does it cost?",
-  "live":    "Fish live in water.",
+  "live":    "My cousins live in Texas.",
   "minute":  "The bus leaves in a minute.",
   "wind":    "The wind blew my hat off."
 };
@@ -305,17 +305,19 @@ var RED_SENTENCES = {
    RED_HOMOPHONES and every key of RED_SOUNDALIKES. A student who hears
    "would" alone could fairly type "wood"; "Would you like a snack?" leaves
    only one spelling. RED_SENTENCES already covers the homophones; these
-   cover the sound-alikes that had none. Each is short and plain, uses the
+   cover the sound-alikes that had none, and Mr. and Mrs., which are heard
+   as whole words but spelled short. Each is short and plain, uses the
    word once, and fits only the list spelling. Spelling only: the cards
-   and Match it keep RED_SENTENCES as they were. tests.html checks that
-   every sound-alike key has one. */
+   and Match it keep RED_SENTENCES as they were. A key is the word exactly
+   as the list has it, capital and period included. tests.html checks that
+   every sound-alike key, Mr. and Mrs. have one. */
 var RED_SPELL_SENTENCES = (function(){
   var out = {}, k;
   for(k in RED_SENTENCES) out[k] = RED_SENTENCES[k];
   var more = {
     "would":    "Would you like a snack?",
     "do":       "Do you like pizza?",
-    "into":     "The cat ran into the house.",
+    "into":     "He put the phone into his pocket.",
     "whose":    "Whose phone is this?",
     "here":     "Come over here and sit down.",
     "some":     "Can I have some chips?",
@@ -338,9 +340,9 @@ var RED_SPELL_SENTENCES = (function(){
     "almost":   "The bus is almost full.",
     "always":   "She always eats breakfast.",
     "though":   "It was cold, though the sun was out.",
-    "build":    "We will build a fort out of boxes.",
-    "carrot":   "The rabbit ate a carrot.",
-    "roll":     "Roll the ball across the floor.",
+    "build":    "They plan to build a new gym.",
+    "carrot":   "She cut up a carrot for the salad.",
+    "roll":     "Don't let the ball roll into the street.",
     "sew":      "She can sew a button on a shirt.",
     "shoe":     "My left shoe is untied.",
     "heart":    "The heart pumps blood.",
@@ -355,7 +357,10 @@ var RED_SPELL_SENTENCES = (function(){
     "eye":      "Dust got in my eye.",
     "mall":     "We met at the mall.",
     "air":      "The air smelled like rain.",
-    "know":     "I know her name."
+    "know":     "I know her name.",
+    /* Heard alone, "mister" is most naturally spelled mister. */
+    "Mr.":      "Mr. Lopez teaches math.",
+    "Mrs.":     "Mrs. Chen coaches the team."
   };
   for(k in more) out[k] = more[k];
   return out;
@@ -476,7 +481,8 @@ var DIGRAPH_SENTENCES = {
 };
 
 var SILENT_E_RULE =
-  '<p style="margin:0">The <b>e</b> at the end is silent. It makes the vowel say its name: <b>hop</b> → <b>hope</b>.</p>';
+  '<p style="margin:0">The <b>e</b> at the end is silent. It makes the vowel say its name: <b>hop</b> → <b>hope</b>.</p>' +
+  '<p class="tip">In <b>rude</b> and <b>flute</b>, the <b>u</b> says <b>oo</b>.</p>';
 var SILENT_E_SENTENCES = {
   plane: "The plane took off at noon.",
   prize: "She won first prize.",
@@ -555,9 +561,10 @@ var PATTERN_SOUNDALIKES = {
    Match it draws its wrong answers from the round's own list, so on
    Silent e every tile had a silent e and "hope" never sat beside "hop":
    a student could answer without looking at the pattern being taught.
-   This gives every word on the pattern lists one or two real words that
-   differ in exactly what its list teaches, to sit on screen with it
-   (match-game.js, pairedTiles and withPartnerTurns).
+   This gives every word on the pattern lists one or two real words to sit
+   on screen with it (match-game.js, pairedTiles and withPartnerTurns).
+   Nearly all differ in exactly what the list teaches. A few have no better
+   real word and keep it: green, steam, dream, plump, limp / lamp, boil.
 
    A partner is NOT a list word. It is never recorded, scheduled or
    counted, and no list gains or loses a word because of it.
@@ -566,23 +573,27 @@ var PATTERN_SOUNDALIKES = {
    other word that can share the screen. Never a heteronym (read, live,
    wind): the computer has to say it one way. Nothing crude.
 
+   Say each partner alone, out loud, before adding it. The computer says
+   it to a teenager with nothing around it, and a harmless-looking word
+   can come out as a swear or a slur.
+
    One map for every family, for the same reason as PATTERN_SOUNDALIKES:
    a finished list's words come back inside another family's round. */
 var CLOSE_PAIRS = {
   // Starting Blends
   "blip":["lip"],"crop":["cop"],"clam":["claim","cam"],"grab":["gab"],"flub":["club"],"grin":["green"],"glad":["lad"],"prop":["pop"],"plop":["pop"],"trip":["tip","rip"],
   "plum":["plump"],"trot":["rot","tot"],"sled":["led"],"bled":["bed"],"slug":["lug"],"fled":["fed"],"scam":["cam"],"glen":["den"],"skip":["sip"],"spin":["pin"],
-  "snip":["nip","sip"],"spot":["pot"],"stem":["steam"],"drum":["dream"],"bran":["ran","brain"],"drag":["rag"],"crab":["cab"],"frog":["fog"],
+  "snip":["sip"],"spot":["pot"],"stem":["steam"],"drum":["dream"],"bran":["ran","brain"],"drag":["rag"],"crab":["cab"],"frog":["fog"],
 
   // Blend Words
   "soft":["sort"],"golf":["goal","gold"],"honk":["hog"],"cost":["cot","coast"],"pond":["pod"],"vest":["vet"],"nest":["net"],"tent":["ten"],"kelp":["keep"],"helm":["hem"],
-  "elk":["elf"],"sect":["set"],"tusk":["tuck"],"dusk":["duck"],"lump":["limp","lamp"],"hunk":["hug"],"damp":["dam"],"sand":["sad"],"pant":["pan","pat"],"sank":["sack"],
-  "gasp":["gas","gap"],"raft":["rat"],"wisp":["wish"],"lisp":["lip"],"risk":["brisk"],"mink":["mint"],"link":["blink","lint"],"kilt":["kit"],"silk":["sick"],"milk":["mill"],"sift":["sit"],
+  "elk":["elf"],"sect":["set"],"tusk":["tuck"],"dusk":["duck"],"lump":["limp","lamp"],"hunk":["hug"],"damp":["dap"],"sand":["sad"],"pant":["pan","pat"],"sank":["sack"],
+  "gasp":["gas","gap"],"raft":["rat"],"wisp":["wish"],"lisp":["lip"],"risk":["rink"],"mink":["mint"],"link":["lint"],"kilt":["kit"],"silk":["sick"],"milk":["mill"],"sift":["sit"],
 
   // sh / ch / th
-  "shop":["hop","stop"],"shed":["sled"],"ship":["sip"],"shut":["hut","shot"],"dash":["dish"],"fish":["fist"],"rush":["rust"],"cash":["catch","cast"],"chip":["clip"],"chop":["cop"],
-  "chat":["cat"],"much":["mush","mud"],"rich":["reach"],"lunch":["lung"],"bench":["bend"],"thin":["tin"],"thick":["tick","trick"],"math":["mat"],"path":["pat"],"moth":["moss"],
-  "bath":["bat"],"when":["hen","then"],"whip":["hip"],"which":["wish"],"back":["bag","bake"],"neck":["net"],"luck":["lock"],"rock":["rod","rack"],"check":["cheek"],"shock":["sock"],
+  "shop":["hop","stop"],"shed":["sled"],"ship":["sip"],"shut":["hut","shot"],"dash":["dad"],"fish":["fist"],"rush":["rust"],"cash":["catch","cast"],"chip":["clip"],"chop":["cop"],
+  "chat":["cat"],"much":["mush","mud"],"rich":["rip"],"lunch":["lung"],"bench":["bend"],"thin":["tin"],"thick":["tick","trick"],"math":["mat"],"path":["pat"],"moth":["moss"],
+  "bath":["bat"],"when":["hen","then"],"whip":["hip"],"which":["wish"],"back":["bag","bake"],"neck":["net"],"luck":["lug"],"rock":["rod","rack"],"check":["chess"],"shock":["sock"],
 
   // Silent e
   "make":["mat"],"game":["gum"],"late":["let"],"shade":["shed"],"grape":["grip"],"snake":["snack"],"plane":["plan"],"bike":["big"],"time":["tip"],"ride":["rid"],
@@ -1025,7 +1036,7 @@ window.LIST_FAMILIES = [
     pattern: "irregular",
     glyph: "bookmark",
     section: "sight",
-    note: "Ten screener lists of twenty sight words. Each list can be assigned as Say It, flash cards, Match it, or any mix.",
+    note: "Ten screener lists of twenty sight words. Each list can be given as Say it, Spell it, Cards, Match it, or any mix.",
     description: "Words that break the rules — said, would, Wednesday. You learn these by sight.",
     /* irregular: nothing on these lists is to be SOUNDED OUT by the
        machine. phonemes() is a set of regular spelling rules, and these
