@@ -178,6 +178,14 @@
     var c = classes[id];
     return !!(c && c.teachers.indexOf(me) !== -1);
   }
+  /* Whether a class I teach already goes by this name (`except` aside, for a
+     rename): Create, Rename and an import into a new class refuse a second
+     one. Another teacher's name is mine to use. */
+  var TWIN_CLASS = "You already have a class called that.";
+  function haveClassCalled(name, except){
+    var want = low(String(name).trim());
+    return allClasses().filter(teachesClass).some(function(id){ return id !== except && low(className(id)) === want; });
+  }
   // One stored class doc as the page holds it.
   /* Sequences a teacher has kept for a class, on the class document
      (classes/{id}.sequences.<key> = { name, steps, bar, createdAt }), so
@@ -983,6 +991,7 @@
   var importParsed = null;
   var importSheet = "";     // the sheet a workbook was read from, when it has more than one
   var importBusy = false;   // a write is in flight: Import stays off, so a second press cannot make the classes twice
+  var importMade = {};      // name → id of the classes this dialog's presses have made, so a retry reuses them
 
   /* `restore` (Escape, Cancel, a click outside) puts focus back on the
      button that opened the dialog; a finished import redraws the page, so
@@ -994,6 +1003,7 @@
     importParsed = null;
     importSheet = "";
     importBusy = false;   // the flag belongs to the dialog: a new one starts with Import available
+    importMade = {};
     if(had && restore){
       var b = document.getElementById("tImport");
       if(b && b.focus) b.focus();
@@ -1577,6 +1587,13 @@
       note.className = "saveNote err"; note.textContent = "Name the new class first.";
       return;
     }
+    /* Matching by period reuses a class of the name (importTargets); "a new
+       class" must not make a second. One made by an earlier press here, whose
+       rows then failed to write, is reused: the menu doesn't hold it yet. */
+    if(ch.choice === "+new" && !importMade[ch.newName.trim()] && haveClassCalled(ch.newName)){
+      note.className = "saveNote err"; note.textContent = TWIN_CLASS + " Pick it in the list above.";
+      return;
+    }
     note.className = "saveNote";
     note.textContent = "Importing…";
     // A second press while the first is still writing would make the new
@@ -1585,7 +1602,7 @@
     importBusy = true;
     document.getElementById("riGo").disabled = true;
 
-    writeImport(p.rows, ch.choice, ch.newName).then(function(skip){
+    writeImport(p.rows, ch.choice, ch.newName, false, importMade).then(function(skip){
       importBusy = false;
       closeImport();
       function land(text, err){
@@ -3111,6 +3128,7 @@
       var last = d.steps[d.steps.length - 1], lastFam = last && WordLists.byId(last.ids[0]) && WordLists.byId(last.ids[0]).family;
       var next = lastFam ? lists.filter(function(x){ return x.family.key === lastFam; })[0] : null;
       ui.addKey = (next || lists[0]).key; ui.addIds = defaultAddIds(d, ui.addKey);
+      ui.addTouched = false;   // picked by the panel, not the teacher: Save must not add it
     }
     var cur = lists.filter(function(x){ return x.key === ui.addKey; })[0];
     var byFam = {};
@@ -3521,9 +3539,11 @@
     return box && box.getAttribute("data-which") === "1" ? 1 : 0;
   }
   /* Save first does what an open panel's own button would: Done for the
-     ticks in Assign activities, Add to the end for Add a list. Null when it
-     can't (nothing ticked for Done, or the teacher keeps the unsaved ticks in
-     the fold), with nothing changed. */
+     ticks in Assign activities, Add to the end for Add a list. An Add panel
+     opens with a list already picked, so one the teacher never touched (no
+     list picked, no box ticked) is only closed: nobody chose that list. Null
+     when it can't (nothing ticked for Done, or the teacher keeps the unsaved
+     ticks in the fold), with nothing changed. */
   function applyPanels(uid){
     var box = $("stuPanel-lists"), todo = [], added = [];
     for(var k=0;k<2;k++){
@@ -3541,13 +3561,14 @@
         }
         todo.push({ k: k, i: ui.changing, ids: ids });
       }
-      if(ui.adding && ui.addKey && ui.addIds.length) todo.push({ k: k, add: ui.addIds.slice() });
+      if(ui.adding && !ui.addTouched) todo.push({ k: k, shut: true });
+      else if(ui.adding && ui.addKey && ui.addIds.length) todo.push({ k: k, add: ui.addIds.slice() });
     }
     if(todo.some(function(t){ return !!t.add; }) && ticksDirty() && !confirmLeaveDraft("Add this list")) return null;
     todo.forEach(function(t){
       var d = drafts[t.k], ui = seqUIs[t.k];
-      if(!t.add){ draftWays(d, t.i, t.ids); ui.changing = -1; ui.waysIds = null; return; }
-      if(draftAdd(d, t.add)) added.push(stepTitle(d.steps[d.steps.length - 1]));
+      if(t.ids){ draftWays(d, t.i, t.ids); ui.changing = -1; ui.waysIds = null; return; }
+      if(t.add && draftAdd(d, t.add)) added.push(stepTitle(d.steps[d.steps.length - 1]));
       ui.adding = false; ui.addKey = ""; ui.addIds = []; ui.addTouched = false;
     });
     return { changed: todo.length > 0, added: added };
@@ -4935,11 +4956,7 @@
         var rid = b.getAttribute("data-rename");
         var name = window.prompt("New name for " + shownName(rid) + ":", classes[rid].name);
         if(name == null || !name.trim()) return;
-        // As Create does: no two classes of mine by one name.
-        if(allClasses().filter(teachesClass).some(function(o){ return o !== rid && low(className(o)) === low(name.trim()); })){
-          say("You already have a class called that.");
-          return;
-        }
+        if(haveClassCalled(name, rid)){ say(TWIN_CLASS); return; }
         db.collection("classes").doc(rid).set({ name: name.trim() }, { merge:true }).then(function(){
           classes[rid].name = name.trim(); render();
         }, fail);
@@ -5058,8 +5075,7 @@
     var note = $("tClassNote");
     if(!v){ note.className = "saveNote err"; note.textContent = "Type a name first."; return; }
     // Mine only: the admin may have a "Period 3" beside another teacher's.
-    var clash = allClasses().filter(teachesClass).filter(function(id){ return low(className(id)) === low(v); })[0];
-    if(clash){ note.className = "saveNote"; note.textContent = "You already have a class called that."; return; }
+    if(haveClassCalled(v)){ note.className = "saveNote"; note.textContent = TWIN_CLASS; return; }
     note.className = "saveNote"; note.textContent = "Saving…";
     createClass(v).then(function(){ render(); }, function(){
       note.className = "saveNote err"; note.textContent = "Didn't save.";

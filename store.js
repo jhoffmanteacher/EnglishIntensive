@@ -86,10 +86,10 @@
    index is written, and next time the walk starts from there. `of` is the
    plan's `setAt`, so a mark made under an older plan is ignored the moment
    a teacher saves a new one. `when` is 0 on that first mark (where they
-   landed) and the time of a later move (news: see settle). A student could edit their own `seq` (the rules let them write
-   their own document); the worst that does is move themselves along or
-   back their own sequence, which the dashboard shows on the student's
-   page as where they are.
+   landed) and the time of a later move (news: see settle). A student could
+   edit their own `seq` (the rules let them write their own document); the
+   worst that does is move themselves along or back their own sequence,
+   which the dashboard shows on the student's page as where they are.
 
    ── Preview ───────────────────────────────────────────────────────────
    index.html?preview=<uid | roster:email>, opened by a TEACHER from the

@@ -8402,6 +8402,8 @@
       var btn = document.createElement("button"); btn.id = "tRefresh"; document.body.appendChild(btn);
       T.open("u1"); T.renderDetail();
       body.querySelector('[data-seq="add-open"]').click();
+      var pick = body.querySelector(".seqAddSel");
+      pick.dispatchEvent(new Event("change", { bubbles: true }));   // the teacher picks the list
       body.querySelector('[data-seq="bar-"]').click();
       var p = T.seqAct("save");
       eq("Refresh is off while a save runs", btn.disabled, true);
@@ -8411,6 +8413,39 @@
         eq("…and the line says what was added", body.querySelector("#seqFlash").textContent, "Saved. Added to the end: Red Words · List 4.");
         eq("…with Refresh back on", btn.disabled, false);
         btn.remove();
+      });
+    });
+    /* The panel opens with a list already picked. Save adds it only if the
+       teacher chose something there. */
+    guardAsync("Save adds nothing from an Add a list panel nobody touched", function(){
+      feed(fixture()); var db = fakeDb(); T.setDb(db);
+      T.open("u1"); T.renderDetail();
+      body.querySelector('[data-seq="add-open"]').click();
+      body.querySelector('[data-seq="bar-"]').click();
+      return T.seqAct("save").then(function(){
+        var d = db.log[0] && db.log[0].data;
+        eq("only the percent is saved", d && d.plan && d.plan.steps.length + " " + d.plan.bar, "3 0.85");
+        eq("…the line names no added list", body.querySelector("#seqFlash").textContent, "Saved.");
+        eq("…and the panel is closed", !!body.querySelector(".seqAdd"), false);
+        T.reset(); feed(fixture()); db = fakeDb(); T.setDb(db); T.open("u1"); T.renderDetail();
+        body.querySelector('[data-seq="add-open"]').click();
+        var box = body.querySelector("[data-addway]:not(:checked)") || body.querySelector("[data-addway]");
+        box.click();   // a tick alone is a choice too
+        return T.seqAct("save");
+      }).then(function(){
+        var d = db.log[0] && db.log[0].data;
+        eq("a box ticked or unticked and Save adds the list", d && d.plan && d.plan.steps.length, 4);
+        T.reset(); feed(fixture()); db = fakeDb(); T.setDb(db); T.open("u1"); T.renderDetail();
+        body.querySelector('[data-seq="add-open"]').click();
+        var sel = body.querySelector(".seqAddSel");
+        sel.dispatchEvent(new Event("change", { bubbles: true }));
+        // The picked list goes in some other way, so the panel has to pick again.
+        T.draftAdd(T.ensureDraft("u1", 0), ["red-4-say"]);
+        body.querySelector('[data-seq="bar-"]').click();
+        return T.seqAct("save");
+      }).then(function(){
+        var d = db.log[0] && db.log[0].data;
+        eq("a list the panel picked again by itself is not added", d && d.plan && d.plan.steps.length, 4);
       });
     });
     guardAsync("a name typed under Save this sequence survives the editor's redraws", function(){
@@ -8660,6 +8695,65 @@
         eq("Import writes what the preview showed: a new Period 6, not Bea's",
            made.map(function(x){ return x.data.name; }).join() + " " + (wrote("8@seq.org").classId === made[0].id), "Period 6 true");
         eq("…and period 5 and period 3 as listed", wrote("2@seq.org").classId + "," + wrote("1@seq.org").classId, "five,sup");
+        T.closeImport();
+      });
+    });
+    /* As Create and Rename: no second class of a name I already teach. */
+    guardAsync("an import into a new class refuses the name of a class I already teach", function(){
+      T.feed(adminWorld()); var db = fakeDb(); T.setDb(db);
+      T.openImport();
+      var paste = document.getElementById("riPaste"), sel = document.getElementById("riClass"), name = document.getElementById("riNewClass");
+      paste.value = "Student ID,Name,Period\n500009,Nia Cole,5"; paste.dispatchEvent(new Event("input", { bubbles: true }));
+      sel.value = "+new"; sel.dispatchEvent(new Event("change", { bubbles: true }));
+      name.value = " period 5 "; name.dispatchEvent(new Event("input", { bubbles: true }));
+      return ticks(30).then(function(){
+        T.setDb(db);
+        document.getElementById("riGo").click();
+        return ticks(60);
+      }).then(function(){
+        eq("it is refused, saying where to pick the class", (document.getElementById("riNote") || {}).textContent,
+           "You already have a class called that. Pick it in the list above.");
+        eq("…nothing is written, and Import stays on", db.log.length + " " + (document.getElementById("riGo") || {}).disabled, "0 false");
+        sel.value = ""; sel.dispatchEvent(new Event("change", { bubbles: true }));
+        document.getElementById("riGo").click();
+        return ticks(60);
+      }).then(function(){
+        var row = db.log.filter(function(x){ return x.col === "roster"; })[0];
+        eq("by period, my class of that name is reused, not made again",
+           db.log.filter(function(x){ return x.col === "classes"; }).length + " " + (row && row.data.classId), "0 five");
+        T.closeImport();
+      });
+    });
+    guardAsync("a second press after a failed import reuses the new class it made", function(){
+      T.feed(adminWorld()); var db = fakeDb(), ids = 0, fail = true;
+      var col = db.collection, batch = db.batch;
+      db.collection = function(c){ var real = col(c); return { doc: function(id){ return real.doc(id || "new" + (++ids)); } }; };
+      db.batch = function(){
+        // The new class is written; the rows that follow are not.
+        var b = batch(), set = b.set, commit = b.commit, rows = false;
+        b.set = function(ref){ if(ref.col === "roster") rows = true; set.apply(b, arguments); };
+        b.commit = function(){ return rows && fail ? Promise.reject(new Error("offline")) : commit(); };
+        return b;
+      };
+      T.setDb(db);
+      T.openImport();
+      var paste = document.getElementById("riPaste"), sel = document.getElementById("riClass"), name = document.getElementById("riNewClass");
+      paste.value = "Student ID,Name\n500009,Nia Cole"; paste.dispatchEvent(new Event("input", { bubbles: true }));
+      sel.value = "+new"; sel.dispatchEvent(new Event("change", { bubbles: true }));
+      name.value = "P9 Support"; name.dispatchEvent(new Event("input", { bubbles: true }));
+      return ticks(30).then(function(){
+        T.setDb(db);
+        document.getElementById("riGo").click();
+        return ticks(60);
+      }).then(function(){
+        eq("the rows failed to write", /Nothing imported/.test(document.getElementById("riNote").textContent), true);
+        fail = false;
+        document.getElementById("riGo").click();
+        return ticks(60);
+      }).then(function(){
+        var row = db.log.filter(function(x){ return x.col === "roster"; })[0];
+        eq("the same press again is not refused, and makes no second class",
+           db.log.filter(function(x){ return x.col === "classes"; }).length + " " + (row && row.data.classId), "1 new1");
         T.closeImport();
       });
     });

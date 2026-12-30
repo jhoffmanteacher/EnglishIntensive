@@ -177,8 +177,12 @@ beside *Period 5 (you)*, which the class chips and the class cards show too
 (`shownName()`), and an import by period picks the one you made. A teacher
 with no look-alikes sees plain names.
 *Add by student ID* lists your own classes first with the first one picked;
-an admin who teaches none gets *a new class* picked. *Create class* and
-*Rename* refuse a name only when a class *you teach* has it.
+an admin who teaches none gets *a new class* picked. *Create class*, *Rename*
+and an import into *a new class…* refuse a name only when a class *you teach*
+has it (`haveClassCalled()`), and the import writes nothing. An import by
+period reuses that class instead. A new class that an import made before its
+rows failed to write is reused by the next press in the same dialog
+(`importMade`).
 
 **Linked co-teachers** share the classes each of them *made*, not one at a
 time. A link is
@@ -3180,8 +3184,9 @@ business and the teacher's: the dashboard's per-list breakdown reads "12 / 20
 at pace (`Adaptive.listSolid`), so nobody advances on thirty words they can
 decode but not read. So one list can read *14 of 20* on its row and in the
 editor, and *18 / 20 (4 slow)* on All practice data and the student's tile:
-the first counts what finishes a list, the second what is solid. A slow word can still be set aside as a hard one, up to a
-quarter of the list (*What "finished" means*).
+the first counts what finishes a list, the second what is solid. A slow word
+can still be set aside as a hard one, up to a quarter of the list (*What
+"finished" means*).
 
 On the card, a flip under 1.5 s earns a "fast" pill and the end screen
 counts them. The pill goes away on *Not yet*: the card waits there, and "fast"
@@ -3505,8 +3510,8 @@ The views:
     fetched fresh from the database rather than from the page (which has
     sanitized and folded it): the teacher's roster rows, assignments,
     notes, students' docs and class docs of every class they teach, the
-    teachers list and the co-teacher links that name them; for the admin, every collection including the old
-    `config/class`. Named
+    teachers list and the co-teacher links that name them; for the admin,
+    every collection including the old `config/class`. Named
     `english-intensive-backup-YYYY-MM-DD.json`. There is no restore, on
     purpose: putting data back is a decision for a person in the console.
   - **Teachers** — admin only, and absent entirely for anyone else: each
@@ -3993,11 +3998,11 @@ sorted (`inTeachingOrder`): `draftWays`, `draftAdd`, `draftReplaceLater`,
 and Assign activities the Say it box starts ticked and can be unticked, with
 one line under the boxes: *"Say it is the one activity that hears the student
 read. Untick it only if you mean to."* (For Nonsense Words, whose Say it is
-checked by the student, the line says that instead: `sayWhy`.) A step without Say it finishes on the
-ways it has, Cards alone included: that is the teacher's call. The
-dashboard is the only writer of a plan, so nothing patches a stored step on
-read (nor re-sorts one: a step's stored order is the order its ways open). Lists
-given without a sequence are unchanged.
+checked by the student, the line says that instead: `sayWhy`.) A step without
+Say it finishes on the ways it has, Cards alone included: that is the
+teacher's call. The dashboard is the only writer of a plan, so nothing patches
+a stored step on read (nor re-sorts one: a step's stored order is the order
+its ways open). Lists given without a sequence are unchanged.
 
 **One way at a time** (the teacher, 2026-11-27: hear it, read it with help, read
 it alone and checked, read it fast, spelling after reading; the next activity
@@ -4248,9 +4253,13 @@ function — `draftMove`, `draftRemove`, `draftWays`, `draftAdd`, `draftBar`,
 at the bottom says *"Changes not saved yet"* with **Discard** and **Save**.
 Save first does what an open panel's own button would (`applyPanels`): **Done**
 for the ticks in *Assign activities*, **Add to the end** for *Add a list*, and
-the line after it names a list added that way. Ticks not yet Done count as
-unsaved, so the bar shows and leaving asks. Discard asks first (both sections go at one click), and a no leaves the
-editor as it was.
+the line after it names a list added that way. *Add a list* opens with a list
+already picked, so it counts only once the teacher has picked a list or ticked
+a box (`ui.addTouched`). An untouched panel is just closed, and nothing is
+added. A panel that has to pick again (its list went into the section some
+other way) counts as untouched. Ticks not yet Done count as unsaved, so the
+bar shows and leaving asks. Discard asks first (both sections go at one
+click), and a no leaves the editor as it was.
 Save is one merge-write of both fields, `lists`, the time and the class stamp,
 to `assignments/{uid}` or to `roster/{email}` for a student who has not signed
 in (`saveBody` → `seqBody`, *Writing it*, above). A sequence whose draft changed
@@ -4564,12 +4573,13 @@ workbook itself: a zip, read by hand, each part inflated with the browser's
 sheets are passed over; of the visible ones the first with student IDs in it
 is read (else the first), and when there is more than one the preview names
 it. The file box is emptied on click, so choosing the same file again after
-fixing it counts as a change. No library, nothing for the CSP to allow. The sheet's rows become
-tab-separated text (`GameCore.tableToText`, pure and tested; a cell with a
-tab, quote or line break is quoted CSV-style) which is put in the paste box
-and read like any pasted roster. Empty sheet rows stay empty lines, so an
-error's "line" is the row number in Excel. PDF (which teachertools reads
-with pdf.js from a CDN) is not ported: the CSP allows no outside scripts.
+fixing it counts as a change. No library, nothing for the CSP to allow. The
+sheet's rows become tab-separated text (`GameCore.tableToText`, pure and
+tested; a cell with a tab, quote or line break is quoted CSV-style) which is
+put in the paste box and read like any pasted roster. Empty sheet rows stay
+empty lines, so an error's "line" is the row number in Excel. PDF (which
+teachertools reads with pdf.js from a CDN) is not ported: the CSP allows no
+outside scripts.
 The tags are found by local name in any namespace
 (`getElementsByTagNameNS("*", …)`): some writers prefix every tag
 (`<x:row>`), and `getElementsByTagName("row")` finds none of those. A sheet
@@ -4591,10 +4601,11 @@ plain ASCII, and both readings agree.)
 focus moves to the paste box when it opens, Tab and Shift+Tab stay inside,
 **Esc**, Cancel and a press outside close it (a press, not a click: a
 selection dragged out of the paste box ends in a click there, and lost the
-roster), and focus goes back to the *Import roster* button, as in *Give a sequence*. Import turns itself off the
-moment it is pressed (`importBusy`): the first press makes the new class, and
-a second one used to make it again under a fresh id. It comes back only if
-the write fails; Cancel resets the flag, since it belongs to the dialog.
+roster), and focus goes back to the *Import roster* button, as in *Give a
+sequence*. Import turns itself off the moment it is pressed (`importBusy`):
+the first press makes the new class, and a second one used to make it again
+under a fresh id. It comes back only if the write fails; Cancel resets the
+flag, since it belongs to the dialog.
 
 A value shaped like a period is read as one (`Period 3`, `Per. 03` and `3rd`
 are 3, `1st Period` is 1, `2b` is 2B, `P1(A)` is 1A and `1(A-E)` is 1), so 2A
