@@ -11620,7 +11620,7 @@
       var synth = window.speechSynthesis, stored = {};
       var realNow = Date.now, realEvery = window.setInterval, realStop = window.clearInterval, born = realNow();
       Object.keys(localStorage).forEach(function(k){ stored[k] = localStorage.getItem(k); });
-      var t = { said: [], cancels: 0, results: [], finished: null };
+      var t = { said: [], cancels: 0, results: [], ms: [], finished: null };
       var mount = document.createElement("div");
       mount.id = "engineTest";
       document.body.appendChild(mount);
@@ -11685,7 +11685,7 @@
         cfg.mount = "engineTest";
         cfg.title = "test";
         cfg.listId = "test-fix-miss";
-        cfg.onResult = function(w, ok){ t.results.push(w + (ok ? "+" : "-")); };
+        cfg.onResult = function(w, ok, tries, o){ t.results.push(w + (ok ? "+" : "-")); t.ms.push(o && o.ms); };
         cfg.onFinish = function(s){ t.finished = s.right + "/" + s.total; };
         engine.start(cfg);
         if(!cfg.noStart) t.click("#btnStart");
@@ -12351,6 +12351,23 @@
       t.eq("a miss shows no Next", t.shown("#btnNext") + " " + t.text("#uiBackHint"), "false That one comes back. Say it once more.");
       t.tick(1600);
       t.eq("…and moves on by itself, as before", t.text("#uiCount"), "2/8");
+    });
+    // The card's own two seconds are not the student's time.
+    engineTest("cards speed round, timing", window.CardGame, { words: EIGHT, mastered: EIGHT, noStart: true }, function(t){
+      var slow = { n: 5, r: 5, s: 5, box: 5, lat: 4500 };
+      t.click("#btnSpeed");
+      t.tick(2000);
+      t.eq("the card turns itself, and is not fast",
+        t.q("#flipCard").classList.contains("flipped") + " " + t.q("#uiFast").hidden, "true true");
+      t.click("#btnGot");
+      var s = window.Adaptive.updateStat(slow, true, Date.now(), t.ms[0]);
+      t.eq("Got it on it counts right and leaves the word's average", [s.n, s.r, s.s, s.lat].join(), "6,6,6,4500");
+      t.tick(900); t.tick(1000); t.click("#btnFlip");
+      t.eq("the student's own flip before the timer can be fast", t.q("#uiFast").hidden, false);
+      t.click("#btnGot");
+      t.eq("…and is timed", t.ms[1], 1000);
+      t.tick(900); t.click("#btnQuit");
+      t.eq("only that one counts as fast", t.text("#uiFFast"), "1 of 2");
     });
     // Listen is off in these, and the stand-in voice talks until told not to.
     if(window.speechSynthesis) engineTest("cards speed round, voice", window.CardGame, { words: EIGHT, mastered: EIGHT, noStart: true }, function(t){
