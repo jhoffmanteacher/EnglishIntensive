@@ -10291,7 +10291,7 @@
     guardA("the backup never saves a file out of nothing", function(){
       var db = netScene();
       return T.fetchBackup().then(function(data){
-        eq("fetchBackup: every read asks the server", db.reads.length + " " + db.reads.filter(function(r){ return !/ server$/.test(r); }).join(","), "7 ");
+        eq("fetchBackup: every read asks the server", db.reads.length + " " + db.reads.filter(function(r){ return !/ server$/.test(r); }).join(","), "8 ");
         eq("…and holds what is stored", Object.keys(data.students).join(), "u1");
         netScene(function(){ return "unavailable"; });
         return outcome(T.fetchBackup());
@@ -10309,6 +10309,13 @@
         return T.fetchBackup();
       }).then(function(data){
         eq("fetchBackup: refused ones are saved empty", JSON.stringify([data.teachers, data.config]), "[{},{}]");
+        netScene();
+        var d = netData(), link = { teachers: ["b@seq.org", ME], from: ME, accepted: true };
+        d.links = { "l1": link };
+        useDb(netDb(d));
+        return T.fetchBackup();
+      }).then(function(data){
+        eq("the backup holds the co-teacher links", JSON.stringify(data.links.l1.teachers) + " " + data.links.l1.accepted, JSON.stringify(["b@seq.org", ME]) + " true");
       });
     });
 
@@ -12799,6 +12806,18 @@
       eq("the student's page: the same line", body.querySelector(".seqRow.now .seqLine").textContent,
          "Say it: 14 of 20 solid, 3 hard words set aside. 1 more to finish (18 of 20).");
       eq("the row carries the flag", T.flagFor(T.studentByUid("u1")).rule, "stuck-say");
+      // "Listen to them read these": the words and Read it right are on All practice data.
+      var sub = document.createElement("p"); sub.id = "tSub"; document.body.appendChild(sub);
+      T.reset(); feed({ students: [kid("u1", { stats: merge(solid(SAY, 0, 14), hard(SAY, 14, 3)) })], assignments: { u1: merge({ plan: PLAN }, stamp) } });
+      T.renderRoster();
+      body.querySelector("tr.clickable").click();
+      eq("opening a row stuck on Say it goes to All practice data",
+         body.querySelector("#stab-data").getAttribute("aria-selected") + " " + body.querySelector("#stuPanel-data").hidden, "true false");
+      T.reset(); feed({ students: [kid("u2")], assignments: { u2: merge({ lists: [CARDS] }, stamp) } });
+      T.renderRoster();
+      body.querySelector("tr.clickable").click();
+      eq("…and any other row still opens on Word lists", body.querySelector("#stab-lists").getAttribute("aria-selected"), "true");
+      sub.remove();
     });
 
     guard("Say it words to check", function(){

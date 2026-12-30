@@ -3502,8 +3502,8 @@ The views:
   - **Backup** — one JSON file of everything this account can read,
     fetched fresh from the database rather than from the page (which has
     sanitized and folded it): the teacher's roster rows, assignments,
-    notes, students' docs and class docs of every class they teach, and
-    the teachers list; for the admin, every collection including the old
+    notes, students' docs and class docs of every class they teach, the
+    teachers list and the co-teacher links that name them; for the admin, every collection including the old
     `config/class`. Named
     `english-intensive-backup-YYYY-MM-DD.json`. There is no restore, on
     purpose: putting data back is a decision for a person in the console.
@@ -4752,7 +4752,9 @@ next action.
    aside, the student has moved past them, and the line would never go away. The
    panel still lists them. The line names up to three, worst first:
    *"Stuck on Say it, Red Words · List 1: said, was, put and 2 more. Listen to
-   them read these."* Say it used to be flagged by nothing, so a student the mic
+   them read these."* Clicking a row with this line opens the student on **All
+   practice data**, where the words and *Read it right* are; any other row
+   opens on *Word lists*. Say it used to be flagged by nothing, so a student the mic
    kept mishearing was stuck in silence. The answer is an ear, not more
    practice, and the *Say it words to check* panel is where the mark goes. The
    two halves share rule 1: the first list either is true of wins.

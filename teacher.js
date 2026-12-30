@@ -2552,6 +2552,7 @@
   function resetSeqUI(){ seqUIs = [seqUIFresh(), seqUIFresh()]; }
   var detailTab = "lists";    // lists | data | notes
   var lastDetailUid = null;
+  var openTab = null;         // the tab the next student page opens on, when it isn't Word lists
 
   function cloneSteps(steps){ return steps.map(function(s){ return { ids: s.ids.slice() }; }); }
   function draftShape(d){ return JSON.stringify({ steps: d.steps, bar: d.bar, at: d.at, hold: d.hold }); }
@@ -3904,7 +3905,7 @@
     var opened = lastDetailUid !== detailUid;
     var fromList = !!(opened && document.activeElement && document.activeElement.closest && document.activeElement.closest(".stuList"));
     if(opened){
-      lastDetailUid = detailUid; detailTab = "lists"; resetSeqUI();
+      lastDetailUid = detailUid; detailTab = openTab || "lists"; openTab = null; resetSeqUI();
       for(var dk=0;dk<2;dk++) if(drafts[dk] && drafts[dk].uid !== detailUid) drafts[dk] = null;
       if(gameDraft && gameDraft.uid !== detailUid) gameDraft = null;
     }
@@ -5481,7 +5482,12 @@
       "</div></div>" +
       testPanelHtml();
 
-    function open(tr){ detailUid = tr.dataset.uid; render(); }
+    function open(tr){
+      detailUid = tr.dataset.uid;
+      // "Stuck on Say it … listen to them read": the words and Read it right are on All practice data.
+      openTab = tr.querySelector('.stFlag[data-rule="stuck-say"]') ? "data" : null;
+      render();
+    }
     Array.prototype.forEach.call(document.querySelectorAll("#tBody tr.clickable"), function(tr){
       tr.addEventListener("click", function(e){
         // A tick is not a way in.
@@ -6295,20 +6301,23 @@
     var jobs = cols.map(function(c){ return docs(mine(c)); });
     jobs.push(docs(mine("classes")));
     jobs.push(docs(db.collection("teachers")).catch(ifRefused({})));
+    // Who is linked with whom decides who sees a class, so it is part of everything about the classes.
+    jobs.push(docs(mine("links")).catch(ifRefused({})));
     if(admin) jobs.push(one(db.collection("config").doc("class")).catch(ifRefused({})));
     return Promise.all(jobs).then(function(r){
       var out = {};
       cols.forEach(function(c, i){ out[c] = r[i]; });
       out.classes = r[4];
       out.teachers = r[5];
-      if(admin) out.config = r[6];
+      out.links = r[6];
+      if(admin) out.config = r[7];
       return out;
     });
   }
   function renderBackupSection(into){
     into.innerHTML = '<div class="panel"><h2>Backup</h2>' +
       '<p class="note">One file of everything ' + (admin ? "in the database — every class" : "about your classes") +
-      ": the roster, every student\u2019s practice record, their activities, the notes and the classes. " +
+      ": the roster, every student\u2019s practice record, their activities, the notes, the classes and co-teacher links. " +
       "Keep it somewhere safe. It is for keeping; the site has no way to load one back.</p>" +
       '<div class="rowActions"><button class="btn sm" id="mBackup">\u2b07 Download backup</button>' +
       '<span class="saveNote" id="mBackupNote"></span></div></div>';
@@ -6599,7 +6608,7 @@
       switchView: switchView, render: render, refresh: refresh, togglePreviewPop: togglePreviewPop,
       getDraft: function(k){ return drafts[k ? 1 : 0]; },
       getDraft2: function(){ return drafts[1]; },
-      reset: function(){ noteDrafts = {}; noteSaving = {}; noteFailed = {}; noteClash = {}; noteBase = {}; noteWrote = {}; drafts = [null, null]; gameDraft = null; seqSaving = false; refreshing = false; resetSeqUI(); detailTab = "lists"; lastDetailUid = null; detailUid = null; view = "roster"; picked = {}; closeGive(); svEditing = null; nameBusy = false; },
+      reset: function(){ noteDrafts = {}; noteSaving = {}; noteFailed = {}; noteClash = {}; noteBase = {}; noteWrote = {}; drafts = [null, null]; gameDraft = null; seqSaving = false; refreshing = false; resetSeqUI(); detailTab = "lists"; lastDetailUid = null; openTab = null; detailUid = null; view = "roster"; picked = {}; closeGive(); svEditing = null; nameBusy = false; },
       open: function(uid){ view = "roster"; detailUid = uid; },
       setDb: function(d){ db = d; }
     }
