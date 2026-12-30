@@ -548,12 +548,12 @@ footer p{max-width:66ch}
       <tbody>
         <tr>
           <td class="modeName">Say it</td>
-          <td>Reads the word aloud. The computer listens. A word written another way counts when it sounds the same, such as <i>heard</i> for <i>herd</i>. After two misses it shows the word, reads it aloud, and points out the part that was wrong. Then the student says it back once before moving on. Saying it back is practice: it doesn't change the score or the record. On Nonsense Words the computer does not listen: the student presses <b>Check</b> to hear the word's sounds and then the word, then marks <i>Got it</i> or <i>Not yet</i>.</td>
+          <td>Reads the word aloud. The computer listens. A word written another way counts when it sounds the same, such as <i>heard</i> for <i>herd</i>. After two misses it shows the word, reads it aloud, and points out the part that was wrong. Then the student says it back once before moving on. Saying it back is practice: it doesn't change the score or the record. If the student switches to another tab, the computer stops listening until they come back. On Nonsense Words the computer does not listen: the student presses <b>Check</b> to hear the word's sounds and then the word, then marks <i>Got it</i> or <i>Not yet</i>.</td>
           <td class="needs">mic (headphones instead on Nonsense Words)</td>
         </tr>
         <tr>
           <td class="modeName">Spell it</td>
-          <td>Hears the word and types it, without seeing it first. After a second miss it shows the right spelling with the missed letters highlighted, and the student types the word once, with it in view, before moving on. That copy is practice: it doesn't change the score or the record. Each list's start screen shows a short spelling rule for that list. On the oi/oy, sh / ch / th, ar / or / er and Vowel Teams lists, students type into boxes: <b>one box per sound, not per letter</b>, so <i>oi</i>, <i>sh</i> or <i>ar</i> goes in one box. On the other lists they type the whole word in one box, and a missed Multisyllable word also shows its syllables. A few words that sound like another word (<i>which</i> and <i>witch</i>) are said with a short sentence. Nonsense Words has no Spell it: the computer voice can't reliably say a made-up word.</td>
+          <td>Hears the word and types it, without seeing it first. After a second miss it shows the right spelling with the missed letters highlighted, and the student types the word once, with it in view, before moving on. That copy is practice: it doesn't change the score or the record. A held or double-pressed <b>Enter</b> counts once. Each list's start screen shows a short spelling rule for that list. On the oi/oy, sh / ch / th, ar / or / er and Vowel Teams lists, students type into boxes: <b>one box per sound, not per letter</b>, so <i>oi</i>, <i>sh</i> or <i>ar</i> goes in one box. On the other lists they type the whole word in one box, and a missed Multisyllable word also shows its syllables. A few words that sound like another word (<i>which</i> and <i>witch</i>) are said with a short sentence. Nonsense Words has no Spell it: the computer voice can't reliably say a made-up word.</td>
           <td class="needs">headphones</td>
         </tr>
         <tr>
@@ -563,7 +563,7 @@ footer p{max-width:66ch}
         </tr>
         <tr>
           <td class="modeName">Match it</td>
-          <td>Hears a word and picks it from six similar-looking words. Students have to read to the end of each word. On every list but Red Words, the wrong choices include close partners that differ in what the list teaches: <i>hope</i> beside <i>hop</i>, <i>ship</i> beside <i>sip</i>, <i>jumped</i> beside <i>jump</i>. About 3 turns in a round ask for one of those partner words, so the pattern is never a giveaway. Partner words aren't part of the list, and those turns never count in the student's record. Red Words' choices come from their own list: <i>should / could / would / said</i>. After a second miss the right word turns gold, and the student clicks it before moving on. That click is practice: it doesn't change the score or the record.</td>
+          <td>Hears a word and picks it from six similar-looking words. Students have to read to the end of each word. On every list but Red Words, the wrong choices include close partners, nearly all differing in what the list teaches: <i>hope</i> beside <i>hop</i>, <i>ship</i> beside <i>sip</i>, <i>jumped</i> beside <i>jump</i>. About 3 turns in a round ask for one of those partner words, so the pattern is never a giveaway. Partner words aren't part of the list, and those turns never count in the student's record. Red Words' choices come from their own list: <i>should / could / would / said</i>. After a second miss the right word turns gold, and the student clicks it before moving on. That click is practice: it doesn't change the score or the record.</td>
           <td class="needs">headphones</td>
         </tr>
         <tr>
@@ -578,7 +578,7 @@ footer p{max-width:66ch}
         </tr>
         <tr>
           <td class="modeName">Split it</td>
-          <td>Clicks between letters to mark where a long word breaks into syllables. Wrong splits turn red, and the right places are highlighted gold. After a miss, the card shows the right split over the student's own for two seconds, then turns over.</td>
+          <td>Clicks between letters to mark where a long word breaks into syllables. Wrong splits turn red, and the right places are highlighted gold. After a miss, the card shows the right split over the student's own for two seconds, then turns over. The turned card then stays, right or missed, until the student presses <b>Next</b>. Checking with no splits marked counts as nothing: the card asks the student to click between the letters first. There is no Listen switch here.</td>
           <td class="needs">—</td>
         </tr>
       </tbody>
@@ -608,7 +608,8 @@ footer p{max-width:66ch}
     <div><dt>Wrong consonant</dt><dd>Listen to the <em>s</em> sound</dd></div>
     <div><dt>Left out a sound</dt><dd>You dropped a sound: <em>st</em></dd></div>
     <div><dt>Added a sound</dt><dd>That's one sound too many</dd></div>
-    <div><dt>Right sounds, wrong word</dt><dd>Read it slowly, left to right</dd></div>
+    <div><dt>Added an ending, such as <i>makes</i> for <i>make</i></dt><dd>You added an ending: <em>s</em></dd></div>
+    <div><dt>Right sounds, wrong word, or a common word that isn't spelled the way it sounds, such as <i>great</i> or <i>one</i></dt><dd>Read it slowly, left to right</dd></div>
   </dl>
 
   <h3>Recorded speech sounds</h3>
@@ -617,7 +618,7 @@ footer p{max-width:66ch}
   <p><b>Red words don't have this.</b> Their spelling doesn't match their sounds, so sounding them out would teach the wrong thing. Red word cards have no tap-to-hear, and Say it doesn't point out a wrong part on a red word. Instead, the card shows which letters to memorize (see <i>Red words</i> below).</p>
 
   <h3>Hear yourself</h3>
-  <p>In Say it, and in Cards with Listen on, a button after each word plays back the last few seconds of the student reading, then reads the word correctly. The other activities don't record the student, and on Nonsense Words nothing is recorded at all. <b>The recording is never saved or uploaded.</b> It is deleted when the next word appears.</p>
+  <p>In Say it, and in Cards with Listen on, a button after each word plays back the last few seconds of the student reading (about six), then reads the word correctly. The other activities don't record the student, and on Nonsense Words nothing is recorded at all. <b>The recording is never saved or uploaded.</b> It is deleted when the next word appears.</p>
 </section>
 
 <hr class="rule">
@@ -637,7 +638,7 @@ footer p{max-width:66ch}
     </div>
   </div>
   <p>This makes the job smaller. Memorizing s-a-i-d is four letters with no pattern. Remembering "<i>said</i> has <b>ai</b> in the middle" is one thing; the s and the d are regular. The red letters were chosen by hand for each word, not by software.</p>
-  <p><b>Spelling them.</b> Red words are <b>read</b> on sight; sounding them out to read them would teach the wrong thing. <b>Spelling</b> one is different: most of it is spelled the way it sounds, and only the red letters have to be remembered. So Spell it on a red list tells students to spell the rest by sound and remember the red part, and after a miss it shows the word with its red letters. Words that sound like another word (<i>their</i> and <i>there</i>, <i>would</i> and <i>wood</i>) are said with a short sentence, so there is only one right spelling. Contractions are typed with the apostrophe.</p>
+  <p><b>Spelling them.</b> Red words are <b>read</b> on sight; sounding them out to read them would teach the wrong thing. <b>Spelling</b> one is different: most of it is spelled the way it sounds, and only the red letters have to be remembered. So Spell it on a red list tells students to spell the rest by sound and remember the red part, and after a miss it shows the word with its red letters. Words that sound like another word (<i>their</i> and <i>there</i>, <i>would</i> and <i>wood</i>) are said with a short sentence, so there is only one right spelling. <i>Mr.</i> and <i>Mrs.</i> come with a sentence too. A student who types <i>mister</i> or <i>missus</i> is not marked wrong and loses no try: the page says that's the word and asks for the short way to write it. Contractions are typed with the apostrophe.</p>
 </section>
 
 <hr class="rule">

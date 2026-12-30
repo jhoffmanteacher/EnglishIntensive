@@ -593,6 +593,11 @@ matches a word sees the plain form, so the marks changed no stat key;
 they produced before, because those strings have a term of practice behind
 them.
 
+A mark covers what the phonics lists don't get a student to, and no more.
+*wh* is red in *who* because it says /h/ there, not what it says in *when* on
+the sh / ch / th list; *ea* in *feature* and *ee* in *guarantee* say "ee", as
+Vowel Teams teaches, so they are not red.
+
 Marking is by hand, deliberately: `phonemes()` could flag the vowel team in
 every word, regular ones included, but "which part can't be sounded out" is
 a teaching judgement the encoder doesn't know. Unmarked words are unmarked
@@ -939,7 +944,7 @@ and never before they have tried it.
 
 | Activity | When |
 |---|---|
-| Cards | on the back, under the word, from the flip. It stays through rating and the *Not yet* wait. Not in the speed round (that round is about pace) or in Split it (a timer moves it on). |
+| Cards | on the back, under the word, from the flip. It stays through rating and the *Not yet* wait. Not in the speed round (that round is about pace) or in Split it (that activity is about where a word breaks). |
 | Match it | after the second miss, while the gold word waits for a click |
 | Spell it | after the second miss, while they copy the word; gone on the next word |
 
@@ -1035,6 +1040,12 @@ student turns the mic back on with the mic button or Space once the
 headset is in; the round carries on. (`say-nomic`, `blendit-nomic`,
 `fluency-nomic`)
 
+**Another tab is not listening** (2026-12-30). Say it and Blend it stop the
+recogniser when the page is hidden (another tab, the lid shut) and open a new
+one when it is back, after the usual short hold. It used to carry on, and what
+a student said in another tab was judged and saved as misses. The mic button's
+state is left as the student set it, and the say-back's ten seconds wait too.
+
 **Skip with the mic down is not a miss** (2026-12-03 review, M3). In Say
 It and Blend it, a Skip while the mic is off because of one of those
 errors, or because the connection gave out, or while a dropped connection
@@ -1052,7 +1063,9 @@ clears it, and a mic still broken just says so again. A new round also
 resets the connection's retry count, as One minute's `begin()` always did,
 so a round that ended mid-*Reconnecting…* doesn't hand the next one free
 Skips. A round where every word was skipped this way is titled "Mic
-problem", plays no win sound and isn't saved as a round. (`say-skip`,
+problem", plays no win sound and isn't saved as a round. A round ended before
+any word was answered, with nothing lost to the mic, is "Good practice!" with
+no summary line: it used to say "Mic problem" too. (`say-skip`,
 `say-skip-missed`, `blendit-skip`)
 
 Chrome also offers on-device recognition (`processLocally`, with
@@ -1139,7 +1152,9 @@ Endings, never to Match it. It is safe because each pair is the same sounds
 (checked against a pronunciation dictionary), so accepting both can't hide a
 reading mistake: *hard* for *herd*, *plan* for *plane* and *wet* for *wait*
 are still misses, and "I heard" is not *herd*. It must never hold a near
-miss, or a spelling that is a word on the same list.
+miss, or a spelling that is a word on the same list. A name counts as a
+spelling when it is the same sounds: Chrome writes "Glenn" for *glen* (it did
+on a recorded take), so a right read of *glen* was a miss.
 
 It is **one map, not one per family**, because a finished list's words come
 back inside another family's round (`canShare`) and are judged by that
@@ -1287,17 +1302,29 @@ behind *Change these activities*, and a teacher ticks it.
 **Red Words** spell on the same page (`red-1-spell` … `red-10-spell`). The
 red-word rule that sounding out teaches the wrong thing is about
 *reading*; spelling a red word is mostly by sound plus the heart letters,
-and that is the rule box (`RED_SPELL_RULE`). Two things are red-only:
+and that is the rule box (`RED_SPELL_RULE`). Three things are red-only:
 
 - every red word a listener could spell another way is said with a
   sentence — each member of `RED_HOMOPHONES` and each key of
-  `RED_SOUNDALIKES`. The map is `RED_SPELL_SENTENCES`: `RED_SENTENCES` plus
-  a sentence for each sound-alike that had none. The cards and Match it
-  keep `RED_SENTENCES` unchanged. `tests.html` fails on a sound-alike key
-  without one.
+  `RED_SOUNDALIKES`, and *Mr.* and *Mrs.* (heard alone, "mister" is most
+  naturally spelled *mister*). The map is `RED_SPELL_SENTENCES`:
+  `RED_SENTENCES` plus a sentence for each of those that had none. The cards
+  and Match it keep `RED_SENTENCES` unchanged. `tests.html` fails on a
+  sound-alike key, *Mr.* or *Mrs.* without one.
 - the reveal adds the word with its heart letters in red (`partsLine`),
   as on the card back. The cards' front-first rule doesn't apply: the
   student hasn't seen the word until the reveal.
+- typing the long way is not a miss. *Mr.* and *Mrs.* are heard "mister" and
+  "missus", so *mister* for *Mr.*, and *missus*, *misses* or *missis* for
+  *Mrs.* (`longForms` in the family's `modeConfig.spell`), mean the word was
+  heard right: no try is used, nothing is reported, the card says "That's the
+  word. Now type the short way to write it." and what they typed stays
+  selected.
+
+**One press, one try.** A held Enter (`e.repeat`) never submits, and after a
+first miss the very same text sent again within 700 ms (`SAME_AGAIN_MS`) is
+ignored: a double press on Enter or Check used up both tries on one answer and
+showed the word to a student who never got a second go.
 
 ### Fixing a missed word
 
@@ -1314,8 +1341,8 @@ on for them, so the answer went past whether they had looked or not.
 - **Cards:** after **Not yet** a **Next** button takes the place of the
   rating buttons (`waitForNext()`), so they can say the word again with it
   in front of them. Click, Space or Enter. The speed round still moves on by
-  itself, because that round is about pace, and Split it has its own wait
-  (*Split it*, below).
+  itself, because that round is about pace. Split it shows Next after every
+  check, right or missed (*Split it*, below).
 
 It is practice only, the same rule as Say it's *Saying it back*: the miss
 was reported when the word was revealed (or rated), and nothing afterwards
@@ -2030,7 +2057,9 @@ out, then closer). The student says the whole word and presses **Check**
 (enabled once the sounds have played). The word appears with its sounds lit,
 as in Blend it's reveal, is then spoken from its recording, and then the same
 Got it / Not yet pair appears, with **Hear it again** (the button, or H).
-**Sounds again** before Check plays only the sounds. It is not timed: the
+**Sounds again** before Check plays only the sounds; H does the same whatever
+has the focus, and after a click the focus goes back to Check, so Space still
+checks. It is not timed: the
 clock would include the prompt and the blending.
 
 **The flow, Cards** (`card-game.js`): the cards already were self-rated. Only
@@ -2098,14 +2127,33 @@ on screen, sound by sound, and names one thing:
 | `vowel` | one vowel swapped for another | Check the vowel: **e** |
 | `consonant` | one consonant swapped for another | Listen to the **s** sound |
 | `missing` | a sound was dropped | You dropped a sound: **st** |
-| `extra` | a sound was added | That's one sound too many |
-| `other` | right sounds, wrong word | Read it slowly, left to right |
+| `extra` | a sound was added | That's one sound too many; for an ending, You added an ending: **s** |
+| `other` | right sounds, wrong word, or an everyday irregular word was heard | Read it slowly, left to right |
 
 One answer, never a list. A wrong reading usually has one cause, and three
 guesses at once is how a hint becomes noise. The rules are tried in the
 order a teacher would look — the blend on the page first, then the target
 sound, then the vowel, then the rest — so on the Blend Words list "gasp"
 read as "gas" points at the blend, and everywhere else at the dropped **p**.
+A list that teaches one sound (oi / oy) has no blend, so Say it passes a
+`blendLength` of 0 there and names the sound: it used to read the first two
+letters as a blend and say "Look at the blend: co" for *coil* read as "call".
+
+Two answers come before the sound-by-sound comparison, because there it would
+blame a part the student read right (2026-12-30). **An added ending** (*makes*
+for make, *costs* for cost, *hoping* for hope): the word on screen was read, so
+the message names the letters added. It is judged by spelling, and a short word
+has to double its last letter (*hopping*): *hoping* for **hop** is a vowel read
+wrong. **A common irregular word** heard (*great*, *one*, *they*, *both*,
+*died*): the sound rules read it wrong ("great" as "greet"), so grape read as
+"great" said "Check the vowel". No part is named. The list is
+`IRREGULAR_HEARD` in `game-core.js`, built from the everyday words one sound
+from a list word whose real sounds differ from `phonemes()`; a word left off it
+only means the old hint. Neither changes what counts as right.
+
+Spell it's sound boxes call `diagnose()` on what the student typed, with
+`typed: true`, which skips both: they are about reading out loud. "fear" typed
+for **far** is a wrong vowel, not a word to read slowly.
 
 It is built on `phonemeSpans()`, which is `phonemes()` with the letters kept:
 each sound carries the slice of the word that spells it, so the reveal can
@@ -2148,7 +2196,11 @@ is **crab**. Now you say it." The mic judges the say-back with the same
 matcher as an answer, except that an unsure read of the right word is good
 enough. Right: "Good." and on. Wrong: the word is read again and they get one
 more go. Two wrong say-backs, a Skip, or ten seconds with no match moves on,
-so it never traps a student.
+so it never traps a student. The ten seconds start again when the student taps
+a sound, presses Hear it or Hear yourself (and once more when the recording
+ends), or gets a wrong say-back: they are for a student who has stopped, and
+it used to move on in the middle of a tap. They don't run while the page is
+hidden.
 
 The say-back is practice, not an answer. The miss was already reported with
 the reveal, and nothing in the say-back touches the score, the streak, the
@@ -2181,8 +2233,15 @@ banner, confetti in the word card, and a fanfare. A wrong
 answer or a Skip resets the streak and multiplier; a "×2 combo!" badge under
 the Streak stat shows the tier. The end screen adds a **0–3 star rating** (3
 at 90 %+, 2 at 70 %+, 1 at 50 %+) and a "Perfect round!" when every word was
-said right (and, only then, confetti). The scoring math is a pure function (`Core.pointsFor()` in
-`game-core.js`) covered by `tests.html`.
+said right (and, only then, confetti). A round ended before anything was tried
+has no summary line (it read "0 of 0 words (0%)"). The scoring math is a pure
+function (`Core.pointsFor()` in `game-core.js`) covered by `tests.html`.
+
+**One press of Skip is one skip**, in every activity that has Skip
+(`Core.onePress`, registered on the button before the engine's own listener):
+the second click of a double click, and the repeats of a held Enter, used to
+skip the next word too and store it as a miss though nobody had seen it. In
+One minute, where Space skips, a held Space skips one word.
 
 ### Correct/wrong feedback
 
@@ -2386,7 +2445,10 @@ alike.
 Distractors normally come from the round's own list, so the wrong answers are
 words the student is working on (the pattern lists add *Close pairs*, below).
 A round too short to fill its tiles (a three-word comeback deck) widens to the
-whole word list.
+whole word list. So does a set the round's words can't fill because too many
+of them sound alike (a red comeback deck of to, two, there, their, they're and
+your has only one of each to offer): the empty places are filled from the whole
+list, still never two that sound the same (`topUp()`).
 
 `match-game.html` serves every family's Match it mode except the nonsense
 words, which have none — the game works by *saying* the word with the
@@ -2406,8 +2468,12 @@ The round's own list can't supply the near miss a pattern list needs: every
 word on Silent e has a silent e, so *hope* never sat beside *hop*, and a
 student could answer without looking at the thing being taught.
 `CLOSE_PAIRS` in `word-lists.js` gives every word on the nine pattern lists
-one or two real words that differ in exactly what its list teaches (*hope* /
-*hop*, *ship* / *sip*, *jumped* / *jump*), passed to the engine as `pairs`.
+one or two real words to sit beside it, passed to the engine as `pairs`.
+Nearly all differ in exactly what the list teaches (*hope* / *hop*, *ship* /
+*sip*, *jumped* / *jump*). The exceptions have no better real word: *grin* /
+*green*, *stem* / *steam*, *drum* / *dream* and *plum* / *plump* keep the
+starting blend, *lump* (*limp*, *lamp*) keeps its ending blend and *broil* /
+*boil* keeps *oi*.
 The word lists are the teacher's and don't change. Red Words passes none: its
 lists already hold look-alikes.
 
@@ -2425,9 +2491,13 @@ lists already hold look-alikes.
 
 To add one: never a word that sounds the same as its list word, or as anything
 else that can share the screen (one map serves every family, because finished
-lists' words come back in other rounds), never a heteronym, nothing crude.
-`tests.html` compares sounds with `phonemes()`, which can't tell *car* from
-*care* or *her* from *here*; it names those two as known.
+lists' words come back in other rounds), never a heteronym, nothing crude. Say
+the partner alone and out loud first: the computer says it to a teenager with
+nothing around it, so a slur, or a word that comes out as a swear, is out
+however plain it looks. `tests.html` keeps a short blocked list; it is a
+backstop, not the check. It also compares sounds with `phonemes()`, which
+can't tell *car* from *care* or *her* from *here*; it names those two as
+known.
 
 ### Words in context
 
@@ -2462,6 +2532,9 @@ Listen off.
 Turning it on is where Chrome asks for the microphone, so the prompt
 happens on the start screen, not mid-card. A blocked mic snaps the toggle
 back to Off with the same message Say It gives, and the cards carry on.
+
+**Not offered in Split it** (*Split it*), which has nothing for it to point
+at.
 
 **Not offered on Nonsense Words** (2026-12-16): a list that sets `selfCheck`
 has no Listen toggle, never pulses a button and never starts the recogniser,
@@ -2823,8 +2896,14 @@ what they would get wrong. Typing auto-advances when a box is as long as the
 sound it holds — that length is the scaffold, as the width of a drawn box is
 on paper — and Backspace out of an empty box goes back.
 
-The first miss marks the wrong boxes red and says how many; the student types
-over them. The second shows the word above with the missed letters in gold
+The first miss marks the wrong boxes red and says how many, and puts the
+cursor in the first of them; the student types over them. The boxes already
+right stay green, and auto-advance goes past them to the next box that isn't,
+selecting its letters; with none left it stays. (It used to move into a full
+green box, where the next letters were lost.) Enter in a box is the form's own
+Enter: the document's stray-Enter handler leaves `.sbox` alone as it does
+`#uiInput`, or it checks the word and then moves the cursor off the red box.
+The second shows the word above with the missed letters in gold
 and empties every box for them to type it (*Fixing a missed word*); the boxes
 keep no colour from the miss. When exactly **one** box is wrong there is a
 single thing to point at, so `diagnose()` says what it is and the voice reads
@@ -2846,9 +2925,27 @@ turn in the same instant, so the marks were on a face nobody could see. The
 miss is scored and reported at the check, not at the turn, so leaving during
 the wait loses nothing. Enter, Space or a click on the card turns it sooner,
 but not within half a second of the check (`NEXT_GUARD_MS`, so a double press
-can't). For half a second after the turn Enter and Space don't move on either:
-a press meant to turn the card can land just after it turned by itself. Skip,
-End practice and leaving the page all drop the pending turn.
+can't). Skip, End practice and leaving the page all drop the pending turn.
+
+Once the card has turned, right or missed, it waits: **Next** takes the Check
+button's place and Enter, Space or a click on it goes on, as after **Not yet**
+on the cards (`waitForNext()`). For half a second after the turn those don't:
+a press meant to turn the card can land just after it turned by itself, and a
+double press on Check must not pass the answer. Until 30 December 2026 a timer
+moved on (1.8 s after a right split, 2.6 s after a missed one turned) while the
+card told the student to press Enter for the next word. Reading a three-part
+word at the slow rate takes longer than that, the card asks them to say it out
+loud, and an Enter just after the timer checked the next word with nothing
+marked: a stored miss for a word nobody had read.
+
+For the same reason a **Check with nothing marked, on a word that has parts**,
+does nothing: no score, no report, and the front says "Click between the
+letters first." until the next click on a gap. A one-part word's right answer
+is still "no splits".
+
+There is no **Listen** in Split it, and no recorder (`listenAvailable()`): the
+mic only suggests Got it or Not yet, and Split it has neither. A Listen left on
+from the cards used to start the mic there. The setting itself is left alone.
 
 The answer key is the list itself: the entry's own syllable dots. Splits are
 compared as **sets of positions**, which is what lets a one-syllable word
@@ -2862,15 +2959,30 @@ time. "Hear yourself" plays the last few seconds back, then reads the word
 properly: the comparison the button exists for. There is no arguing with the
 recording.
 
+What plays is the end of the recording, about six seconds (`LAST_SECS`): the
+recorder runs from when the student may start, so the front of it is thinking
+time. In Say it a recording starts with each word and again when the retry
+opens, and the one before stays playable until a newer one has sound in it.
+It used to start only with the word, so after a second miss, when it is
+wanted most, the button did nothing. While it plays, Say it does not listen,
+however long it runs (20 s at most, in case the browser never says it
+finished), so the student's own voice from the speakers is never judged. A
+new card stops it.
+
 **In memory only.** The clip is a blob URL, alive only while its card is on
-screen and revoked when the next arrives. Nothing is stored or uploaded: a
-recording of a fifteen-year-old struggling to read is not a thing to keep,
-and the moment it is kept somebody has to decide who may hear it.
+screen and revoked when the next arrives, or when the round ends (which also
+stops a recording still running). Nothing is stored or uploaded: a recording
+of a fifteen-year-old struggling to read is not a thing to keep, and the
+moment it is kept somebody has to decide who may hear it.
 
 Feature-detected (`MediaRecorder`), and only enabled where the microphone
-prompt has already been answered — after Say It's mic check, or when the
-cards' Listen toggle is switched on. It never causes a prompt of its own,
-and where there is no permission the button never appears.
+prompt has already been answered: after Say It's mic check, when the cards'
+Listen toggle is switched on, or as a cards round starts with Listen left on
+from last time. The stream arrives a moment after the first word is up, so
+that word's recording starts then (on the cards, only if the card is still
+face down). It never causes a prompt of its own: a student who never turned
+Listen on is not asked, and where there is no permission the button never
+appears.
 
 ## Adaptive practice
 

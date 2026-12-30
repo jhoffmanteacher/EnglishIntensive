@@ -447,6 +447,7 @@ window.BlendGame = (function(){
     Core.wireTaps(document.getElementById("uiWord"), function(){ return revealPieces; },
       function(piece, i, el){
         if(!phAudio) return;
+        sayBackClock();
         var tapped = cardNo;
         holdMic(phAudio.estimate(piece.tokens, 220) + 900);
         Core.playLit(phAudio, el, piece.tokens, 220, function(ok){
@@ -489,6 +490,20 @@ window.BlendGame = (function(){
        a Skip, or SAYBACK_MS without a match moves on, so it never traps. */
     var sayBack = false, sayBackMisses = 0, sayBackTimer = null;
     var SAYBACK_MS = 10000;
+    /* The ten seconds, from now. Started again by anything that shows the
+       student is still working on the word (a tapped sound, Hear it, Hear
+       yourself, a wrong say-back): it moved on in the middle of a tap. It
+       doesn't run while the page is hidden. */
+    function sayBackClock(){
+      if(!sayBack) return;
+      if(sayBackTimer) clearTimeout(sayBackTimer);
+      sayBackTimer = null;
+      if(document.hidden) return;
+      sayBackTimer = setTimeout(function(){
+        sayBackTimer = null;
+        if(sayBack && playing()) moveOnFromSayBack("Let's move on.");
+      }, SAYBACK_MS);
+    }
 
     var shuffleOn = true;
     try{
@@ -558,6 +573,12 @@ window.BlendGame = (function(){
     /* audio-output gate: the mic is held off while the computer makes sound so
        it never hears its own beeps or the "Hear it" voice. */
     var holdUntil = 0, speaking = false;
+    /* "Hear yourself" playing: the student's own voice is coming out of the
+       speakers and must not be judged as a new try. A flag rather than a
+       holdMic() length, because a hold can only be made longer and this one
+       has to end when the clip does. SELF_MAX is for a browser that never
+       says it did. */
+    var clipPlaying = null, SELF_MAX = 20000;
 
     var $ = function(id){ return document.getElementById(id); };
     var now = function(){ return Date.now(); };
@@ -658,6 +679,8 @@ window.BlendGame = (function(){
        has already happened by then, so this never causes a second one. */
     var selfRec = Core.selfRecorder();
     var haveSelf = false;
+    // A fresh recording, for the try the student is about to make.
+    function recordTry(){ if(selfRec && selfRec.available() && playing()) selfRec.start(); }
 
     /* Homophone groups, where the list carries them. Only the red words do
        — and only they need to: their near-misses are words that sound
@@ -855,7 +878,8 @@ window.BlendGame = (function(){
       // kept: nothing here is worth keeping past the card it belongs to.
       haveSelf = false;
       if($("btnSelf")) $("btnSelf").style.display = "none";
-      if(selfRec && selfRec.available()){ selfRec.drop(); selfRec.start(); }
+      // drop() also stops the last card's clip if it is still playing.
+      if(selfRec){ selfRec.drop(); recordTry(); }
       $("uiScore").textContent = score;
       $("uiStreak").textContent = streak;
       renderCombo();
@@ -1034,6 +1058,7 @@ window.BlendGame = (function(){
       if(advance){ clearTimeout(advance); advance = null; }
       hush();
       cardNo++;
+      if(selfRec) selfRec.drop();   // the clip doesn't outlive its card
       endSayBack();
       busy = false;
       micOn = false;
@@ -1048,7 +1073,9 @@ window.BlendGame = (function(){
       $("uiFStreak").textContent = best;
       var pct = total ? Math.round(right/total*100) : 0;
       var perfect = total > 0 && right === total;
-      $("uiTitle").textContent = !total ? (SELF_CHECK ? "Good practice!" : "Mic problem")
+      // "Mic problem" only when the mic really did lose words. A student who
+      // ends on the first word gets no scolding and no false alarm.
+      $("uiTitle").textContent = !total ? (unheard > 0 ? "Mic problem" : "Good practice!")
                                : perfect ? "Perfect round!"
                                : pct >= 90 ? "Great reading!"
                                : pct >= 70 ? "Nice work!"
@@ -1102,9 +1129,13 @@ window.BlendGame = (function(){
     // hear themselves, and one who didn't may not want to in a full room.
     function keepRecording(){
       if(!selfRec || !selfRec.available()) return;
+      var card = cardNo;
+      // Never back to false on the same card: a retry that recorded
+      // nothing leaves the clip before it to be heard.
       selfRec.stop().then(function(ok){
-        haveSelf = !!ok;
-        if(ok && playing()) $("btnSelf").style.display = "";
+        if(!ok || card !== cardNo) return;
+        haveSelf = true;
+        if(playing()) $("btnSelf").style.display = "";
       });
     }
 
@@ -1168,8 +1199,10 @@ window.BlendGame = (function(){
          the student gets the transcript and nothing else: they are about
          to try again, and a hint they haven't asked for yet just slows
          the retry down. */
+      // A list that teaches one sound (oi/oy) has no blend to practise, so
+      // no blend is blamed: "call" for coil said "Look at the blend: co".
       var dx = (tries >= 2 && !IRREGULAR) ? Core.diagnose(heard, target, {
-        atStart: atStart, blendLength: blendLength,
+        atStart: atStart, blendLength: soundSeq ? 0 : blendLength,
         soundSeq: soundSeq, highlight: highlightRe
       }) : null;
       var msg;
@@ -1225,7 +1258,13 @@ window.BlendGame = (function(){
         }
         startSayBack();
       } else {
-        setTimeout(function(){ busy = false; $("wordCard").className = "wordcard"; }, 900);
+        var card = cardNo;
+        setTimeout(function(){
+          if(card !== cardNo) return;
+          busy = false;
+          $("wordCard").className = "wordcard";
+          recordTry();   // the retry is what they will most want to hear
+        }, 900);
       }
     }
 
@@ -1253,10 +1292,7 @@ window.BlendGame = (function(){
         busy = false;
         $("wordCard").className = "wordcard";
       }, 900);
-      sayBackTimer = setTimeout(function(){
-        sayBackTimer = null;
-        if(sayBack && playing()) moveOnFromSayBack("Let's move on.");
-      }, SAYBACK_MS);
+      sayBackClock();
     }
 
     function moveOnFromSayBack(html){
@@ -1276,6 +1312,7 @@ window.BlendGame = (function(){
       }
       sayBackMisses++;
       if(sayBackMisses >= 2){ moveOnFromSayBack("Let's move on."); return; }
+      sayBackClock();
       $("uiMic").innerHTML = "Not quite. <b>Say it one more time.</b>" +
         '<br><span class="heard">I heard: ' + Core.escapeHtml(normalize(heard)) + "</span>";
       if(SPEAK){ say(queue[idx], { rate: 0.85 }); return; }
@@ -1292,7 +1329,7 @@ window.BlendGame = (function(){
        continuously and only goes quiet while the computer is making sound
        (beeps or the "Hear it" voice), then comes back by itself. */
 
-    function audioBusy(){ return speaking || now() < holdUntil; }
+    function audioBusy(){ return speaking || !!clipPlaying || now() < holdUntil; }
 
     // keepAlive: leave an already-running recognizer alone (used for the
     // short UI beeps) instead of aborting it — abort only for real speech
@@ -1323,6 +1360,9 @@ window.BlendGame = (function(){
       } else if(listening){
         b.classList.add("listening");
         s.textContent = "Listening — say the word" + (SPEAK ? " (press H to hear it)" : "");
+      } else if(clipPlaying){
+        b.classList.add("paused");
+        s.textContent = "Mic paused while you listen…";
       } else if(audioBusy()){
         b.classList.add("paused");
         s.textContent = "Mic paused while the computer talks…";
@@ -1344,7 +1384,8 @@ window.BlendGame = (function(){
     function armMic(){
       if(SELF_CHECK) return;      // never: see SELF_CHECK, above
       if(!SR || !micOn || listening || busy) return;
-      if(!playing() || audioBusy()) return;
+      // Not in another tab: whatever is said there is not a try at the word.
+      if(!playing() || audioBusy() || document.hidden) return;
 
       try{ rec = new SR(); }
       catch(e){ rec = null; micFailed("Microphone not available."); updateMicUI(); return; }
@@ -1555,6 +1596,7 @@ window.BlendGame = (function(){
       if(!SPEAK) return;
       // Help is fine; it just isn't a first try. render() clears it.
       helped = true;
+      sayBackClock();
       say(queue[idx], { rate: 0.85 });
     }
 
@@ -1651,18 +1693,32 @@ window.BlendGame = (function(){
     if($("btnSelf")) $("btnSelf").addEventListener("click", function(){
       if(!haveSelf || !selfRec) return;
       $("btnSelf").disabled = true;
-      holdMic(4000);
       // The word the recording is of. Pressed during the feedback after a
       // right answer, the next word can be up by the time it finishes,
       // and reading THAT one aloud would hand the student its first try.
-      var at = idx, word = queue[idx];
-      selfRec.play().then(function(){
+      var card = cardNo, word = queue[idx], mine = {}, cap;
+      // No listening until the clip is over (clipPlaying), then the usual
+      // moment for the speakers to settle.
+      clipPlaying = mine;
+      stopListening();
+      updateMicUI();
+      sayBackClock();
+      function done(){
+        if(clipPlaying !== mine) return;
+        clipPlaying = null;
+        clearTimeout(cap);
         $("btnSelf").disabled = false;
+        holdMic(350);
+        sayBackClock();   // the ten seconds are for saying it, after hearing it
+      }
+      cap = setTimeout(done, SELF_MAX);
+      selfRec.play().then(function(){
+        done();
         // Always, whatever the Voice setting says: the point of the
         // button is the comparison, and half of it is the correct read.
         // A list the computer can't say has no correct read to offer, so
         // there the recording plays on its own.
-        if(SPEAK && playing() && idx === at && queue[idx] === word) say(word, { rate: 0.85 });
+        if(SPEAK && playing() && cardNo === card) say(word, { rate: 0.85 });
       });
     });
 
@@ -1683,7 +1739,9 @@ window.BlendGame = (function(){
         // The permission prompt has just been answered, so asking for a
         // second stream costs nothing and prompts nobody. If it fails, the
         // button simply never appears.
-        if(selfRec) selfRec.enable();
+        // The stream arrives after the first word is up, so that word's
+        // recording starts here.
+        if(selfRec) selfRec.enable().then(function(){ if(!busy && !sayBack) recordTry(); });
         startGame(pendingList);
       });
       $("btnBack").addEventListener("click", function(){ stopMicCheck(); show("s-start"); });
@@ -1738,6 +1796,7 @@ window.BlendGame = (function(){
       $("btnGot").addEventListener("click", function(){ selfRate(true); });
       $("btnMiss").addEventListener("click", function(){ selfRate(false); });
     }
+    Core.onePress($("btnSkip"));
     $("btnSkip").addEventListener("click", function(){
       if(busy) return;
       // Saying it back: the miss is already reported, so Skip just moves on.
@@ -1800,6 +1859,25 @@ window.BlendGame = (function(){
         e.preventDefault();
         hearIt();
       }
+    });
+
+    /* Another tab, or the lid shut: stop listening and stop the say-back
+       clock. The recogniser carried on, and chatter there was judged and
+       saved as misses (2026-12-30 review). micOn is left alone, so a student
+       who switched the mic off comes back to it off. */
+    document.addEventListener("visibilitychange", function(){
+      if(SELF_CHECK || !playing()) return;
+      if(document.hidden){
+        stopListening();
+        if(sayBackTimer){ clearTimeout(sayBackTimer); sayBackTimer = null; }
+        return;
+      }
+      // As a say-back starts: nothing already heard counts, and a short
+      // hold so the tail of what was being said isn't judged.
+      gate.nextItem();
+      lastInterim = null;
+      holdMic(350);
+      sayBackClock();
     });
 
     window.addEventListener("beforeunload", function(){
