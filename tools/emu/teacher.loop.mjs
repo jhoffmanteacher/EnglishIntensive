@@ -337,7 +337,7 @@ export const loops = [
   },
   {
     /* README "The test student": the teacher's own students/{uid} IS the test student's record, so what a teacher plays
-       on the ordinary home page (to try a game before assigning it) must not reach it. Only "Play as test student"
+       on the ordinary home page (to try a game before assigning it) must not reach it. Only "Practice as test student"
        saves; leaving it goes back to saving nothing, and the last round before leaving still lands. */
     name: "teacher to student: teacher view saves nothing; only test-student mode does",
     async run(t) {
@@ -355,7 +355,7 @@ export const loops = [
 
       // Teacher view: every game is on offer, the line says plays aren't saved, and nothing is.
       await c.wait(`!!document.querySelector(".teacherView")`, "the teacher-view line on the home page");
-      assert(/Teacher view/.test(await c.text(".teacherView")) && /Play as test student/.test(await c.text(".teacherView")),
+      assert(/Teacher view/.test(await c.text(".teacherView")) && /Practice as test student/.test(await c.text(".teacherView")),
         "the home page does not say that plays in teacher view are not saved, and how to save them");
       await playCards(c, "red-1-cards", [true, false]);
       await sleep(7000);

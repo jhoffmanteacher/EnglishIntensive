@@ -1213,7 +1213,7 @@ window.WordLists = (function(){
     sectionsOf: function(){
       return [
         { key:"decode", title:"Sounding It Out",
-          note:"Words you can build out of their sounds. Each game says if it needs a mic or headphones." },
+          note:"Words you can build out of their sounds. Each activity says if it needs a mic or headphones." },
         { key:"sight",  title:"Red Words",
           note:"The words that break the rules. There's nothing to sound out, so these are about knowing them on sight." }
       ];

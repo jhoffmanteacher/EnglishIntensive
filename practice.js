@@ -164,7 +164,7 @@ window.EIPractice = (function(){
      as "your teacher hasn't given you anything" when the truth is the
      network. Say the true thing. The teacher and the dev bypass see every
      list regardless, so they are never held up by it. */
-  var LOAD_FAIL_TITLE = "Couldn't load your games";
+  var LOAD_FAIL_TITLE = "Couldn't load your activities";
   var LOAD_FAIL_BODY = "Check the Wi-Fi and reload.";
   function loadBlocked(){
     return EIStore.failed() && !EIStore.seesEverything();
@@ -183,7 +183,7 @@ window.EIPractice = (function(){
     if(!list){
       // The developer's detail goes to the console; the student gets plain words.
       if(window.console) console.warn("Unknown game: no word list called “" + (listId || "") + "”. Check the id in this page's script tag, or the ?list= in the address.");
-      EIAuth.fail("We can't find that game", "Go to the home page and pick a game from your list. If it keeps happening, tell your teacher.");
+      EIAuth.fail("We can't find that activity", "Go to the home page and pick an activity from your list. If it keeps happening, tell your teacher.");
       return;
     }
     if(list.page !== pageName() && here.length){
@@ -208,7 +208,7 @@ window.EIPractice = (function(){
       }
       var engine = engineFor(list);
       if(!engine){
-        EIAuth.fail("Game engine missing", "This page didn't load " + (ENGINE_FILES[list.engine] || "its engine") + ".");
+        EIAuth.fail("Activity engine missing", "This page didn't load " + (ENGINE_FILES[list.engine] || "its engine") + ".");
         return;
       }
       var cfg = { listId: list.id };
@@ -329,7 +329,7 @@ window.EIPractice = (function(){
           (assigned.length
             ? '<p class="sub">Which list do you want to practice?</p>' +
               '<div class="pick">' + assigned.map(opt).join("") + "</div>"
-            : '<p class="sub">This game is not on your list. Your teacher picks your games. ' +
+            : '<p class="sub">This activity is not on your list. Your teacher picks your activities. ' +
               'Tap Home to see yours.</p>') +
         "</div>";
       EIAuth.unlock();
@@ -353,8 +353,8 @@ window.EIPractice = (function(){
      dashboard's Student view). Short and plain: it sits where a student's
      own page would be, so it is written the way that page is. */
   function previewText(pv){
-    if(pv.failed) return "We couldn't load this student's games.";
-    return "Previewing " + (pv.name || "this student") + "'s games — nothing you play here is saved to them.";
+    if(pv.failed) return "We couldn't load this student's activities.";
+    return "Previewing " + (pv.name || "this student") + "'s activities — nothing you do here is saved to them.";
   }
 
   /* The shelves of tiles for a set of list ids, appended to `container`;
@@ -485,8 +485,8 @@ window.EIPractice = (function(){
         var tv = document.createElement("p");
         tv.className = "teacherView";
         tv.textContent = pv ? previewText(pv)
-          : "Teacher view: you see every game. Each student sees only what you assign them on the dashboard. " +
-            "Your plays here aren\u2019t saved. To save them, use Play as test student on the dashboard.";
+          : "Teacher view: you see every activity. Each student sees only what you assign them on the dashboard. " +
+            "Your practice here isn\u2019t saved. To save it, use Practice as test student on the dashboard.";
         mount.appendChild(tv);
       }
 
@@ -521,7 +521,7 @@ window.EIPractice = (function(){
         if(!shown){
           var empty = document.createElement("div");
           empty.className = "empty";
-          empty.textContent = "No games for you yet. Your teacher will add them soon.";
+          empty.textContent = "No activities for you yet. Your teacher will add them soon.";
           mount.appendChild(empty);
         }
       }
@@ -588,7 +588,7 @@ window.EIPractice = (function(){
         '<span class="gMeta"><span class="gTitle"><span class="gName">' + esc(m.title) + "</span>" +
           (WordLists.needsOf(l.family, m.key) ? ' <span class="gNeeds">' + esc(WordLists.needsOf(l.family, m.key)) + "</span>" : "") + "</span>" +
         '<span class="gProg">' + prog + "</span></span>" +
-        '<span class="play">Play ▸</span>';
+        '<span class="play">Start ▸</span>';
       d.appendChild(row);
     });
     return d;
@@ -627,7 +627,7 @@ window.EIPractice = (function(){
     bar.id = TESTBAR_ID;
     bar.setAttribute("role", "status");
     var txt = document.createElement("span");
-    txt.textContent = "Playing as your test student. What you play here is saved to them.";
+    txt.textContent = "Practicing as your test student. What you do here is saved to them.";
     var back = document.createElement("button");
     back.type = "button";
     back.textContent = "Back to teacher view";

@@ -1818,7 +1818,7 @@
     function of(k, has, have){ return k + " of these " + n + (n === 1 ? " student " : " students ") + (k === 1 ? has : have); }
     if(counts.red) exp.push(of(counts.red, "already has", "already have") + " a Red Words sequence. This replaces " + (counts.red === 1 ? "it." : "them."));
     if(counts.other) exp.push(of(counts.other, "already has", "already have") + " an Other lists sequence. This replaces " + (counts.other === 1 ? "it." : "them."));
-    if(counts.games) exp.push(of(counts.games, "has", "have") + " games in no order. This replaces them.");
+    if(counts.games) exp.push(of(counts.games, "has", "have") + " activities in no order. This replaces them.");
     [[counts.keptRed, "Red Words lists", "Red Words"], [counts.keptOther, "other lists", "Other lists"]].forEach(function(w){
       if(w[0]) exp.push("It has no " + w[1] + ": " + w[0] + " of them " + (w[0] === 1 ? "keeps" : "keep") + " their " + w[2] + " sequence as it is.");
     });

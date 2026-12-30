@@ -4337,7 +4337,7 @@
     eq("every list entry carries its mode's icon name", seen.join(","), "");
     eq("a game's title has no emoji in it", window.WORD_LISTS.filter(function(l){ return /[\u2600-\u27BF\uD83C-\uDBFF]/.test(l.config.title); }).length, 0);
     eq("the shelf titles have no emoji", W5.sectionsOf().filter(function(s){ return /[\u2600-\u27BF\uD83C-\uDBFF]/.test(s.title); }).length, 0);
-    eq("Back to my games defaults to the home page", Core.homeHref(), "index.html");
+    eq("Back to my activities defaults to the home page", Core.homeHref(), "index.html");
   })();
 
   // ---- shuffle keeps every word ----
@@ -4818,8 +4818,8 @@
     eq("…and there is none on a normal visit", PP("?list=red-1-cards"), null);
     var PT = EIPractice._internals.previewText;
     eq("the preview banner names the student and says nothing is saved",
-       PT({ name: "Ana" }), "Previewing Ana's games — nothing you play here is saved to them.");
-    eq("…and says so plainly when it couldn't load", PT({ failed: true }), "We couldn't load this student's games.");
+       PT({ name: "Ana" }), "Previewing Ana's activities — nothing you do here is saved to them.");
+    eq("…and says so plainly when it couldn't load", PT({ failed: true }), "We couldn't load this student's activities.");
 
     // ---- the Students view draws, cards and all ----
     T.feed(aClass());
@@ -5999,11 +5999,11 @@
     guard("a student with no sequence", function(){
       feed(fixture());
       T.open("u2"); T.renderDetail();
-      eq("games with no order say so", body.querySelector(".seqNoOrder").textContent, "These 3 games, all at once, in no order");
+      eq("games with no order say so", body.querySelector(".seqNoOrder").textContent, "These 3 activities, all at once, in no order");
       eq("…with the sentence the roster shows", body.querySelector("#stuPanel-lists .note").textContent, W4.describeAssignment(["red-1-say", "red-1-cards", "initial-blends"]));
       eq("…and a button to put them in order", body.querySelector('[data-seq="inorder"]').textContent, "Put these in order");
-      eq("…the picker is behind a fold", body.querySelector("details.seqFold summary").textContent, "Change these games");
-      eq("…with the old Save games button", !!body.querySelector("#tSaveA"), true);
+      eq("…the picker is behind a fold", body.querySelector("details.seqFold summary").textContent, "Change these activities");
+      eq("…with the old Save activities button", !!body.querySelector("#tSaveA"), true);
       body.querySelector('[data-seq="inorder"]').click();
       eq("Put these in order puts the red games in Red Words, in list order",
          T.getDraft().steps.map(function(x){ return x.ids.join("+"); }).join(" | "), "red-1-cards+red-1-say");
@@ -6047,7 +6047,7 @@
          Array.prototype.map.call(body.querySelectorAll(".seqTag"), function(t){ return t.textContent; }).slice(0, 4).join(","), "Finished,Finished,Now,Next");
     });
 
-    /* Ticks in "Change these games" are a draft, like a sequence's edits:
+    /* Ticks in "Change these activities" are a draft, like a sequence's edits:
        kept through a redraw, asked about before they are lost. */
     function box(id){ return body.querySelector('input[data-list="' + id + '"]'); }
     function tNote(){ return body.querySelector("#tANote").textContent; }
@@ -6273,7 +6273,7 @@
       body.querySelector('.seqRow.later [data-seq="ways"]').click();
       Array.prototype.forEach.call(body.querySelectorAll("[data-ways]"), function(c){ c.checked = false; });
       body.querySelector('[data-seq="ways-done"]').click();
-      eq("Done with nothing ticked says so, and changes nothing", body.querySelector("#waysNote").textContent, "Tick at least one way of playing.");
+      eq("Done with nothing ticked says so, and changes nothing", body.querySelector("#waysNote").textContent, "Tick at least one activity.");
       eq("…the draft still has its one way", T.getDraft().steps[2].ids.join(","), "red-3-say");
       eq("Cancel knows which row it belongs to", body.querySelector('[data-seq="ways-cancel"]').getAttribute("data-i"), "2");
       body.querySelector('[data-seq="ways-cancel"]').click();
@@ -6474,7 +6474,7 @@
       eq("copying a student's sequence takes their percent", document.getElementById("givePct").textContent, "90%");
       eq("…and previews its lists", /^3 lists: Red Words · List 1, Red Words · List 2, Red Words · List 3\.$/.test(document.getElementById("givePreview").textContent), true);
       eq("the dialog says, in plain words, what this replaces",
-         document.getElementById("giveReplace").textContent, "1 of these 3 students already has a Red Words sequence. This replaces it. 1 of these 3 students has games in no order. This replaces them.");
+         document.getElementById("giveReplace").textContent, "1 of these 3 students already has a Red Words sequence. This replaces it. 1 of these 3 students has activities in no order. This replaces them.");
       eq("…there is no choice to make about where it goes", document.querySelectorAll('input[name="giveMode"]').length, 0);
       eq("…and the dialog says where it goes", /Red Words lists go into each student’s Red Words sequence\. Other lists go into their Other lists sequence\./.test(document.querySelector(".abModalBox .note").textContent), true);
       eq("nothing was written by opening it", T.getPicked() && Object.keys(T.getPicked()).length, 3);
@@ -6929,9 +6929,9 @@
       eq("an Other lists order the other way about", [co.red, co.other, co.games, co.keptRed, co.keptOther].join(","), "0,2,1,2,0");
       eq("a mixed order replaces both", [cm.red, cm.other, cm.games, cm.keptRed, cm.keptOther].join(","), "2,2,1,0,0");
       eq("the warning says it in plain words", T.giveWarning(cr, 5),
-         "2 of these 5 students already have a Red Words sequence. This replaces them. 1 of these 5 students has games in no order. This replaces them. It has no other lists: 2 of them keep their Other lists sequence as it is.");
+         "2 of these 5 students already have a Red Words sequence. This replaces them. 1 of these 5 students has activities in no order. This replaces them. It has no other lists: 2 of them keep their Other lists sequence as it is.");
       eq("…for an Other lists order", T.giveWarning(co, 5),
-         "2 of these 5 students already have an Other lists sequence. This replaces them. 1 of these 5 students has games in no order. This replaces them. It has no Red Words lists: 2 of them keep their Red Words sequence as it is.");
+         "2 of these 5 students already have an Other lists sequence. This replaces them. 1 of these 5 students has activities in no order. This replaces them. It has no Red Words lists: 2 of them keep their Red Words sequence as it is.");
       eq("…and in the singular", T.giveWarning(T.giveCounts([T.studentByUid("u4")], red), 1),
          "1 of these 1 student already has a Red Words sequence. This replaces it. It has no other lists: 1 of them keeps their Other lists sequence as it is.");
       eq("giving to students with nothing to replace asks nothing", T.giveConfirm("X", T.giveCounts([T.studentByUid("u1")], red), 1), "");
@@ -7738,7 +7738,7 @@
       asked.length = 0;
       document.getElementById("giveGo").click();
       return ticks(40).then(function(){
-        eq("with games to replace it asks first, naming how many", /Give Red Words, Lists 1 to 10 to 2 students\?[\s\S]*1 of these 2 students has games in no order\. This replaces them\./.test(asked[0] || ""), true);
+        eq("with games to replace it asks first, naming how many", /Give Red Words, Lists 1 to 10 to 2 students\?[\s\S]*1 of these 2 students has activities in no order\. This replaces them\./.test(asked[0] || ""), true);
         eq("then one batch with both students", db.ops + "/" + db.log.length, "1/2");
         eq("the dialog closes", !!document.getElementById("giveTitle"), false);
         eq("the ticks are cleared", Object.keys(T.getPicked()).length, 0);
@@ -8324,7 +8324,7 @@
         eq("the stamp is the class's teachers now", d.classId + "/" + (d.teachers || []).join(), "c3/" + [ME, "x@seq.org"].join());
       });
     });
-    guardAsync("Save games stamps the class's teachers as they are now", function(){
+    guardAsync("Save activities stamps the class's teachers as they are now", function(){
       feed(fixture());
       var db = fakeDb(false, { "classes/c3": { name: "Period 3", teachers: [ME, "x@seq.org"] } }); T.setDb(db);
       T.open("u2"); T.renderDetail();
@@ -8346,8 +8346,8 @@
       });
     });
     /* The fold is drawn again by the editor's own redraw (Add a list, the
-       percent): Save games must work there, and leave no empty section. */
-    guardAsync("Save games works after the editor has drawn the page again", function(){
+       percent): Save activities must work there, and leave no empty section. */
+    guardAsync("Save activities works after the editor has drawn the page again", function(){
       function run(uid, col, id, press){
         T.reset(); feed(uid === "u3" ? fixture() : { students: [], roster: { "pat@seq.org": { name: "Pat Roe", classId: "c3", teachers: [ME] } } });
         var db = fakeDb(); T.setDb(db);
@@ -8366,7 +8366,7 @@
         .then(function(){ return run("u3", "assignments", "u3", "bar-"); })
         .then(function(){ return run("roster:pat@seq.org", "roster", "pat@seq.org", "add-open"); });
     });
-    guardAsync("a failed Save games keeps the ticks", function(){
+    guardAsync("a failed Save activities keeps the ticks", function(){
       feed(fixture()); T.setDb(fakeDb(true));
       T.open("u2"); T.renderDetail();
       body.querySelector('input[data-list="red-2-cards"]').click();
@@ -8377,7 +8377,7 @@
         eq("…and a redraw shows it", body.querySelector('input[data-list="red-2-cards"]').checked, true);
       });
     });
-    guardAsync("Save games for a student whose roster row has gone since writes nothing", function(){
+    guardAsync("Save activities for a student whose roster row has gone since writes nothing", function(){
       feed({ students: [], roster: { "pat@seq.org": { name: "Pat Roe", lists: ["red-1-say"], classId: "c3", teachers: [ME] } } });
       var db = fakeDb(false, { "roster/pat@seq.org": null }); T.setDb(db);
       T.open("roster:pat@seq.org"); T.renderDetail();
@@ -8680,7 +8680,7 @@
       eq("…the table has just the real student", body.querySelectorAll("tr.clickable").length, 1);
       T.feed(world(true));
       T.renderRoster();
-      eq("with one: Open their page and Play as test student", !!body.querySelector("#tTestOpen") && !!body.querySelector("#tTestPlay"), true);
+      eq("with one: Open their page and Practice as test student", !!body.querySelector("#tTestOpen") && !!body.querySelector("#tTestPlay"), true);
       eq("…and no Add", !!body.querySelector("#tTestAdd"), false);
       eq("…the table still has just the real student", body.querySelectorAll("tr.clickable").length, 1);
       eq("…no row for the test student", !!body.querySelector('tr[data-uid="' + MEUID + '"]'), false);
@@ -8708,7 +8708,7 @@
       var opened = [], playBtn = body.querySelector("#tTestPlay");
       window.open = function(){ opened.push([].slice.call(arguments).join(" ")); return null; };
       try{ playBtn.click(); } finally{ window.open = realOpen; }
-      eq("Play as test student opens index.html?as=test in a new tab", opened.join("|"), "index.html?as=test _blank noopener");
+      eq("Practice as test student opens index.html?as=test in a new tab", opened.join("|"), "index.html?as=test _blank noopener");
 
       T.feed(world(true));
       T.open("u1"); T.renderDetail();
@@ -10590,14 +10590,14 @@
       t.tick(1100);
       missTwice(t);
       t.click("#btnQuit");
-      t.eq("End game during the copy counts the word", t.text("#uiSummary"), "You spelled 1 of 4 words correctly (25%).");
+      t.eq("End practice during the copy counts the word", t.text("#uiSummary"), "You spelled 1 of 4 words correctly (25%).");
       t.eq("…and saves that total", t.finished, "1/4");
       t.eq("…with each miss listed once", t.q("#uiMissed").children.length, 3);
       t.eq("…and reported once", t.log(), "cat- dog- pig+ sun-");
 
       t.click("#btnAgain");
       type(t, "zz");
-      t.eq("Play again starts clean: a first miss is a first miss", t.text("#uiMsg"), "Not quite — listen again.");
+      t.eq("Practice again starts clean: a first miss is a first miss", t.text("#uiMsg"), "Not quite — listen again.");
     });
 
     engineTest("spell copy, Enter", window.SpellGame, { words: ["cat"] }, function(t){
@@ -10671,7 +10671,7 @@
       t.tick(1000);
       missTwice("cap");
       t.click("#btnQuit");
-      t.eq("End game while waiting counts the word", t.text("#uiSummary"), "You matched 1 of 5 words (20%).");
+      t.eq("End practice while waiting counts the word", t.text("#uiSummary"), "You matched 1 of 5 words (20%).");
       t.eq("…and saves that total", t.finished, "1/5");
       t.eq("…with each word reported once", t.log(), "cat- cot- cut- can+ cap-");
     });
@@ -10712,12 +10712,12 @@
       t.eq("Got it still moves on by itself", t.text("#uiCount") + " " + t.text("#uiScore"), "6/6 10");
       miss();
       t.click("#btnQuit");
-      t.eq("End game while waiting counts the card", t.text("#uiSummary"), "You knew 1 of 6 words on sight (17%).");
+      t.eq("End practice while waiting counts the card", t.text("#uiSummary"), "You knew 1 of 6 words on sight (17%).");
       t.eq("…and saves that total", t.finished, "1/6");
       t.eq("…with each card reported once", t.log(), "cat- dog- pig- sun- bed+ hat-");
 
       t.click("#btnAgain");
-      t.eq("Play again starts with no Next", t.shown("#btnNext"), false);
+      t.eq("Practice again starts with no Next", t.shown("#btnNext"), false);
       miss();
       t.eq("…and waits again on a miss", t.shown("#btnNext"), true);
     });
@@ -10753,6 +10753,20 @@
       var second = t.text("#uiWord");
       t.click("#btnSkip");
       t.eq("…and Skip, the first still counted once", stored("blend").split(",").sort().join(), [first + " 1", second + " 1"].sort().join());
+    });
+
+    // ---- what a student reads: an "activity", never a "game" to "play" ----
+    [["spell", window.SpellGame], ["match", window.MatchGame], ["cards", window.CardGame],
+     ["say", window.BlendGame, { selfCheck: true, speak: false }]].forEach(function(e){
+      var cfg = { words: ["cat","dog","pig","sun","bed","hat"] };
+      for(var k in e[2] || {}) cfg[k] = e[2][k];
+      engineTest(e[0] + " copy", e[1], cfg, function(t){
+        var mount = t.q("#s-start").parentNode;
+        var labels = Array.prototype.map.call(mount.querySelectorAll("[title],[aria-label]"), function(el){
+          return (el.getAttribute("title") || "") + " " + el.getAttribute("aria-label");
+        }).join(" ");
+        t.eq("no screen says game or play", (mount.textContent + " " + labels).match(/\bgames?\b|\bplaying\b|\bplay again\b/i), null);
+      });
     });
 
     // ---- cards: the word after a tapped part, and the fast pill ----
@@ -10819,7 +10833,7 @@
         t.click("#btnFlip"); t.click("#btnMiss");
         t.tick(3000);
         t.click("#btnQuit");
-        t.eq("End game during the wait ends the round at once", t.q("#s-end").classList.contains("on") + " " + t.finished, "true 1/4");
+        t.eq("End practice during the wait ends the round at once", t.q("#s-end").classList.contains("on") + " " + t.finished, "true 1/4");
         t.click("#btnAgain");
         t.tick(20000);
         t.eq("…and no timer carries into the next round", t.text("#uiCount").split("/")[0], "1");

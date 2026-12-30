@@ -304,7 +304,7 @@ window.MatchGame = (function(){
       <div class="decks" id="deckPicker"></div>` : ""}
       ${window.GameCore.readingViewButton()}
       <div class="row" style="margin-top:26px">
-        <button class="btn" id="btnStart">Start game</button>
+        <button class="btn" id="btnStart">Start</button>
         <button class="btn ghost" id="btnShuffle">Shuffle: <span id="shufLbl">On</span></button>
         <button class="btn ghost" id="btnComeback" style="display:none">${Core.icon("repeat")}Words you missed (<span id="cbCount">0</span>)</button>
       </div>
@@ -331,7 +331,7 @@ window.MatchGame = (function(){
 
     <div class="toolbar">
       <button class="btn ghost" id="btnSkip" type="button">Skip ▸</button>
-      <button class="btn ghost" id="btnQuit" type="button">End game</button>
+      <button class="btn ghost" id="btnQuit" type="button">End practice</button>
     </div>
   </section>
 
@@ -350,8 +350,8 @@ window.MatchGame = (function(){
         <div class="grid" id="uiMissed"></div>
       </div>
       <div class="row" style="margin-top:26px">
-        <button class="btn" id="btnAgain">Play again</button>
-        <a class="btn ghost" id="btnHomeEnd" href="index.html">Back to my games</a>
+        <button class="btn" id="btnAgain">Practice again</button>
+        <a class="btn ghost" id="btnHomeEnd" href="index.html">Back to my activities</a>
         <button class="btn ghost" id="btnRetryMissed">Practice missed words</button>
         <button class="btn ghost" id="btnPick">Pick another list</button>
       </div>
@@ -513,7 +513,7 @@ window.MatchGame = (function(){
       var warn = $("compatWarn");
       warn.style.display = "block";
       warn.innerHTML = "<b>This browser can't talk.</b> Open this page in <b>Google Chrome</b> on the Chromebook — " +
-                       "this game works by saying a word out loud for you to find.";
+                       "this activity works by saying a word out loud for you to find.";
       $("btnStart").disabled = true;
     }
 
@@ -698,7 +698,7 @@ window.MatchGame = (function(){
       var t = tileFor(target);
       if(t){ t.classList.add("reveal"); t.classList.remove("gone"); t.disabled = false; }
       $("uiMsg").innerHTML = "The word was <b>" + escapeHtml(target) + "</b>. <b>Click the gold word.</b>";
-      // Held in `replay` so a Skip or End game inside the wait cancels it:
+      // Held in `replay` so a Skip or End practice inside the wait cancels it:
       // it would otherwise talk over the next word.
       if(replay) clearTimeout(replay);
       replay = setTimeout(function(){ replay = null; say(target, SLOW_RATE); }, 500);
@@ -878,7 +878,7 @@ window.MatchGame = (function(){
       queue = queue.slice(0, busy || fixing ? idx + 1 : idx);
       finish();
     });
-    // With a scheduler attached, "Play again" asks it for a fresh set;
+    // With a scheduler attached, "Practice again" asks it for a fresh set;
     // a queued comeback/missed list still takes precedence via playPending.
     $("btnAgain").addEventListener("click", function(){
       var list = null;

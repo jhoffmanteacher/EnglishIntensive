@@ -1,12 +1,15 @@
 # English Intensive
 
-Plain static HTML/JS games and activities for English language practice.
+Plain static HTML/JS activities for practicing reading in English.
 No build step, no dependencies (one exception, in a teacher-only page:
 `vendor/onnxruntime-web/`, see "The sound check"). The audience is **9th–10th graders in
 reading intervention** — older students practising skills usually taught
 younger, so every visual and line of copy stays age-respectful:
 arcade/neon fictions, no grade labels, no elementary-coded imagery or
-phrasing ("Multisyllable Words", not "Big Words").
+phrasing ("Multisyllable Words", not "Big Words"). Visible text says
+"activity" or "practice", never "game" or "play" (owner's decision,
+2026-12-30). File names, ids and code keep `game` because links and saved data
+depend on them.
 
 Serve it over HTTPS (GitHub Pages) or `http://localhost`, **not** off disk.
 Chrome's speech recognition and microphone both require a secure context,
@@ -432,7 +435,7 @@ does not name (a retired one a student still holds) after the named ones, an id
 the library does not know last, nothing added or lost — and `withSay` (*Say it
 is on by default*, under *Sequences*) and the dashboard's edits run it, so every
 step the dashboard writes is in this order. `orderOf(family)` gives the mode keys. On the home
-page, a sequence's tiles list their Play rows in this order too, so a way that
+page, a sequence's tiles list their Start rows in this order too, so a way that
 opens only ever adds a row at the bottom. Lists given without a sequence are
 not affected: their rows stay in the family's `modes` order, every way at once.
 
@@ -611,7 +614,7 @@ front; Match it strips the dots, since a dotted tile would give the split
 away and mark itself out from its distractors.
 
 An engine has to keep the chunks for **every** entry it is handed, not just
-the first draw: Play again brings a fresh draw, and the comeback deck brings
+the first draw: Practice again brings a fresh draw, and the comeback deck brings
 plain words from earlier days. Say It and Cards read the chunks (and Cards
 the heart letters) off the whole list (`cfg.allWords`) at the start and off
 each new draw, so the syllable reveal and the back of the card survive both
@@ -642,7 +645,7 @@ with different assignments see different games.
 
 The registry's (list × mode) entries fold back into **one tile per
 list** — "Red Words · List 3", or just "Blend Words" for a single-list
-family — with a Play row per mode that student has, each carrying its own
+family — with a Start row per mode that student has, each carrying its own
 progress. A student assigned both modes of three red lists sees three
 tiles, not six. Every row links to its page with the list named:
 `cards-game.html?list=red-3-cards`.
@@ -663,7 +666,7 @@ Split it list), each tile adds its mode's name. A list id belonging to a
 different page redirects there.
 
 A student in a sequence sees, of the list they are on, only the ways open so
-far (*One way at a time*, under *Sequences*): a new Play row appears at the
+far (*One way at a time*, under *Sequences*): a new Start row appears at the
 bottom of the tile as each opens (a sequence's tiles list their rows in the
 teaching order, `appendSections(…, inOrder)` → `familyTile`; a plain set keeps
 the `modes` order), and the finished fold shows every way. "What they were
@@ -848,7 +851,7 @@ student copy that is a sentence uses `.hint`, a new tile label uses `.lbl`.
 work!", "Good practice!"), with the stars and the stat tiles. Confetti
 falls only on a perfect round (`right === total`; in One minute, the top stars
 with nothing missed); a good round is already marked by its stars. Each end
-screen has a secondary **Back to my games** button beside **Play again**. It
+screen has a secondary **Back to my activities** button beside **Practice again**. It
 is a link styled like the other ghost buttons, and its address is copied from
 the page's own Home link (`GameCore.homeHref()`), so whatever that link
 carries goes along. The streak banner mid-round (a milestone every five) still
@@ -1173,7 +1176,7 @@ stored as the plain word (`Core.parseEntry`), and the reveal after a
 second miss adds its syllables (`partsLine`). Adding Spell it to a list
 adds nothing to any student's assignment or sequence: it is offered in
 the sequence editor (*Add a list*, *Assign activities*) and in the picker
-behind *Change these games*, and a teacher ticks it.
+behind *Change these activities*, and a teacher ticks it.
 
 **Red Words** spell on the same page (`red-1-spell` … `red-10-spell`). The
 red-word rule that sounding out teaches the wrong thing is about
@@ -1211,7 +1214,7 @@ It is practice only, the same rule as Say it's *Saying it back*: the miss
 was reported when the word was revealed (or rated), and nothing afterwards
 touches the score, the streak, the right count, the missed list, the
 comeback deck or `report()`. Skip is the way out and reports nothing more;
-End game counts the word as done, since its miss is already in the total.
+End practice counts the word as done, since its miss is already in the total.
 
 On the cards, Next is never given the focus, a held key is ignored, and a
 press within half a second of Not yet is ignored (`NEXT_GUARD_MS`): a
@@ -2156,7 +2159,7 @@ that. `scheduleNext()` keeps its 1.6 s beat and then waits until
 9 s (`SPEECH_WAIT_MAX`) so a browser that leaves `speaking` stuck can't
 stall the round. It waits after a speed-round Not yet, Listen on or off, and
 whenever Listen is on. Got it with Listen off keeps the old pace, because
-the speed round is about pace. End game still ends the round at once. These
+the speed round is about pace. End practice still ends the round at once. These
 are the `cards-red-spell` and `cards-red-spell-quiet` cases in
 `tools/boot-check.html`, and "cards speed round, voice" in `tests.html`.
 
@@ -2524,7 +2527,7 @@ handed "vab" says "verb".
 
 Every pause after an answer is a timer (1.2 s after a right answer, the
 reveal after a second miss), and each one notes the **round** it was made
-in. End game then Play again inside that pause used to let the old round's
+in. End practice then Practice again inside that pause used to let the old round's
 timer move the new round on a word, or put the old word's letters on the new
 card; `playingNow()` couldn't tell the two rounds apart, and the round number
 can (`blendit-again`, `blendit-again-reveal` in `tools/boot-check.html`, which
@@ -2822,7 +2825,7 @@ is that mode's check, so a half-finished split would be saved as a miss.
 
 Never-practiced words sit at a flat weight of 3.0, between "solid" and
 "shaky", so new material keeps flowing without crowding out what's failing.
-"Play again" redraws — the words missed a minute ago are now the likeliest
+"Practice again" redraws — the words missed a minute ago are now the likeliest
 picks.
 
 Stats are stored per **list and word** (`"<listId>|<word>"`), not per word:
@@ -3092,7 +3095,7 @@ The views:
   handler for unco / rename / delete is bound to `#tClasses` by id, not to
   "the second panel" as before the import panel went. Then a *Who's in which
   class* table that moves a student as soon as you pick: dense rows, the email
-  beside the name, the note line small under it, and the **Games** cell on one
+  beside the name, the note line small under it, and the **Activities** cell on one
   line with an ellipsis and its full text in `title` (`table.t.moveTable`).
   A class decides who sees a student, never what the student sees.
 - **Manage** — one page, one section at a time behind a row of tabs: a
@@ -3249,7 +3252,7 @@ A teacher can try the whole site — give a list, give a sequence, play it,
 watch the dashboard follow — without touching a real class. The **Test
 student** panel sits under the Students table (and under *Get started* when
 a teacher has no students yet): *Add a test student*, then *Open their page*
-and *Play as test student*.
+and *Practice as test student*.
 
 **It is the teacher's own account.** Nothing else could work without a
 rules change: a student writes only their own `students/{uid}`, so a made-up
@@ -3275,7 +3278,7 @@ taught to leave it out. `studentByUid()` falls back to it, which is all its
 own page (the sequence editor, the numbers, notes) needs: `positionOf`,
 `planFor`, `saveSeq` and `notePanelHtml` all reach a student through it. Its
 page drops the Class, Roster-row and Archive panels — there is nothing to
-move, import or hide — and gains a strip with *Play as*, *Reset practice*
+move, import or hide — and gains a strip with *Practice as*, *Reset practice*
 and *Remove*. A class that holds it shows "· your test student" and has no
 Delete button (a class counts as empty without it, and deleting one under
 it would strand it); `restampBody()` includes its assignment when that
@@ -3288,7 +3291,7 @@ class, it is left holding a stamp you can't write with: its page opens but
 saving a list is refused, and *Remove* is the way out (it needs only that your
 address is still on the document).
 
-**Play as test student** opens `index.html?as=test`. `store.js` turns that,
+**Practice as test student** opens `index.html?as=test`. `store.js` turns that,
 for a teacher, into a flag in `sessionStorage` (`ei.asTest`) — per tab, so
 the teacher's other tabs stay the teacher's and closing the tab ends it, and
 it holds across home → game → home, none of which carry the address.
@@ -3339,7 +3342,7 @@ on purpose: *Back to teacher view* calls `leaveTest()` and then `flush()`, and
 the last round of a test-student session must still save after the mode has
 been turned off. A page with no teacher signed in (the developer bypass, where
 `isTeacher()` is false) behaves as before. The home-page banner
-(`practice.js`) says plays there aren't saved and points to *Play as test
+(`practice.js`) says plays there aren't saved and points to *Practice as test
 student*; the emulator loop "teacher view saves nothing; only test-student
 mode does" plays in teacher view, then in test mode, then back, against the
 real rules. Planted: `teacher-view-saves`, and `student-view-saves` (a
@@ -3467,7 +3470,7 @@ the source — of both.
 hours while a co-teacher saves, so "written back exactly as read" must mean
 as stored *now*, not as this page loaded it: otherwise teacher B's old page,
 saving Other lists, puts back the Red Words teacher A has just replaced.
-Save, Stop, Give, Remove from roster, Save games, Save note and a class move
+Save, Stop, Give, Remove from roster, Save activities, Save note and a class move
 therefore first read each
 student's assignment and roster row again (`freshen()`, the two documents
 `plansOf` reads), then their class (every write carries a copy of its
@@ -3864,22 +3867,22 @@ editor cannot say Now about a list the student's home page does not show.
 sequence student's real lists (finished, then current).
 
 **A student with games and no sequence** sees, in place of the rows, *"These 3
-games, all at once, in no order"*, the sentence the roster shows
+activities, all at once, in no order"*, the sentence the roster shows
 (`WordLists.describeAssignment`), **Put these in order** (one step per list from
 what they have, as a draft: the red games into Red Words in list-number order,
 the others into Other lists in the library's order) and the picker behind a
-*Change these games* fold, saved as before with **Save games**. A student with
+*Change these activities* fold, saved as before with **Save activities**. A student with
 nothing gets *Give Red Words*, an empty Other lists editor, and the same fold.
 
 **Ticks not saved yet are a draft** (`gameDraft`), as a sequence's edits are.
 They used to be lost without a word on a click to another student. A redraw
 (*Read it right*, say) puts them back with the fold open and *"Not saved yet."*
-beside Save games; leaving asks the same question as for a sequence draft, and
+beside Save activities; leaving asks the same question as for a sequence draft, and
 so do the buttons that put a list into a section and so take the fold away
 (*Put these in order*, *Give Red Words*, *Add this list*, *Use it*, *Copy*).
 Opening *Add a list* or changing the percent makes an empty draft, not a
 sequence, so the fold stays. A save of the ticks drops that empty draft, so the
-page shows the games rather than an empty section. **Save games** is heard on
+page shows the games rather than an empty section. **Save activities** is heard on
 `#tBody` (`bindSeq`), not bound on the button, because the editor's own redraw
 draws the fold again. The draft ends when the ticks are saved, when
 they are back to what is saved, or when it is dropped; a failed save keeps it,
@@ -3960,7 +3963,7 @@ dialog says so in one line (*"Red Words lists go into each student’s Red Words
 sequence. Other lists go into their Other lists sequence."*) and then, in counts
 of students, what it replaces and what it leaves (`giveCounts`, `giveWarning`):
 *"2 of these 5 students already have a Red Words sequence. This replaces
-them. 1 of these 5 students has games in no order. This replaces them. It has
+them. 1 of these 5 students has activities in no order. This replaces them. It has
 no other lists: 3 of them keep their Other lists sequence as it is."* — and
 asks again in a confirm when anything is replaced. It is written as **one
 batch** (`commitBodies`), so at most 400 students
@@ -4023,7 +4026,7 @@ beside it in words, rather than failing when pressed.
 ### The picker
 
 Every place a set of lists is chosen — a student's own page (for a student
-with no sequence, behind *Change these games*) — uses
+with no sequence, behind *Change these activities*) — uses
 one component, `pickerHtml()` in `teacher.js`: one
 section per family, because that is the only kind of entry the registry
 has:

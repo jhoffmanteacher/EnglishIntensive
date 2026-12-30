@@ -18,7 +18,7 @@
        AudioContext (absent: the beeps still call their mic-hold callback
        first, which is all the engines need from them), getUserMedia
        (never answers: the mic check's meter never starts, so the runner
-       enables Start Playing itself, as tools/boot-check.html does).
+       enables Start reading itself, as tools/boot-check.html does).
      · Math.random, seeded per case (mulberry32).
    WHAT IS REAL: word-lists.js, game-core.js, listen.js and the engine,
    unmodified (or, under --rule=, the engine's source with the rule's few

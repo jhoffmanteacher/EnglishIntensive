@@ -1104,7 +1104,7 @@ window.GameCore = (function(){
       '<div class="rvpanel" id="rvPanel" hidden>' +
         "<h3>Reading view</h3>" +
         '<p class="rvnote">Change how the words look. This sticks on this computer, ' +
-        "in every game — so set it once and forget it.</p>" + rows +
+        "in every activity — so set it once and forget it.</p>" + rows +
       "</div></div>";
   }
   function readingViewToggle(){

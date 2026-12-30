@@ -124,7 +124,7 @@ window.BlendItGame = (function(){
       <div class="marklbl"><span class="lo">Quiet</span><span class="at">↑ Loud enough</span><span class="hi">Too loud</span></div>
       <p class="meterMsg" id="meterMsg" aria-live="polite">Waiting for the microphone…</p>
       <div class="row" style="margin-top:26px">
-        <button class="btn" id="btnPlay" disabled>Start Playing</button>
+        <button class="btn" id="btnPlay" disabled>Start reading</button>
         <button class="btn ghost" id="btnBack">Back</button>
       </div>
     </div>
@@ -159,7 +159,7 @@ window.BlendItGame = (function(){
     <div class="toolbar">
       <button class="btn ghost" id="btnHear">${Core.icon("volume-2")}Sounds again <span class="kbd">H</span></button>
       <button class="btn ghost" id="btnSkip">Skip ▸</button>
-      <button class="btn ghost" id="btnQuit">End game</button>
+      <button class="btn ghost" id="btnQuit">End practice</button>
     </div>
   </section>
 
@@ -178,8 +178,8 @@ window.BlendItGame = (function(){
         <div class="grid" id="uiMissed"></div>
       </div>
       <div class="row" style="margin-top:26px">
-        <button class="btn" id="btnAgain">Play again</button>
-        <a class="btn ghost" id="btnHomeEnd" href="index.html">Back to my games</a>
+        <button class="btn" id="btnAgain">Practice again</button>
+        <a class="btn ghost" id="btnHomeEnd" href="index.html">Back to my activities</a>
       </div>
     </div>
   </section>
@@ -229,10 +229,10 @@ window.BlendItGame = (function(){
     /* ---------------- state ---------------- */
     var queue = [], idx = 0, score = 0, streak = 0, best = 0, right = 0;
     var missed = [], tries = 0, busy = true, playing = false;
-    var answered = false;   // this word already counted (right, or revealed): End game must keep it
+    var answered = false;   // this word already counted (right, or revealed): End practice must keep it
     var checked = false;    // self-check: Check was pressed on the word now on screen
     /* Which round this is. Every pause after an answer is a timer, and
-       End game then Play again inside that pause used to let the old
+       End practice then Practice again inside that pause used to let the old
        round's timer move the NEW round on a word (or say the old word
        over it). playingNow() can't tell the two rounds apart; this can.
        A callback notes the round it was made in and does nothing if a
@@ -290,7 +290,7 @@ window.BlendItGame = (function(){
       spans.forEach(function(s, k){
         Core.expandPhonemes([s.ph]).forEach(function(){ clipSpan.push(k); });
       });
-      // A run cut off by End game can still be playing when Play again
+      // A run cut off by End practice can still be playing when Practice again
       // has drawn the next round's dots; it must not light them, or put
       // the old word's letters on a card that is meant to be blank.
       var r = round;
@@ -401,7 +401,7 @@ window.BlendItGame = (function(){
     }
 
     function next(){
-      if(!playingNow()) return;   // a feedback timer outliving End game
+      if(!playingNow()) return;   // a feedback timer outliving End practice
       tries = 0;
       idx++;
       if(idx >= queue.length){ finish(); return; }
@@ -843,7 +843,7 @@ window.BlendItGame = (function(){
       $("meterMsg").textContent = "Waiting for the microphone…";
       if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
         $("checkWarn").style.display = "block";
-        $("checkWarn").innerHTML = "<b>This browser can't show the meter,</b> but you can still play.";
+        $("checkWarn").innerHTML = "<b>This browser can't show the meter,</b> but you can still practice.";
         $("btnPlay").disabled = false;
         return;
       }
@@ -919,7 +919,7 @@ window.BlendItGame = (function(){
           var w = $("compatWarn");
           w.style.display = "block";
           w.innerHTML = "<b>Couldn't load the sounds.</b> Reload the page. " +
-                        "Every other game still works.";
+                        "Every other activity still works.";
           return;
         }
         audio = player;

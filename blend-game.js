@@ -245,9 +245,9 @@ window.BlendGame = (function(){
       </ol>
       ${window.GameCore.readingViewButton()}
       <div class="row" style="margin-top:26px">
-        <button class="btn" id="btnStart">Start game</button>
+        <button class="btn" id="btnStart">Start</button>
         <!-- Only rendered once there's actually a deck to practise — see
-             renderComeback(). Sits next to Start game because it's another
+             renderComeback(). Sits next to Start because it's another
              way to start a round, not a setting. -->
         <button class="btn ghost" id="btnComeback" style="display:none">${Core.icon("repeat")}Words you missed (<span id="cbCount">0</span>)</button>
         <button class="btn ghost" id="btnShuffle">Shuffle: <span id="shufLbl">On</span></button>
@@ -265,7 +265,7 @@ window.BlendGame = (function(){
       <div class="marklbl"><span class="lo">Quiet</span><span class="at">↑ Loud enough</span><span class="hi">Too loud</span></div>
       <p class="meterMsg" id="meterMsg" aria-live="polite">Waiting for the microphone…</p>
       <div class="row" style="margin-top:26px">
-        <button class="btn" id="btnPlay" disabled>Start Playing</button>
+        <button class="btn" id="btnPlay" disabled>Start reading</button>
         <button class="btn ghost" id="btnBack">Back</button>
       </div>
     </div>
@@ -301,7 +301,7 @@ window.BlendGame = (function(){
       <button class="btn ghost" id="btnHear">${Core.icon("volume-2")}Hear it</button>
       <button class="btn ghost" id="btnSelf" style="display:none">${Core.icon("mic")}Hear yourself</button>`}
       <button class="btn ghost" id="btnSkip">Skip ▸</button>
-      <button class="btn ghost" id="btnQuit">End game</button>
+      <button class="btn ghost" id="btnQuit">End practice</button>
     </div>
   </section>
 
@@ -320,8 +320,8 @@ window.BlendGame = (function(){
         <div class="grid" id="uiMissed"></div>
       </div>
       <div class="row" style="margin-top:26px">
-        <button class="btn" id="btnAgain">Play again</button>
-        <a class="btn ghost" id="btnHomeEnd" href="index.html">Back to my games</a>
+        <button class="btn" id="btnAgain">Practice again</button>
+        <a class="btn ghost" id="btnHomeEnd" href="index.html">Back to my activities</a>
         <button class="btn ghost" id="btnRetryMissed">Practice missed words</button>
       </div>
     </div>
@@ -336,7 +336,7 @@ window.BlendGame = (function(){
     // sees the plain word; no dot leaks past this point.
     //
     // The chunks are kept for every entry the game is handed, not just
-    // the first draw: Play again brings a fresh draw and the comeback deck
+    // the first draw: Practice again brings a fresh draw and the comeback deck
     // brings words from earlier days, and a word missing here loses its
     // syllable reveal. So the whole list (cfg.allWords) goes in at the
     // start, and every new draw goes through plainWords() as well.
@@ -394,7 +394,7 @@ window.BlendGame = (function(){
                                                  recogniser actually heard
          onFinish({right, total})                once per round
          nextRound()                             a fresh word list for
-                                                 "Play again", so the
+                                                 "Practice again", so the
                                                  second round re-weights
                                                  instead of replaying the
                                                  first one's picks
@@ -497,7 +497,7 @@ window.BlendGame = (function(){
     var comebackKey = Core.comebackKey("blend", cfg.listId || location.pathname);
     var comebackList = [];    // the deck the button will play, built at render time
     var mastered = [];        // this round's first-try-correct words
-    // Which list "Start Playing" on the mic-check screen will use — the full
+    // Which list "Start reading" on the mic-check screen will use — the full
     // word list or the comeback deck, depending on which button got us here.
     var pendingList = WORDS;
 
@@ -731,7 +731,7 @@ window.BlendGame = (function(){
 
       if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
         $("checkWarn").style.display = "block";
-        $("checkWarn").innerHTML = "<b>This browser can't show the meter,</b> but you can still play.";
+        $("checkWarn").innerHTML = "<b>This browser can't show the meter,</b> but you can still practice.";
         $("btnPlay").disabled = false;
         return;
       }
@@ -965,7 +965,7 @@ window.BlendGame = (function(){
     }
 
     function finish(){
-      // End game can land mid-feedback; the advance timer would otherwise
+      // End practice can land mid-feedback; the advance timer would otherwise
       // call next() into an emptied queue and finish() a second time.
       if(advance){ clearTimeout(advance); advance = null; }
       endSayBack();
@@ -1693,7 +1693,7 @@ window.BlendGame = (function(){
       queue = queue.slice(0, advance || sayBack ? idx + 1 : idx);
       finish();
     });
-    // With a scheduler attached, "Play again" asks it for a fresh set —
+    // With a scheduler attached, "Practice again" asks it for a fresh set —
     // the words that were missed a moment ago are now the likeliest picks.
     $("btnAgain").addEventListener("click", function(){
       var list = null;
@@ -1724,7 +1724,7 @@ window.BlendGame = (function(){
         return;
       }
       if(e.code === "Space" && playing()){
-        // A focused button (Skip, End game…) takes Space as a click.
+        // A focused button (Skip, End practice…) takes Space as a click.
         if(e.target && e.target.tagName === "BUTTON") return;
         e.preventDefault();
         micSwitch();

@@ -211,7 +211,7 @@ window.SpellGame = (function(){
       </ol>
       ${window.GameCore.readingViewButton()}
       <div class="row" style="margin-top:26px">
-        <button class="btn" id="btnStart">Start game</button>
+        <button class="btn" id="btnStart">Start</button>
         <button class="btn ghost" id="btnShuffle">Shuffle: <span id="shufLbl">On</span></button>
       </div>
     </div>
@@ -246,7 +246,7 @@ window.SpellGame = (function(){
     <div class="toolbar">
       <button class="btn ghost" id="btnHear" type="button">${Core.icon("volume-2")}Say it again</button>
       <button class="btn ghost" id="btnSkip" type="button">Skip ▸</button>
-      <button class="btn ghost" id="btnQuit" type="button">End game</button>
+      <button class="btn ghost" id="btnQuit" type="button">End practice</button>
     </div>
   </section>
 
@@ -265,8 +265,8 @@ window.SpellGame = (function(){
         <div class="grid" id="uiMissed"></div>
       </div>
       <div class="row" style="margin-top:26px">
-        <button class="btn" id="btnAgain">Play again</button>
-        <a class="btn ghost" id="btnHomeEnd" href="index.html">Back to my games</a>
+        <button class="btn" id="btnAgain">Practice again</button>
+        <a class="btn ghost" id="btnHomeEnd" href="index.html">Back to my activities</a>
         <button class="btn ghost" id="btnRetryMissed">Practice missed words</button>
       </div>
     </div>
@@ -414,7 +414,7 @@ window.SpellGame = (function(){
       var w = $("compatWarn");
       w.style.display = "block";
       w.innerHTML = "<b>This browser can't talk.</b> Open this page in <b>Google Chrome</b> on the Chromebook — " +
-                    "this game works by reading words out loud.";
+                    "this activity works by reading words out loud.";
       $("btnStart").disabled = true;
     }
 
@@ -624,7 +624,7 @@ window.SpellGame = (function(){
 
     function finish(){
       if(pending){ clearTimeout(pending); pending = null; }
-      // The slow replay after a first miss: End game inside its 0.4s wait
+      // The slow replay after a first miss: End practice inside its 0.4s wait
       // would otherwise have it speak a card that is no longer there.
       if(replay){ clearTimeout(replay); replay = null; }
       busy = false;
@@ -914,7 +914,7 @@ window.SpellGame = (function(){
       queue = queue.slice(0, busy || fixing ? idx + 1 : idx);
       finish();
     });
-    // With a scheduler attached, "Play again" asks it for a fresh set.
+    // With a scheduler attached, "Practice again" asks it for a fresh set.
     $("btnAgain").addEventListener("click", function(){
       var list = null;
       if(nextRound){ try{ list = plainList(nextRound()); }catch(e){ list = null; } }

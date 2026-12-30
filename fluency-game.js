@@ -285,7 +285,7 @@ window.FluencyGame = (function(){
       </div>
       <div class="row" style="margin-top:26px">
         <button class="btn" id="btnAgain">Go again</button>
-        <a class="btn ghost" id="btnHomeEnd" href="index.html">Back to my games</a>
+        <a class="btn ghost" id="btnHomeEnd" href="index.html">Back to my activities</a>
       </div>
     </div>
   </section>
