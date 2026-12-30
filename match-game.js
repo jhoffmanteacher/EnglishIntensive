@@ -15,7 +15,8 @@
  *     choices: 6,                                 // tiles per word (default 6)
  *     decks: [{ name:"List 1", words:["you","should", …] }, …],
  *     homophones: [["to","two"], …],              // never shown together
- *     sentences: { to: "I want to go home." }     // disambiguating read
+ *     sentences: { to: "I want to go home." },    // disambiguating read
+ *     pairs: { hope: ["hop"], … }                 // close partners, optional
  *   });
  *
  * The whole difficulty of the game lives in WHICH WRONG WORDS it shows. Six
@@ -32,6 +33,15 @@
  * group whose members are never shown together, and a `sentences` entry that
  * makes the read unambiguous ("two — I have two hands"). Any word list with
  * a homophone pair in it needs both.
+ *
+ * A pattern list can't supply its own near misses: every word on Silent e
+ * has a silent e, so "hope" never sits beside "hop". `pairs` names, for a
+ * list word, real words that differ in the very thing the list teaches. A
+ * word with a partner is shown with it, two more list words come with
+ * theirs, and a few extra turns in a full round ask for a partner, so that
+ * "the one with the e" is never a safe guess. Partners are not list words:
+ * they are never reported, saved or counted for the teacher. Without
+ * `pairs` none of this happens.
  *
  * Screens, scoring and the end-of-round summary match the other engines, so
  * a student moving between games sees one scoring system.
@@ -54,6 +64,7 @@ window.MatchGame = (function(){
   var NORMAL_RATE = 0.95, SLOW_RATE = 0.75;
   var CHOICES = 6;          // tiles per word, unless the page says otherwise
   var MIX_SIZE = 20;        // words in the engine's "Mixed" deck
+  var PARTNER_EVERY = 6;    // one extra turn asks for a partner, per this many words
 
   /* ---------------- words and distractors (pure, testable) ---------------- */
 
@@ -142,6 +153,45 @@ window.MatchGame = (function(){
     return out;
   }
 
+  /* One set of wrong answers being built round `target`. `taken` is every
+     spelling and sound already on screen, the target's included, so whatever
+     goes through free() can't be a duplicate and can't sound like a word
+     that is there. */
+  function tileSet(target, groups){
+    var taken = soundAlikes(target, groups), out = [];
+    function clashes(alikes, list){
+      for(var i=0;i<alikes.length;i++) if(list.indexOf(alikes[i]) !== -1) return true;
+      return false;
+    }
+    return {
+      out: out,
+      // `beside` is a word about to go on screen with this one.
+      free: function(w, beside){
+        var alikes = soundAlikes(w, groups);
+        if(clashes(alikes, taken)) return false;
+        return !beside || !clashes(alikes, soundAlikes(beside, groups));
+      },
+      add: function(w){
+        out.push(w);
+        taken = taken.concat(soundAlikes(w, groups));
+      }
+    };
+  }
+
+  // The order list words are tried in: a shortlist of the k nearest, in
+  // random order; then, for when that comes up short, the whole pool ranked
+  // the same way. The shortlisted words turn up again in the second part,
+  // which is harmless: a word on screen is never free() twice.
+  function drawOrder(target, usable, k, rnd){
+    var near = nearestWords(target, usable, k);
+    return sampleWords(near, near.length, rnd)
+      .concat(nearestWords(target, usable, usable.length));
+  }
+
+  function wholeCount(n){
+    return (typeof n !== "number" || !isFinite(n) || n < 0) ? 0 : Math.floor(n);
+  }
+
   // The wrong answers for one word: drawn from the most confusable words
   // available, minus anything that sounds like the target, because no amount
   // of listening tells "there" from "their".
@@ -159,31 +209,99 @@ window.MatchGame = (function(){
   // handing back a short one. `rnd` is a parameter so tests can make the
   // draw predictable.
   function distractorsFor(target, pool, n, groups, rnd){
-    if(typeof n !== "number" || !isFinite(n) || n < 0) n = 0;
-    n = Math.floor(n);
-    var taken = soundAlikes(target, groups);
-    var usable = dedupeWords(pool).filter(function(w){
-      return taken.indexOf(normalizeWord(w)) === -1;
+    n = wholeCount(n);
+    var set = tileSet(target, groups);
+    var usable = dedupeWords(pool).filter(function(w){ return set.free(w); });
+    drawOrder(target, usable, n * 2, rnd).forEach(function(w){
+      if(set.out.length < n && set.free(w)) set.add(w);
     });
+    return set.out;
+  }
 
-    var out = [];
-    function drawFrom(candidates){
-      for(var i=0; i<candidates.length && out.length < n; i++){
-        var w = candidates[i];
-        var alikes = soundAlikes(w, groups);
-        var clash = false;
-        for(var j=0;j<alikes.length;j++){ if(taken.indexOf(alikes[j]) !== -1){ clash = true; break; } }
-        if(clash) continue;
-        out.push(w);
-        taken = taken.concat(alikes);
+  // The close partners a word has, if any. Own properties only: a list word
+  // like "constructor" must not find one on Object.
+  function partnersOf(word, pairs){
+    if(!pairs || !Object.prototype.hasOwnProperty.call(pairs, word)) return [];
+    return (pairs[word] || []).slice();
+  }
+
+  function pickOne(list, rnd){
+    var random = typeof rnd === "function" ? rnd : Math.random;
+    return list[Math.min(list.length - 1, Math.floor(random() * list.length))];
+  }
+
+  // The wrong answers for a list word that has a close partner: the partner,
+  // then other list words each brought in with theirs, and a single list word
+  // if one place is left over. With five places that is three pairs on
+  // screen. Three, not one, on purpose: if only the answer had its twin
+  // there, the twin would give the answer away. A word with no partner gets
+  // exactly what distractorsFor gives it.
+  //
+  // `partner`, when given, is the word the turn is asking for, so it goes in
+  // whatever else does.
+  function pairedTiles(target, pool, n, groups, pairs, rnd, partner){
+    var own = partnersOf(target, pairs);
+    if(!partner && !own.length) return distractorsFor(target, pool, n, groups, rnd);
+    n = wholeCount(n);
+    if(!n) return [];
+    var set = tileSet(target, groups);
+    var mine = own.filter(function(p){ return set.free(p); });
+    if(partner) set.add(partner);
+    else if(mine.length) set.add(pickOne(mine, rnd));
+
+    var usable = dedupeWords(pool).filter(function(w){ return set.free(w); });
+    // Twice as many as the list words it still needs, as in distractorsFor.
+    var order = drawOrder(target, usable, 2 * Math.ceil((n - set.out.length) / 2), rnd);
+    order.forEach(function(w){
+      if(n - set.out.length < 2 || !set.free(w)) return;
+      var theirs = partnersOf(w, pairs).filter(function(p){ return set.free(p, w); });
+      if(!theirs.length) return;       // still good as a single word, below
+      set.add(w);
+      set.add(pickOne(theirs, rnd));
+    });
+    order.forEach(function(w){
+      if(set.out.length < n && set.free(w)) set.add(w);
+    });
+    return set.out;
+  }
+
+  /* A round's words turned into its turns: {ask, word, extra}. `ask` is the
+     word said and looked for; `word` is the list word the tiles are built
+     round. They differ only on an extra turn.
+
+     If a partner were only ever a wrong answer, a student would learn
+     "always pick the one with the e". So one extra turn for every six list
+     words asks for a partner. It is never first, never within two turns of
+     its own list word (which would have just shown it), and never next to
+     another extra; with no place that fits, it is left out. */
+  function withPartnerTurns(words, pairs, rnd){
+    var turns = (words || []).map(function(w){ return { ask: w, word: w, extra: false }; });
+    var left = Math.floor(turns.length / PARTNER_EVERY);
+    if(!pairs || !left) return turns;
+    // A partner that is one of this round's words, or already asked for, is out.
+    var used = words.map(normalizeWord);
+    function unused(p){ return used.indexOf(normalizeWord(p)) === -1; }
+
+    sampleWords(words, words.length, rnd).forEach(function(base){
+      if(!left) return;
+      var options = partnersOf(base, pairs).filter(unused);
+      if(!options.length) return;
+      var at = 0, i, places = [];
+      while(turns[at].extra || turns[at].word !== base) at++;
+      for(i=1;i<=turns.length;i++){
+        // Put in at i, the new turn pushes turns i onwards back by one.
+        var apart = i <= at ? at + 1 - i : i - at;
+        if(apart <= 2) continue;
+        if(turns[i-1].extra || (i < turns.length && turns[i].extra)) continue;
+        places.push(i);
       }
-    }
-    // The shortlist, in random order; then, only if it came up short, the
-    // rest of the pool ranked the same way.
-    var near = nearestWords(target, usable, n * 2);
-    drawFrom(sampleWords(near, near.length, rnd));
-    if(out.length < n) drawFrom(nearestWords(target, usable, usable.length));
-    return out;
+      if(!places.length) return;
+      var partner = pickOne(options, rnd);
+      turns.splice(pickOne(places, rnd), 0, { ask: partner, word: base, extra: true });
+      used.push(normalizeWord(partner));
+      left--;
+    });
+    return turns;
   }
 
   /* ---------------- styles ----------------
@@ -384,6 +502,7 @@ window.MatchGame = (function(){
     var GROUPS = cfg.homophones || [];
     var SENTENCES = cfg.sentences || {};
     var MEANINGS = cfg.meanings || null;
+    var PAIRS = cfg.pairs || null;
     var TILES = (typeof cfg.choices === "number" && cfg.choices >= 2) ? Math.floor(cfg.choices) : CHOICES;
 
     var PICKS = DECKS.map(function(d){
@@ -416,13 +535,16 @@ window.MatchGame = (function(){
     Core.mountReadingView();
 
     /* ---------------- state ---------------- */
-    var queue = [], idx = 0, score = 0, streak = 0, best = 0, right = 0;
+    // queue and missed hold turns (withPartnerTurns); mastered holds list words.
+    var queue = [], idx = 0, score = 0, streak = 0, best = 0;
+    var right = 0;        // turns got right, for the student's end screen
+    var listRight = 0;    // …and the list words among them, for onFinish
     var missed = [], mastered = [], tries = 0, busy = false;
     var fixing = false;    // second miss: waiting for a click on the gold word
     var repeats = 0;       // how many times this word has been replayed
         var pending = null;    // the timer that moves on to the next word
     var replay = null;     // the slow re-say after a first miss; a skip must cancel it
-    var pendingList = null;   // a one-off list (comeback / missed words) to run instead of the deck
+    var pendingList = null;   // the comeback list, to run instead of the deck
     var deckIdx = 0;
     // The pool distractors are drawn from. Normally the round's own list, so
     // the wrong answers are words the student is actually working on — but a
@@ -441,14 +563,19 @@ window.MatchGame = (function(){
 
     /* Outcome reporting — the same optional contract as the other three
        engines, so one scheduler (practice.js) can drive all four. Reported
-       once per word, when it's finished with: found first try, found on
-       the retry, missed twice, or skipped. */
+       once per list word, when it's finished with: found first try, found on
+       the retry, missed twice, or skipped. An extra turn (a partner word)
+       is never reported. */
     var onResult  = typeof cfg.onResult === "function" ? cfg.onResult : null;
     var onFinish  = typeof cfg.onFinish === "function" ? cfg.onFinish : null;
     var nextRound = typeof cfg.nextRound === "function" ? cfg.nextRound : null;
-    function report(word, correct, tryCount){
-      if(!onResult) return;
-      try{ onResult(word, !!correct, tryCount|0); }catch(e){}
+    function report(turn, correct, tryCount){
+      if(!onResult || turn.extra) return;
+      try{ onResult(turn.ask, !!correct, tryCount|0); }catch(e){}
+    }
+    function addMissed(turn){
+      var there = missed.some(function(m){ return m.ask === turn.ask; });
+      if(!there) missed.push(turn);
     }
 
     var shuffleOn = true;
@@ -500,7 +627,7 @@ window.MatchGame = (function(){
     // spelling-bee read (word, sentence, word); for a homophone that sentence
     // is not a nicety, it's the only thing that makes the item answerable.
     function speakWord(slow){
-      var w = queue[idx];
+      var w = queue[idx].ask;
       var rate = slow ? SLOW_RATE : NORMAL_RATE;
       var s = SENTENCES[w];
       // The sentence always stays at natural rate — slowing a whole sentence
@@ -534,9 +661,13 @@ window.MatchGame = (function(){
 
     var comeback = Core.comebackStore(comebackKey);
     // Written after every answer, so leaving mid-round keeps it. The round's
-    // own copy of the deck, made in startGame (Core.comebackRound).
+    // own copy of the deck, made in playTurns (Core.comebackRound).
     var deckRound = null;
-    function persistComeback(){ deckRound.save(mastered, missed, Date.now()); }
+    // List words only: a partner word never goes into the deck.
+    function persistComeback(){
+      var words = missed.filter(function(t){ return !t.extra; }).map(function(t){ return t.word; });
+      deckRound.save(mastered, words, Date.now());
+    }
 
     /* ---------------- render ---------------- */
     function renderCombo(){
@@ -545,9 +676,12 @@ window.MatchGame = (function(){
     }
 
     function renderTiles(){
-      var target = queue[idx];
-      var wrong = distractorsFor(target, pool, TILES - 1, GROUPS);
-      var options = shuffled([target].concat(wrong));
+      // On an extra turn the set is still built round the list word, and
+      // holds the partner being asked for, so it looks like any other turn.
+      var turn = queue[idx];
+      var wrong = pairedTiles(turn.word, pool, TILES - 1, GROUPS, PAIRS, undefined,
+                              turn.extra ? turn.ask : undefined);
+      var options = shuffled([turn.word].concat(wrong));
       var box = $("uiTiles");
       box.innerHTML = "";
       // Two rows of three for the default six; a smaller set gets two
@@ -598,14 +732,23 @@ window.MatchGame = (function(){
     }
 
     /* ---------------- game flow ---------------- */
-    function startGame(list){
+    function roundWords(list){
       list = dedupeWords(plain(list));
-      queue = shuffleOn ? shuffled(list) : list.slice();
+      return shuffleOn ? shuffled(list) : list;
+    }
+    // A full round: Start, or Practice again. Only these get extra turns.
+    function startGame(list){ playTurns(withPartnerTurns(roundWords(list), PAIRS)); }
+    // "Words you missed": the stored words and nothing added.
+    function startComeback(list){ playTurns(withPartnerTurns(roundWords(list), null)); }
+
+    function playTurns(turns){
+      queue = turns;
+      var words = turns.filter(function(t){ return !t.extra; }).map(function(t){ return t.word; });
       // A round has to be able to fill its own tiles. Below that, the wrong
       // answers come from the whole word list instead — still the most
       // confusable ones available, just drawn from a bigger bag.
-      pool = queue.length >= TILES ? queue : ALL;
-      idx = 0; score = 0; streak = 0; best = 0; right = 0;
+      pool = words.length >= TILES ? words : ALL;
+      idx = 0; score = 0; streak = 0; best = 0; right = 0; listRight = 0;
       missed = []; mastered = []; tries = 0; busy = false; fixing = false;
       deckRound = Core.comebackRound(comeback);
       show("s-play");
@@ -628,18 +771,19 @@ window.MatchGame = (function(){
 
     function choose(word, tile){
       if(busy || !tile || tile.disabled) return;
-      var target = queue[idx];
       // After the reveal the gold tile is the only one still enabled.
       if(fixing) handleFixed(tile);
-      else if(word === target) handleCorrect(tile);
+      else if(word === queue[idx].ask) handleCorrect(tile);
       else handleWrong(tile);
     }
 
     function handleCorrect(tile){
       busy = true;
+      var turn = queue[idx];
       right++;
+      if(!turn.extra) listRight++;
       streak++;
-      report(queue[idx], tries === 0, tries);
+      report(turn, tries === 0, tries);
       if(streak > best) best = streak;
       var pts = pointsFor(streak);
       var mult = comboMultiplier(streak);
@@ -647,7 +791,7 @@ window.MatchGame = (function(){
       score += pts;
       // Only a first-try pick clears the comeback deck — finding it after a
       // wrong guess is still the stumble the deck exists to catch.
-      if(tries === 0 && mastered.indexOf(queue[idx]) === -1) mastered.push(queue[idx]);
+      if(tries === 0 && !turn.extra && mastered.indexOf(turn.word) === -1) mastered.push(turn.word);
       persistComeback();
       lockTiles();
       tile.classList.add("right");
@@ -669,7 +813,7 @@ window.MatchGame = (function(){
     }
 
     function handleWrong(tile){
-      var target = queue[idx];
+      var turn = queue[idx], target = turn.ask;
       streak = 0;
       $("uiStreak").textContent = 0;
       renderCombo();
@@ -700,9 +844,9 @@ window.MatchGame = (function(){
       // click it before moving on — no timer, so the word is looked at
       // rather than watched going past.
       fixing = true;
-      if(missed.indexOf(target) === -1) missed.push(target);
+      addMissed(turn);
       persistComeback();
-      report(target, false, tries);
+      report(turn, false, tries);
       lockTiles();
       setTimeout(function(){ tile.classList.remove("wrong"); tile.classList.add("gone"); }, 420);
       var t = tileFor(target);
@@ -736,7 +880,10 @@ window.MatchGame = (function(){
       fixing = false;
       if(window.speechSynthesis){ try{ window.speechSynthesis.cancel(); }catch(e){} }
       persistComeback();
-      if(onFinish && queue.length){ try{ onFinish({ right: right, total: queue.length }); }catch(e){} }
+      // The teacher's numbers count list words only, and a round that saw
+      // none of them sends nothing.
+      var listTotal = queue.filter(function(t){ return !t.extra; }).length;
+      if(onFinish && listTotal){ try{ onFinish({ right: listRight, total: listTotal }); }catch(e){} }
       show("s-end");
       $("uiFScore").textContent = score;
       $("uiFRight").textContent = right + "/" + queue.length;
@@ -754,10 +901,10 @@ window.MatchGame = (function(){
       grid.innerHTML = "";
       if(missed.length){
         block.style.display = "block";
-        missed.forEach(function(word){
+        missed.forEach(function(turn){
           var d = document.createElement("div");
           d.className = "chip";
-          d.textContent = word;
+          d.textContent = turn.ask;
           grid.appendChild(d);
         });
         $("btnRetryMissed").style.display = "";
@@ -842,7 +989,7 @@ window.MatchGame = (function(){
     function playPending(){
       var list = pendingList;
       pendingList = null;
-      startGame(list && list.length ? list : currentDeck());
+      if(list && list.length) startComeback(list); else startGame(currentDeck());
     }
 
     $("btnStart").addEventListener("click", function(){
@@ -874,10 +1021,10 @@ window.MatchGame = (function(){
       if(busy) return;
       // Skipping the click on the gold word: the miss is already reported.
       if(fixing){ next(); return; }
-      var t = queue[idx];
-      if(missed.indexOf(t) === -1) missed.push(t);
+      var turn = queue[idx];
+      addMissed(turn);
       persistComeback();
-      report(t, false, tries);
+      report(turn, false, tries);
       streak = 0;
       next();
     });
@@ -891,15 +1038,16 @@ window.MatchGame = (function(){
       finish();
     });
     // With a scheduler attached, "Practice again" asks it for a fresh set;
-    // a queued comeback/missed list still takes precedence via playPending.
+    // a queued comeback list still takes precedence via playPending.
     $("btnAgain").addEventListener("click", function(){
       var list = null;
       if(nextRound && !pendingList){ try{ list = nextRound(); }catch(e){ list = null; } }
       if(list && list.length) startGame(list); else playPending();
     });
+    // Exactly the turns that were missed: an extra turn comes back as one, so
+    // it still counts for nothing.
     $("btnRetryMissed").addEventListener("click", function(){
-      var list = missed.slice();
-      if(list.length) startGame(list);
+      if(missed.length) playTurns(shuffleOn ? shuffled(missed) : missed.slice());
     });
     $("btnPick").addEventListener("click", function(){ show("s-start"); $("btnStart").focus(); });
 
@@ -947,6 +1095,9 @@ window.MatchGame = (function(){
       nearestWords: nearestWords,
       soundAlikes: soundAlikes,
       distractorsFor: distractorsFor,
+      partnersOf: partnersOf,
+      pairedTiles: pairedTiles,
+      withPartnerTurns: withPartnerTurns,
       sampleWords: sampleWords,
       comboMultiplier: comboMultiplier,
       pointsFor: pointsFor,

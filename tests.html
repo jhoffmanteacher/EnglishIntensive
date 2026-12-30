@@ -4219,6 +4219,192 @@
       G.comebackDeck(G.sanitizeComeback({v:1, words:{said:{t:1}}}), 15).length, 0);
   })();
 
+  // ---- close pairs: the data (CLOSE_PAIRS in word-lists.js) ----
+  var MW = window.WordLists, MG = window.GameCore;
+  var PAIRED = window.LIST_FAMILIES.filter(function(f){
+    return f.modes.indexOf("match") !== -1 && f.key !== "red";
+  });
+  function famWords(f){
+    return f.lists.reduce(function(a, l){ return a.concat(l.words.map(MW.plain)); }, []);
+  }
+  function famPairs(f){ return f.modeConfig.match && f.modeConfig.match.pairs; }
+  var PAIRS = famPairs(PAIRED[0]) || {};
+  (function(){
+    eq("nine pattern lists have Match it", PAIRED.length, 9);
+    eq("they all pass the same map", PAIRED.filter(function(f){ return famPairs(f) !== PAIRS; }).map(function(f){ return f.key; }).join(), "");
+    eq("Red Words pass none", window.WordLists.familyOf("red").modeConfig.match.pairs, undefined);
+    eq("no close pair changes a word list",
+      PAIRED.map(function(f){ return f.key + " " + famWords(f).length; }).join(", "),
+      "blends-start 28, blends-end 31, digraphs 30, silent-e 28, r-vowels 30, vowel-teams 30, oi-oy 33, endings 30, multi 36");
+
+    var listed = {}, lone = [], stray = [], same = [], odd = [], accepted = [], alike = [], soundalike = {};
+    PAIRED.forEach(function(f){ famWords(f).forEach(function(w){ listed[w] = f.key; }); });
+    for(var k in window.PATTERN_SOUNDALIKES){
+      if(listed[k]) window.PATTERN_SOUNDALIKES[k].forEach(function(x){ soundalike[x] = true; });
+    }
+    Object.keys(listed).forEach(function(w){ if(!G.partnersOf(w, PAIRS).length) lone.push(w); });
+    Object.keys(PAIRS).forEach(function(w){
+      if(!listed[w]) stray.push(w);
+      PAIRS[w].forEach(function(x){
+        if(x === w || listed[x] === listed[w]) same.push(w + " " + x);
+        if(!/^[a-z]+$/.test(x)) odd.push(x);
+        if(soundalike[x]) accepted.push(w + " " + x);
+        if(MG.phonemes(x).join() === MG.phonemes(w).join()) alike.push(w + " " + x);
+      });
+    });
+    eq("every word on those lists has a close partner", lone.join(", "), "");
+    eq("every key is a list word", stray.join(", "), "");
+    eq("no partner is its own word or another word on that list", same.join(", "), "");
+    eq("every partner is plain lowercase letters", odd.join(", "), "");
+    eq("no partner is a spelling Say it accepts for a list word", accepted.join(", "), "");
+    /* The two left are different words to a listener. phonemes() can't
+       tell them apart: it says AR for "car" and "care", ER for "her" and
+       "here". Anything else on this line is a real sound-alike. */
+    eq("no partner sounds like its own list word", alike.join(", "), "car care, her here");
+
+    // Words from finished lists share a round, so look across all of them.
+    var heard = {}, clash = [];
+    var every = Object.keys(listed);
+    Object.keys(PAIRS).forEach(function(w){ every = every.concat(PAIRS[w]); });
+    MG.dedupeWords(every).forEach(function(w){
+      var sound = MG.phonemes(w).join();
+      if(Object.prototype.hasOwnProperty.call(heard, sound)) clash.push(heard[sound] + " " + w);
+      else heard[sound] = w;
+    });
+    eq("nothing that can share a screen sounds alike, but for those two", clash.sort().join(", "), "car care, her here");
+  })();
+
+  // A repeatable random source, so two calls can be given the same draws.
+  function seeded(n){ return function(){ n = (n * 16807) % 2147483647; return (n - 1) / 2147483646; }; }
+
+  // ---- partnersOf: own entries only ----
+  eq("partnersOf finds a word's partners", G.partnersOf("clam", PAIRS).join(" "), "claim cam");
+  eq("partnersOf a word with none is empty", G.partnersOf("said", PAIRS).length, 0);
+  eq("partnersOf with no map is empty", G.partnersOf("hope", null).length + G.partnersOf("hope").length, 0);
+  eq("partnersOf ignores what an object is born with",
+    G.partnersOf("constructor", PAIRS).length + G.partnersOf("toString", {}).length, 0);
+
+  // ---- pairedTiles: the answer's twin, and two other pairs ----
+  (function(){
+    // Can each list word on screen be given a partner tile of its own?
+    function paired(words, others){
+      if(!words.length) return !others.length;
+      return G.partnersOf(words[0], PAIRS).some(function(p){
+        var i = others.indexOf(p);
+        return i !== -1 && paired(words.slice(1), others.slice(0, i).concat(others.slice(i + 1)));
+      });
+    }
+    var short = [], dupe = [], twin = [], three = [], draws = 0;
+    PAIRED.forEach(function(f){
+      var list = famWords(f);
+      list.forEach(function(target){
+        for(var t=0;t<40;t++){
+          var tiles = [target].concat(G.pairedTiles(target, list, 5, [], PAIRS));
+          var seen = {}, seenAll = target + ": " + tiles.join("/");
+          draws++;
+          tiles.forEach(function(w){ seen[G.normalizeWord(w)] = 1; });
+          if(tiles.length !== 6 && short.length < 3) short.push(seenAll);
+          if(Object.keys(seen).length !== tiles.length && dupe.length < 3) dupe.push(seenAll);
+          if(!G.partnersOf(target, PAIRS).some(function(p){ return tiles.indexOf(p) !== -1; }) && twin.length < 3) twin.push(seenAll);
+          var onList = tiles.filter(function(w){ return list.indexOf(w) !== -1; });
+          var others = tiles.filter(function(w){ return list.indexOf(w) === -1; });
+          if((onList.length !== 3 || !paired(onList, others)) && three.length < 3) three.push(seenAll);
+        }
+      });
+    });
+    eq("forty draws of every word on the nine lists were made", draws, 40 * 276);
+    eq("every set is six tiles", short.join(" | "), "");
+    eq("no set holds a word twice", dupe.join(" | "), "");
+    eq("the target's partner is always there", twin.join(" | "), "");
+    eq("every set is three pairs", three.join(" | "), "");
+
+    var silent = famWords(window.WordLists.familyOf("silent-e"));
+    var asked = [];
+    for(var i=1;i<=20;i++) asked.push(G.pairedTiles("hope", silent, 5, [], PAIRS, seeded(i), "hop").indexOf("hop"));
+    eq("a partner that is asked for is always on screen", asked.indexOf(-1), -1);
+    eq("a word with no partner gets exactly the usual draw",
+      G.pairedTiles("said", RW1, 5, RWG, PAIRS, seeded(7)).join(" "),
+      G.distractorsFor("said", RW1, 5, RWG, seeded(7)).join(" "));
+    eq("with no map at all, the usual draw too",
+      G.pairedTiles("hope", silent, 5, [], null, seeded(9)).join(" "),
+      G.distractorsFor("hope", silent, 5, [], seeded(9)).join(" "));
+    eq("pairedTiles of 0 is empty", G.pairedTiles("hope", silent, 0, [], PAIRS).length, 0);
+    var four = G.pairedTiles("hope", silent, 4, [], PAIRS);
+    eq("four places: the twin, one pair and one list word",
+      four.length + " " + four.filter(function(w){ return silent.indexOf(w) !== -1; }).length, "4 2");
+
+    // Sound groups cover partners too: the target's own, two tiles beside
+    // each other, and a list word and its partner.
+    var pool = ["hope","make","ride","cute","time","code"];
+    var small = { hope:["hop"], make:["mat"], ride:["rid"], cute:["cut"], time:["tip"], code:["cod"] };
+    var groups = [["hope","hop"], ["make","mat"], ["rid","cut"]];
+    var bad = [];
+    for(var j=0;j<200;j++){
+      var set = ["hope"].concat(G.pairedTiles("hope", pool, 5, groups, small, seeded(j + 1)));
+      groups.forEach(function(g){
+        if(set.indexOf(g[0]) !== -1 && set.indexOf(g[1]) !== -1 && bad.length < 3) bad.push(set.join("/"));
+      });
+      if(set.length !== 6 && bad.length < 3) bad.push("short: " + set.join("/"));
+    }
+    eq("two hundred draws hold no two words that sound alike", bad.join(" | "), "");
+
+    function sorted(a){ return a.slice().sort().join(" "); }
+    eq("a two-word pool gives what it has",
+      sorted(G.pairedTiles("hope", ["hope","make"], 5, [], small)), "hop make mat");
+    eq("an empty pool still gives the twin", G.pairedTiles("hope", [], 5, [], small).join(" "), "hop");
+    eq("list words with no partner fill the places",
+      sorted(G.pairedTiles("hope", ["hope","aa","bb","cc","dd"], 5, [], small)), "aa bb cc dd hop");
+  })();
+
+  // ---- withPartnerTurns: the extra turns that ask for a partner ----
+  (function(){
+    var silent = famWords(window.WordLists.familyOf("silent-e"));
+    function asks(turns){ return turns.map(function(t){ return t.ask; }).join(" "); }
+    eq("one extra turn for every six words",
+      [5,6,11,12,18,28].map(function(n){
+        return G.withPartnerTurns(silent.slice(0, n), PAIRS, seeded(n)).length - n;
+      }).join(), "0,1,1,2,3,4");
+
+    var words = silent.slice(0, 18);
+    var broke = [], places = {};
+    function fail(why, turns){ if(broke.length < 3) broke.push(why + ": " + asks(turns)); }
+    for(var i=1;i<=500;i++){
+      var turns = G.withPartnerTurns(words, PAIRS, seeded(i));
+      var used = {};
+      if(turns.length !== 21) fail("count", turns);
+      var plainTurns = turns.filter(function(t){ return !t.extra; });
+      if(asks(plainTurns) !== words.join(" ")) fail("order", turns);
+      if(plainTurns.some(function(t){ return t.word !== t.ask; })) fail("plain turn", turns);
+      turns.forEach(function(t, at){
+        if(!t.extra) return;
+        places[at] = 1;
+        if(G.partnersOf(t.word, PAIRS).indexOf(t.ask) === -1) fail("not its partner", turns);
+        if(words.indexOf(t.ask) !== -1) fail("a word of the round", turns);
+        if(used[t.ask]) fail("asked twice", turns);
+        used[t.ask] = 1;
+        if(at === 0) fail("first", turns);
+        if(turns[at-1] && turns[at-1].extra) fail("two extras together", turns);
+        turns.forEach(function(o, j){
+          if(!o.extra && o.word === t.word && Math.abs(j - at) <= 2) fail("beside its own word", turns);
+        });
+      });
+    }
+    eq("five hundred rounds keep every placing rule", broke.join(" | "), "");
+    eq("extra turns land all through the round", Object.keys(places).length > 15, true);
+
+    var back = ["grin","green","clam","scam","prop","plop"];
+    var told = [];
+    for(var j=1;j<=100;j++){
+      G.withPartnerTurns(back.concat(back.map(function(w){ return w + "x"; })), PAIRS, seeded(j))
+        .forEach(function(t){ if(t.extra) told.push(t.ask); });
+    }
+    eq("a partner that is in the round is never asked for", told.filter(function(w){ return back.indexOf(w) !== -1; }).length, 0);
+    var shared = G.withPartnerTurns(["prop","plop","aa","bb","cc","dd","ee","ff","gg","hh","ii","jj"], PAIRS, seeded(3));
+    eq("a shared partner is asked for once", shared.filter(function(t){ return t.extra; }).map(function(t){ return t.ask; }).join(), "pop");
+    eq("with no map there are no extra turns", asks(G.withPartnerTurns(words, null)), words.join(" "));
+    eq("an empty round stays empty", G.withPartnerTurns([], PAIRS).length, 0);
+  })();
+
   // ---- shared core (GameCore) ----
   var Core = window.GameCore;
 
@@ -10754,6 +10940,103 @@
       var second = t.text("#uiWord");
       t.click("#btnSkip");
       t.eq("…and Skip, the first still counted once", stored("blend").split(",").sort().join(), [first + " 1", second + " 1"].sort().join());
+    });
+
+    // ---- Match it: a partner turn counts for the student and nowhere else ----
+    var PW = ["hope","make","ride","cute","code","time"];
+    var PP = { hope:["hop"], make:["mat"], ride:["rid"], cute:["cut"], code:["cod"], time:["tip"] };
+    function matchPlay(t){
+      var p = {};
+      p.tiles = function(){ return Array.prototype.slice.call(t.q("#uiTiles").querySelectorAll(".tile")); };
+      // The word being asked for is the last one spoken.
+      p.asked = function(){ return t.said[t.said.length - 1]; };
+      p.extra = function(){ return PW.indexOf(p.asked()) === -1; };
+      p.tile = function(w){ return p.tiles().filter(function(b){ return b.dataset.word === w; })[0]; };
+      p.right = function(){ p.tile(p.asked()).click(); t.tick(1000); };
+      p.missTwice = function(){
+        var w = p.asked();
+        var wrong = p.tiles().filter(function(b){ return b.dataset.word !== w; });
+        wrong[0].click(); wrong[1].click();
+      };
+      p.toExtra = function(){ var n = 0; while(!p.extra()){ p.right(); n++; } return n; };
+      p.over = function(){ return t.q("#s-end").classList.contains("on"); };
+      p.chips = function(){ return Array.prototype.map.call(t.q("#uiMissed").children, function(c){ return c.textContent; }).join(" "); };
+      return p;
+    }
+    var ALL_RIGHT = PW.map(function(w){ return w + "+"; }).join(" ");
+
+    engineTest("match partner turn", window.MatchGame, { words: PW, pairs: PP }, function(t){
+      var p = matchPlay(t), seen = [], full = true;
+      t.eq("one extra turn on six words", t.text("#uiCount"), "1/7");
+      while(!p.over()){
+        var w = p.asked();
+        seen.push(w);
+        if(p.extra()){
+          var base = PW.filter(function(b){ return PP[b][0] === w; })[0];
+          full = full && !!p.tile(base) && p.tiles().length === 6;
+        }
+        p.right();
+      }
+      t.eq("it asks for one partner", seen.filter(function(w){ return PW.indexOf(w) === -1; }).length, 1);
+      t.eq("…with its list word beside it, six tiles", full, true);
+      t.eq("each list word is reported once, the partner never", t.log(), ALL_RIGHT);
+      t.eq("the teacher's numbers count list words", t.finished, "6/6");
+      t.eq("the student's screen counts every turn", t.text("#uiSummary"), "You matched 7 of 7 words (100%).");
+      t.eq("nothing is in the comeback deck", stored("match"), "");
+
+      t.click("#btnAgain");
+      t.eq("Practice again is a full round, extra turn and all", t.text("#uiCount"), "1/7");
+    });
+
+    engineTest("match partner missed", window.MatchGame, { words: PW, pairs: PP }, function(t){
+      var p = matchPlay(t);
+      p.toExtra();
+      var partner = p.asked();
+      p.missTwice();
+      t.eq("the gold tile is the partner", p.tiles().filter(function(b){ return b.classList.contains("reveal"); })[0].dataset.word, partner);
+      t.eq("…and nothing is stored for it", stored("match"), "");
+      p.tile(partner).click(); t.tick(800);
+      while(!p.over()) p.right();
+      t.eq("a missed partner is not reported", t.log(), ALL_RIGHT);
+      t.eq("…nor counted against the teacher's total", t.finished, "6/6");
+      t.eq("…but the student sees it", t.text("#uiSummary") + " " + p.chips(), "You matched 6 of 7 words (86%). " + partner);
+      t.eq("…and it is not in the comeback deck", stored("match"), "");
+
+      t.finished = null;
+      t.click("#btnRetryMissed");
+      t.eq("Practice missed words replays the partner turn", t.text("#uiCount") + " " + p.asked(), "1/1 " + partner);
+      p.right();
+      t.eq("…still reporting nothing", t.log(), ALL_RIGHT);
+      t.eq("…and sending no total of 0", t.finished, null);
+      t.eq("…but scoring it for the student", t.text("#uiSummary"), "You matched 1 of 1 words (100%).");
+    });
+
+    engineTest("match partner skipped", window.MatchGame, { words: PW, pairs: PP }, function(t){
+      var p = matchPlay(t);
+      while(!p.over()) t.click("#btnSkip");
+      var six = PW.map(function(w){ return w + "-"; }).join(" ");
+      t.eq("skipping the partner reports nothing for it", t.log() + " | " + t.finished, six + " | 0/6");
+      t.eq("…or stores it", stored("match").split(",").length, 6);
+      t.click("#btnRetryMissed");
+      t.eq("the missed pile replays its turns and adds none", t.text("#uiCount"), "1/7");
+      t.click("#btnPick");
+      t.click("#btnComeback");
+      t.eq("Words you missed adds no extra turn", t.text("#uiCount"), "1/6");
+    });
+
+    engineTest("match partner, ending early", window.MatchGame, { words: PW, pairs: PP }, function(t){
+      var p = matchPlay(t), n = p.toExtra();
+      p.missTwice();
+      t.click("#btnQuit");
+      t.eq("ending on a missed partner keeps both counts right",
+        t.finished + " | " + t.text("#uiSummary"), n + "/" + n + " | You matched " + n + " of " + (n + 1) + " words (" + Math.round(n / (n + 1) * 100) + "%).");
+      t.eq("…and stores nothing", stored("match"), "");
+    });
+
+    engineTest("match without pairs", window.MatchGame, { words: PW }, function(t){
+      t.eq("no pairs, no extra turns", t.text("#uiCount"), "1/6");
+      t.eq("…and only list words on the tiles",
+        matchPlay(t).tiles().every(function(b){ return PW.indexOf(b.dataset.word) !== -1; }), true);
     });
 
     // ---- what a student reads: an "activity", never a "game" to "play" ----
