@@ -218,6 +218,23 @@ window.MatchGame = (function(){
     return set.out;
   }
 
+  /* A set that came up short, filled from `all`. A round of six or more
+     words that are mostly sound-alikes (to, two, there, their, they're) has
+     only one of each to offer, and showed three tiles. The rest come from the
+     whole list, drawn as distractorsFor draws them, still never two that
+     sound the same. */
+  function topUp(out, target, all, n, groups, rnd){
+    n = wholeCount(n);
+    if(out.length >= n) return out;
+    var set = tileSet(target, groups);
+    out.forEach(set.add);
+    var usable = dedupeWords(all).filter(function(w){ return set.free(w); });
+    drawOrder(target, usable, 2 * (n - out.length), rnd).forEach(function(w){
+      if(set.out.length < n && set.free(w)) set.add(w);
+    });
+    return set.out;
+  }
+
   // The close partners a word has, if any. Own properties only: a list word
   // like "constructor" must not find one on Object.
   function partnersOf(word, pairs){
@@ -679,8 +696,9 @@ window.MatchGame = (function(){
       // On an extra turn the set is still built round the list word, and
       // holds the partner being asked for, so it looks like any other turn.
       var turn = queue[idx];
-      var wrong = pairedTiles(turn.word, pool, TILES - 1, GROUPS, PAIRS, undefined,
-                              turn.extra ? turn.ask : undefined);
+      var wrong = topUp(pairedTiles(turn.word, pool, TILES - 1, GROUPS, PAIRS, undefined,
+                                    turn.extra ? turn.ask : undefined),
+                        turn.word, ALL, TILES - 1, GROUPS);
       var options = shuffled([turn.word].concat(wrong));
       var box = $("uiTiles");
       box.innerHTML = "";
@@ -1100,6 +1118,7 @@ window.MatchGame = (function(){
       distractorsFor: distractorsFor,
       partnersOf: partnersOf,
       pairedTiles: pairedTiles,
+      topUp: topUp,
       withPartnerTurns: withPartnerTurns,
       sampleWords: sampleWords,
       comboMultiplier: comboMultiplier,

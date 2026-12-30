@@ -11727,6 +11727,36 @@
       t.eq("…and stores nothing", stored("match"), "");
     });
 
+    /* "Words you missed" on a red list: six words that are mostly sound-alikes
+       leave only one of each group to choose from, so three tiles showed. */
+    var ALIKE = [["to","two"],["there","their","they're"],["your","you're"]];
+    var SOUNDS = ["to","two","there","their","they're","your"];
+    engineTest("match sound-alike pile", window.MatchGame,
+      { words: SOUNDS.concat(["you're","cat","dog","pig","sun","hat"]), homophones: ALIKE, noStart: true,
+        before: function(){
+          var C = window.GameCore, pile = {};
+          SOUNDS.forEach(function(w){ pile[w] = { n: 1, t: 1 }; });
+          localStorage.setItem(C.comebackKey("match", "test-fix-miss"), JSON.stringify({ v: 1, words: pile }));
+        } }, function(t){
+      var G = window.MatchGame._internals;
+      t.click("#btnComeback");
+      t.eq("the round is the six missed words", t.text("#uiCount"), "1/6");
+      var short = [], alike = [];
+      for(var i = 0; i < 6; i++){
+        var tiles = Array.prototype.map.call(t.q("#uiTiles").querySelectorAll(".tile"), function(b){ return b.dataset.word; });
+        if(tiles.length !== 6) short.push(tiles.join(" "));
+        var seen = [];
+        tiles.forEach(function(w){
+          var a = G.soundAlikes(w, ALIKE);
+          if(a.some(function(x){ return seen.indexOf(x) !== -1; })) alike.push(tiles.join(" "));
+          seen = seen.concat(a);
+        });
+        t.click("#btnSkip");
+      }
+      t.eq("every word gets six tiles", short.join(" / "), "");
+      t.eq("…never two that sound the same", alike.join(" / "), "");
+    });
+
     engineTest("match without pairs", window.MatchGame, { words: PW }, function(t){
       t.eq("no pairs, no extra turns", t.text("#uiCount"), "1/6");
       t.eq("…and only list words on the tiles",

@@ -2433,7 +2433,10 @@ alike.
 Distractors normally come from the round's own list, so the wrong answers are
 words the student is working on (the pattern lists add *Close pairs*, below).
 A round too short to fill its tiles (a three-word comeback deck) widens to the
-whole word list.
+whole word list. So does a set the round's words can't fill because too many
+of them sound alike (a red comeback deck of to, two, there, their, they're and
+your has only one of each to offer): the empty places are filled from the whole
+list, still never two that sound the same (`topUp()`).
 
 `match-game.html` serves every family's Match it mode except the nonsense
 words, which have none — the game works by *saying* the word with the
