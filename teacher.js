@@ -1204,6 +1204,7 @@
       "<p class=\"note\"><b>" + taking + (taking === 1 ? " student" : " students") + "</b> ready" +
       (moving ? ", <b>" + moving + "</b> changing class" : "") +
       (p.errors.length ? ", <b>" + p.errors.length + "</b> " + (p.errors.length === 1 ? "row" : "rows") + " left out" : "") +
+      (p.idFrom ? " · the ID came from “" + esc(p.idFrom) + "”, not " + p.idNot.map(function(h){ return "“" + esc(h) + "”"; }).join(" or ") : "") +
       (p.hadHeader ? guessedNote(p.guessed) : " · no header row found, so the columns were guessed from their shape" +
         (p.guessed.last ? ". Names were read as last name, then first name" : "")) +
       ".</p>" +

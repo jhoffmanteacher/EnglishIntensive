@@ -4558,8 +4558,9 @@ plain ASCII, and both readings agree.)
 
 **The dialog.** It is `role="dialog"` named by its heading (`aria-labelledby`);
 focus moves to the paste box when it opens, Tab and Shift+Tab stay inside,
-**Esc**, Cancel and a click outside close it, and focus goes back to the
-*Import roster* button, as in *Give a sequence*. Import turns itself off the
+**Esc**, Cancel and a press outside close it (a press, not a click: a
+selection dragged out of the paste box ends in a click there, and lost the
+roster), and focus goes back to the *Import roster* button, as in *Give a sequence*. Import turns itself off the
 moment it is pressed (`importBusy`): the first press makes the new class, and
 a second one used to make it again under a fresh id. It comes back only if
 the write fails; Cancel resets the flag, since it belongs to the dialog.
@@ -4574,8 +4575,16 @@ weak)`). From a real *Period* column the first number is still the period
 a course title (*English 9 Intensive*), not period 9, so the row has no period
 and stays in the class it is already in.
 
-Generic ID names (*Number*, *District ID*) are weak, like *Class* for the
-period: a *Student ID* anywhere in the row takes the column from them. A bare
+ID names come in three steps (`headerRank`). *Number* and *District ID* are
+weak, like *Class* for the period; a bare *ID*, *ID #* or *Stu#* is next;
+*Student ID*, *Student Number*, *Perm ID* and the like beat both, wherever
+they sit in the row. Two of that last kind holding different numbers stop the
+import with the *More than one column* message (`otherIdColumns`), since
+reading the wrong one matches every student to the wrong account; any other
+disagreement is read from the surer column and the preview says which. A
+header written as one word with capitals inside (*StudentID*, *LastName*,
+*student.lastName*) is split before lower-casing, which is also why
+*UserName*, *SiteName* and the like are named in `NAME_EXCLUDED`. A bare
 `#` is a row-number column and never the ID. *State ID* and *School ID* are
 not ID aliases at all: one is a different number from the one students sign
 in with, the other is usually the school's own code. A header row whose ID

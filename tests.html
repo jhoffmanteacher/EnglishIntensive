@@ -2035,6 +2035,31 @@
        P("#,Name\n1,Ana Ruiz\n2,Sam Lee").rows.length, 0);
     eq("a plain Number column loses to Student ID",
        P("Number,Student ID,Name\n1,102345,Ana").rows[0].id, "102345");
+    // Two ID columns that disagree: the surer header wins, and the file says so.
+    eq("Student ID beats a bare ID column before it",
+       P("ID,Student ID,Name\n9001,102345,Ana Ruiz").rows[0].id, "102345");
+    eq("…Perm ID beats Stu#", P("Stu#,Perm ID,Name\n12,102345,Ana Ruiz").rows[0].id, "102345");
+    eq("…and Student Number beats ID #", P("ID #,Student Number,Name\n12,102345,Ana Ruiz").rows[0].id, "102345");
+    var twoIds = P("ID,Student ID,Name\n9001,102345,Ana Ruiz\n9002,102346,Sam Lee");
+    eq("…naming the column read and the one passed over", twoIds.idFrom + " / " + (twoIds.idNot || []).join(), "Student ID / ID");
+    var two = P("Student ID,Perm ID,Name\n102345,555001,Ana Ruiz");
+    eq("two sure ID columns that disagree: nobody is read, one question",
+       two.rows.length + "|" + two.errors.length + "|" + (two.errors[0] && two.errors[0].message),
+       "0|1|More than one column could be the student ID: “Student ID” and “Perm ID”. Delete the wrong one and import again.");
+    var same = P("Student ID,Perm ID,Name\n102345,102345,Ana Ruiz");
+    eq("…but two that agree are one answer, with nothing to say", same.rows.length + "|" + same.errors.length + "|" + (same.idFrom || ""), "1|0|");
+    eq("…and an unquoted comma name doesn't make them look different",
+       P("Name,Student ID,Perm ID\nRuiz, Ana,102345,102345").rows.length, 1);
+
+    // Headers written as one word with capitals inside.
+    var camel = P("StudentID,LastName,FirstName,Period\n102345,Ruiz,Ana,3");
+    eq("StudentID, LastName and FirstName are read", camel.rows.length === 1 ? camel.rows[0].id + "|" + camel.rows[0].name : "rows:" + camel.rows.length, "102345|Ana Ruiz");
+    var dotted = P("student.id,student.lastName,student.firstName\n102345,Ruiz,Ana");
+    eq("…and student.lastName", dotted.rows.length === 1 ? dotted.rows[0].name : "rows:" + dotted.rows.length, "Ana Ruiz");
+    eq("…a UserName column is not the student's name",
+       P("StudentID,UserName,FullName\n102345,aruiz,Ana Ruiz").rows[0].name, "Ana Ruiz");
+    eq("…and a StateID is still not the ID", P("StateID,Name\n1234567890,Ana Ruiz").rows.length, 0);
+
     eq("School ID is the school's code, not the student's",
        P("School ID,Student ID,Student Name,Period\n42,102345,Ana Ruiz,3\n42,102346,Sam Lee,4").rows.map(function(x){ return x.id; }).join(","), "102345,102346");
     eq("…and a header with those has no errors", P("ID Number,Name,Period\n102345,Ana Ruiz,3").errors.length, 0);
@@ -8395,6 +8420,9 @@
       eq("with no header row the preview says how two name columns were read",
          /no header row found.*Names were read as last name, then first name\./.test(document.getElementById("riPreview").textContent), true);
       eq("…and nothing about archived students when none are", /Archived students/.test(document.getElementById("riPreview").textContent), false);
+      paste.value = "ID,Student ID,Name,Period\n9001,500001,Ana Ruiz,3"; paste.dispatchEvent(new Event("input", { bubbles: true }));
+      eq("two ID columns that disagree: the preview says which was read",
+         /the ID came from “Student ID”, not “ID”/.test(document.getElementById("riPreview").textContent), true);
       paste.value = "Student ID,Name,Period\n1,One,3\n2,Two,5\n3,Three,3\n4,Four,3\n7,Seven,3\n8,Eight,6";
       paste.dispatchEvent(new Event("input", { bubbles: true }));
       function cells(n){
