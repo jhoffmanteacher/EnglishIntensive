@@ -348,7 +348,7 @@ window.WORD_MEANINGS = {
   "other": "Where is my other shoe?",
   "one": "the number 1",
   "whom": "a formal word for “who”",
-  "right": "not wrong",
+  "right": "the opposite of left",
   "there": "in that place",
   "done": "finished",
   "great": "very good",
