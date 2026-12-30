@@ -89,12 +89,15 @@ The site never searches by either field (its only searches are on
 
 1. Firestore Database → **Indexes** → **Single field** (some consoles call the
    tab **Automatic**) → **Add exemption**.
-2. Collection ID `students`, field path `words`. Turn off **Ascending**,
+2. Collection ID `students`, field path `words`. If it asks for a query
+   scope, tick **Collection** only (collection group indexes are off unless
+   someone turns them on). On the next screen turn off **Ascending**,
    **Descending** and **Arrays**, then **Save**.
 3. Add a second exemption the same way for field path `heard`.
 
 This changes no data, and it can be done on a project that is already in use.
 It can take a few minutes to apply.
+Done on the live project on 30 December 2026.
 
 ## 6. Fill in `firebase-config.js`
 
