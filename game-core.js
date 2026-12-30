@@ -974,6 +974,59 @@ window.GameCore = (function(){
 
   function has(o, k){ return Object.prototype.hasOwnProperty.call(o, k); }
 
+  /* ---------------- what a word means ----------------
+     meanings.js is a flat map, plain word -> a very short text. practice.js
+     hands it to the engine as cfg.meanings. The cards, Match it and Spell it
+     show it only after the student has tried the word, and these pieces keep
+     the three the same. */
+
+  // The word as a whole word, any case: "one" does not match inside "money".
+  // Group 1 is the character before it, group 2 the word as written.
+  function wordPattern(word, flags){
+    return new RegExp("(^|[^A-Za-z'])(" + String(word).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")(?![A-Za-z'])", flags || "i");
+  }
+
+  function meaningOf(meanings, word){
+    if(!meanings || !has(meanings, word)) return "";
+    return typeof meanings[word] === "string" ? meanings[word] : "";
+  }
+
+  /* The text, with the word in bold where the text holds it (an example,
+     "a cup of water"), and the button that reads it. No button where the
+     browser can't talk. */
+  function meaningMarkup(text, word){
+    var t = String(text), out = "", at = 0, m;
+    var re = wordPattern(word, "gi");
+    while(word && (m = re.exec(t))){
+      var s = m.index + m[1].length;
+      out += escapeHtml(t.slice(at, s)) + "<b>" + escapeHtml(m[2]) + "</b>";
+      at = s + m[2].length;
+    }
+    out += escapeHtml(t.slice(at));
+    return '<span class="meantext">' + out + "</span>" +
+      (window.speechSynthesis ? '<button type="button" class="meanbtn" aria-label="Hear what it means">' +
+        icon("volume-2", "ei-icon-solo") + "</button>" : "");
+  }
+
+  // Fills an engine's meaning line for `word`, or empties and hides it when
+  // there is none. Returns whether there is one.
+  function showMeaning(el, meanings, word){
+    var text = meaningOf(meanings, word);
+    el.innerHTML = text ? meaningMarkup(text, word) : "";
+    el.hidden = !text;
+    return !!text;
+  }
+
+  // Bound once to the meaning line: a press on its button hands the text
+  // shown to `read`, which speaks it with the engine's own voice.
+  function wireMeaning(el, read){
+    el.addEventListener("click", function(e){
+      if(!e.target.closest || !e.target.closest(".meanbtn")) return;
+      var t = el.querySelector(".meantext");
+      if(t) read(t.textContent);
+    });
+  }
+
 
   /* ---------------- Reading view (pure parts testable) ----------------
      Four switches a student sets once and keeps: which typeface, how far
@@ -2542,6 +2595,12 @@ window.GameCore = (function(){
     dedupeWords: dedupeWords,
     sampleWords: sampleWords,
     escapeHtml: escapeHtml,
+
+    wordPattern: wordPattern,
+    meaningOf: meaningOf,
+    meaningMarkup: meaningMarkup,
+    showMeaning: showMeaning,
+    wireMeaning: wireMeaning,
 
     chunkSep: CHUNK_SEP,
     parseEntry: parseEntry,

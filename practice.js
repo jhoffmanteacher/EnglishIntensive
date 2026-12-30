@@ -228,6 +228,10 @@ window.EIPractice = (function(){
         addReviewWords(cfg, list);
       }
       cfg.mastered = masteredOf(list);
+      /* What each word means (meanings.js), shown by the cards, Match it and
+         Spell it after a try. Never for made-up words. One flat map, so a word
+         back from another list brings its meaning with it. */
+      if(window.WORD_MEANINGS && !cfg.selfCheck && cfg.speak !== false) cfg.meanings = window.WORD_MEANINGS;
       /* The whole list, beside the round. Say it's by-sound judging (the
          nonsense words) must not pass a reading that is closer to
          ANOTHER word on the list — and "the list" is all 40, not the 18

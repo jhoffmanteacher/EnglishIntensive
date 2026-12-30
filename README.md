@@ -537,7 +537,10 @@ offered mode goes red as a reminder). Nothing else changes.
 
 ### Adding to the library
 
-- **another red list** — one array in `RED_LISTS`. Nothing else.
+- **another red list** — one array in `RED_LISTS`, and a line in
+  `meanings.js` for each new word in it.
+- **any new real word** — a line in `meanings.js` (*Word meanings*);
+  `tests.html` fails on a word without one. A nonsense word gets none.
 - **another mode on an existing list** — one key in that family's
   `modes`, and the same key in its `order`, where a sequence should open it
   (the test that `order` names every offered mode fails until it is there).
@@ -755,7 +758,7 @@ the one function that touches `localStorage`), the one progress track, the line-
 ranking, the syllable-chunk parser (`parseEntry`, `chunkMarkup` — every
 engine handles dotted entries and all need the same answer to
 "what word is this really?"), the start screen's read-aloud
-(`directionParts`, below), and the word-list helpers (`shuffled`,
+(`directionParts`, below), the meaning line (*Word meanings*), and the word-list helpers (`shuffled`,
 `dedupeWords`, `sampleWords`, `escapeHtml`).
 
 ### Directions, and reading them aloud
@@ -890,6 +893,72 @@ itself, and the book is scaled to 85% so it stays inside the maskable safe
 zone (the central circle, 80% across). `site.webmanifest` names the app and
 lists the two larger icons. Its `display` is `"browser"` on purpose:
 `"standalone"` would change how the Google sign-in popup behaves.
+
+## Word meanings
+
+A student sees what a real word means, in a few words, after trying it.
+`meanings.js` holds them: `window.WORD_MEANINGS`, plain word to text.
+
+**Why only after the try.** The practice is reading the word from its
+letters. A meaning shown first is a clue: it is a way to guess the word, or
+to pick its tile, without reading it. Afterwards it ties the word they have
+just worked on to what it means, which many of these students (beginning
+readers, many of them English learners) don't yet know.
+
+**Where it shows.** Only where the word stays up until the student moves on,
+and never before they have tried it.
+
+| Activity | When |
+|---|---|
+| Cards | on the back, under the word, from the flip. It stays through rating and the *Not yet* wait. Not in the speed round (that round is about pace) or in Split it (a timer moves it on). |
+| Match it | after the second miss, while the gold word waits for a click |
+| Spell it | after the second miss, while they copy the word; gone on the next word |
+
+Not in Say it, Blend it or One minute: the microphone is live there, or the
+word moves on by itself.
+
+**What it does.** There is no label ("It means:"), because some entries are
+examples. The speaker button reads it with the engine's own `say()`; nothing
+reads it by itself. It never flips or rates a card, moving on to the next card
+stops it, and Spell it gives the focus back to the box they were typing in.
+There is no button where the browser can't talk. Nothing about score, streak,
+stats, comeback decks or anything saved changes.
+
+**How it reaches an engine.** `practice.js` passes `cfg.meanings`, the way
+sentences are passed; no engine reads the global. It is not passed for a list
+with `selfCheck` or `speak: false` (the made-up words). The map is flat, so a
+word coming back from a finished list brings its meaning with it. An engine
+given none behaves as if the feature weren't there. The shared pieces are in
+`game-core.js`: `meaningOf`, `showMeaning`, `wireMeaning` and
+`meaningMarkup`, which escapes the text and bolds the word where an example
+holds it (`wordPattern`, the same whole-word match as the cards' sentence
+fronts).
+
+On the cards the line is filled when the card is drawn and kept
+`visibility: hidden` until the flip. The card therefore doesn't grow as it
+turns, and neither Tab nor a screen reader reaches the button while it is face
+down. A card with a meaning stacks its two faces in one grid cell
+(`.flipinner.hasmeaning`), so it is as tall as the taller face. On a short
+screen the line needs its own room, so the `max-height` block in
+`blend-game.css` closes the gaps around it while it is showing.
+
+**Adding or changing one.** One line in `meanings.js`, under its list, keyed
+by the plain word (no syllable dots or braces). The teacher approves the
+wording. The rules:
+
+- under about 9 words;
+- words simpler than the word itself;
+- one sense, the same sense as the list's sentences in `word-lists.js`;
+- a definition never contains the word, and an example (*a cup of water*)
+  always does. That is how an example gets its word in bold.
+
+A word on two lists has one entry. A word with no entry simply shows nothing.
+
+**The test.** `tests.html` fails on a real word with no meaning, an entry for
+a word that is on no such list, a word written twice, and a text that is
+empty, untrimmed, has angle brackets or runs past 12 words. It also runs the
+three engines and checks that the line is not there before the try. It can't
+judge the wording.
 
 ## Listening: what every mic mode shares
 

@@ -31,6 +31,7 @@
 <script>window.EI_REQUIRE_AUTH = false;</script>
 <script src="../adaptive.js"></script>
 <script src="../word-lists.js"></script>
+<script src="../meanings.js"></script>
 <script src="../auth.js"></script>
 <script src="../store.js"></script>
 <script src="../icons.js"></script>
@@ -1631,6 +1632,7 @@
   cfg.mastered = window.WordLists.wordsOf(g.list).slice(0, 8);
   if(l.text) cfg.text = l.text;
   if(l.targets) cfg.targets = l.targets;
+  if(!cfg.selfCheck && cfg.speak !== false) cfg.meanings = window.WORD_MEANINGS;
 
   if(g.cfg) g.cfg(cfg);
 

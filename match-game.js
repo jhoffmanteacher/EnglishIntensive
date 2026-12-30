@@ -324,6 +324,7 @@ window.MatchGame = (function(){
       <div class="hint">Which word did you hear?</div>
       <button class="speakbtn" id="btnHear" type="button">${Core.icon("volume-2")}Hear it again</button>
       <div class="miclabel" id="uiMsg" aria-live="polite">Listen, then click the word.</div>
+      <div class="meaning" id="uiMeaning" hidden></div>
     </div>
 
     <div class="tiles" id="uiTiles"></div>
@@ -382,6 +383,7 @@ window.MatchGame = (function(){
 
     var GROUPS = cfg.homophones || [];
     var SENTENCES = cfg.sentences || {};
+    var MEANINGS = cfg.meanings || null;
     var TILES = (typeof cfg.choices === "number" && cfg.choices >= 2) ? Math.floor(cfg.choices) : CHOICES;
 
     var PICKS = DECKS.map(function(d){
@@ -429,6 +431,13 @@ window.MatchGame = (function(){
     var pool = [];
 
     var $ = function(id){ return document.getElementById(id); };
+
+    // The button on the meaning line (only there after the second miss). The
+    // slow re-say may still be waiting, and would cut it off.
+    Core.wireMeaning($("uiMeaning"), function(text){
+      if(replay){ clearTimeout(replay); replay = null; }
+      say(text, NORMAL_RATE);
+    });
 
     /* Outcome reporting — the same optional contract as the other three
        engines, so one scheduler (practice.js) can drive all four. Reported
@@ -570,6 +579,7 @@ window.MatchGame = (function(){
       $("uiCount").textContent = (idx+1) + "/" + queue.length;
       prog.update(idx/queue.length*100);
       $("uiMsg").innerHTML = "Listen, then click the word.";
+      Core.showMeaning($("uiMeaning"), null, "");
       tries = 0;
       repeats = 0;
       renderTiles();
@@ -698,6 +708,8 @@ window.MatchGame = (function(){
       var t = tileFor(target);
       if(t){ t.classList.add("reveal"); t.classList.remove("gone"); t.disabled = false; }
       $("uiMsg").innerHTML = "The word was <b>" + escapeHtml(target) + "</b>. <b>Click the gold word.</b>";
+      // What it means, while the gold word waits. Never before the second miss.
+      Core.showMeaning($("uiMeaning"), MEANINGS, target);
       // Held in `replay` so a Skip or End practice inside the wait cancels it:
       // it would otherwise talk over the next word.
       if(replay) clearTimeout(replay);

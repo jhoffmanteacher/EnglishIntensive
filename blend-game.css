@@ -107,6 +107,24 @@ h1{font-size:clamp(28px,5vw,46px);margin:0 0 6px;letter-spacing:-.5px}
   color:var(--accent);
 }
 
+/* ---- what the word means ----
+   A line under a word the student has already tried (GameCore.showMeaning):
+   the card back, and Match it and Spell it after two misses. A sentence to
+   read, so normal case and upright, in the text colour of whatever it sits
+   on (the cream card included). */
+.meaning{display:flex;align-items:center;justify-content:center;gap:10px;
+  margin:6px 0 2px;font-size:20px;line-height:1.35}
+.meaning[hidden]{display:none}
+.meaning b{font-weight:800}
+.meanbtn{
+  flex:none;display:inline-grid;place-items:center;width:40px;height:40px;padding:0;
+  border-radius:50%;border:2px solid var(--line);background:transparent;color:inherit;font-size:18px;
+}
+.meanbtn:hover{border-color:var(--accent)}
+.meanbtn:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+html.view-cream .flipface .meanbtn,
+html.view-cream .wordcard .meanbtn{border-color:#c9bd9b}
+
 /* ---- syllable-chunk scaffold (second-miss reveal) ----
    Shown instead of the plain "The word was X" once a word with chunk data
    (a dotted entry, e.g. "fan·tas·tic") is missed twice — alternating colors
@@ -315,6 +333,18 @@ h3{font-size:18px;color:var(--muted);margin:26px 0 2px;font-weight:600;letter-sp
   #app .fastpill{margin-top:10px}
   #app .heardline{margin-top:8px}
   #app .flipface .splitword{padding:26px 0}
+
+  /* The meaning line (cards, Match it, Spell it) takes its own height, so
+     the gaps around it close. :not([hidden]) leaves every other round as
+     it was. */
+  #app .meaning{margin:0}
+  #app .flipinner.hasmeaning .flipface{padding-top:16px;padding-bottom:16px}
+  #app .flipface .meaning + .facehint{margin-top:4px}
+  #app .listen .miclabel:has(+ .meaning:not([hidden])){margin-top:4px}
+  #app .listen:has(.meaning:not([hidden])){margin-bottom:6px}
+  #app .wordcard:has(.meaning:not([hidden])){padding-top:10px;padding-bottom:10px}
+  #app .meaning:not([hidden]) + .spellform{margin-top:4px}
+  #app .meaning:not([hidden]) ~ .miclabel{margin-top:4px}
 
   /* Spell it */
   #app .word.typed{font-size:88px}
