@@ -880,13 +880,15 @@ window.FluencyGame = (function(){
     $("btnBack").addEventListener("click", function(){ stopMicCheck(); show("s-start"); });
     $("btnPlay").addEventListener("click", function(){ stopMicCheck(); begin(); });
     $("btnDone").addEventListener("click", function(){ finish(); });
+    Core.onePress($("btnSkip"));
     $("btnSkip").addEventListener("click", skip);
     $("btnAgain").addEventListener("click", function(){ show("s-start"); $("btnStart").focus(); });
 
     document.addEventListener("keydown", function(e){
       if(!$("s-play").classList.contains("on")) return;
       if(e.target && e.target.tagName === "BUTTON") return;
-      if(e.key === " "){ e.preventDefault(); skip(); }
+      // A held Space skips once: each repeat would skip a word nobody saw.
+      if(e.key === " "){ e.preventDefault(); if(!e.repeat) skip(); }
     });
 
     window.addEventListener("beforeunload", function(){

@@ -966,9 +966,10 @@
                         throw new Error("Say it again left the focus on " + (at && (at.id || at.tagName)) + ", not on a sound box");
                       }
                       // Two wrong answers, to reach the sound-box reveal.
+                      // Different ones: the same one at once is a double press.
                       q("#sbox0").value = "z";
                       click(q("#btnCheck"));
-                      q("#sbox0").value = "z";
+                      q("#sbox0").value = "y";
                       click(q("#btnCheck"));
                     } },
     /* The shared spelling page's lists: one box, and the words arrive as
@@ -980,7 +981,7 @@
                       if(!q("#uiBoxes").hidden) throw new Error("sound boxes on a one-box list");
                       q("#uiInput").value = "fantastik";
                       click(q("#btnCheck"));
-                      q("#uiInput").value = "fantastik";
+                      q("#uiInput").value = "fantastick";
                       click(q("#btnCheck"));
                       if(q("#uiWord").textContent !== "fantastic") throw new Error("the reveal shows \"" + q("#uiWord").textContent + "\", not the plain word");
                       if(q("#uiMsg").textContent.indexOf("Syllables: fan·tas·tic") === -1) throw new Error("no syllables on the reveal");
@@ -997,7 +998,7 @@
                       if(q(".rule").textContent.indexOf("st") === -1) throw new Error("no rule box");
                       q("#uiInput").value = "zz";
                       click(q("#btnCheck"));
-                      q("#uiInput").value = "zz";
+                      q("#uiInput").value = "zy";
                       click(q("#btnCheck"));
                     } },
     /* Red Words · Spell it: the heart letters on the reveal, in red, and
@@ -1007,7 +1008,7 @@
                       click(q("#btnStart"));
                       q("#uiInput").value = "there";
                       click(q("#btnCheck"));
-                      q("#uiInput").value = "there";
+                      q("#uiInput").value = "thare";
                       click(q("#btnCheck"));
                       if(q("#uiWord").textContent !== "their") throw new Error("the reveal shows \"" + q("#uiWord").textContent + "\"");
                       if(q("#uiMsg .heart").textContent !== "eir") throw new Error("no red letters on the reveal");
@@ -1209,6 +1210,7 @@
                     drive: function(q, click, wait){
                       click(q("#btnStart"));
                       must(q("#uiFrontNote").textContent === "Then check the split.", "the front says: " + q("#uiFrontNote").textContent);
+                      click(q('#uiWord [data-gap="1"]'));   // Check needs a split
                       click(q("#btnFlip"));
                       return wait(600).then(function(){
                         key("Enter");               // turns the missed card
@@ -1258,11 +1260,12 @@
         must(said() === "fan | tas | tic | fantastic", "the turn said: " + said());
         must(q("#btnHear").style.display !== "none", "no Hear it again after the turn");
         must(/for the next word/.test(q("#uiKeyhint").textContent), "the hint says: " + q("#uiKeyhint").textContent);
+        must(shown(q, "#btnNext") && !shown(q, "#btnFlip"), "the turned card doesn't offer Next");
         must(window.__results.length === 1, "reported again at the turn: " + JSON.stringify(window.__results));
       });
     }),
-    // A press turns it early, a double press goes no further, and the next
-    // word comes 2.6 s after the turn.
+    // A press turns it early, a double press goes no further, and no timer
+    // takes the card away: it waits for Enter.
     "split-hold-press": splitHeld(function(q, click, wait){
       return wait(700).then(function(){
         must(!turned(q), "the card turned before any press");
@@ -1271,11 +1274,10 @@
         must(said() === "fan | tas | tic | fantastic", "the turn said: " + said());
         key("Enter");
         must(q("#uiCount").textContent === "1/2", "a double press went past the card it had just turned");
-        return wait(2400);
+        return wait(2800);
       }).then(function(){
-        must(q("#uiCount").textContent === "1/2", "the next word came less than 2.6 s after the turn");
-        return wait(400);
-      }).then(function(){
+        must(q("#uiCount").textContent === "1/2", "the card moved on by itself");
+        key("Enter");
         cleanCard(q, "2/2");
         must(window.__said.length === 4, "read again: " + said());
         must(window.__results.length === 1, "reported again: " + JSON.stringify(window.__results));
@@ -1338,7 +1340,9 @@
         must(turned(q), "the card was left stuck");
       });
     }),
-    // A right split turns at once, as it always has.
+    // A right split turns at once, as it always has, and then waits: the
+    // parts read slowly outlast the old 1.8 s, and a late Enter used to check
+    // the next word unread.
     "split-right": splitRound(function(q, click, wait){
       click(q('#uiWord [data-gap="3"]'));
       click(q('#uiWord [data-gap="6"]'));
@@ -1348,7 +1352,17 @@
       must(said() === "fan | tas | tic | fantastic", "the check said: " + said());
       must(q("#btnHear").style.display !== "none", "no Hear it again");
       must(JSON.stringify(window.__results) === '[["fantastic",true]]', "reported " + JSON.stringify(window.__results));
-      return wait(1900).then(function(){ cleanCard(q, "2/2"); });
+      must(shown(q, "#btnNext"), "a right split offers no Next");
+      return wait(3000).then(function(){
+        must(q("#uiCount").textContent === "1/2" && turned(q), "a right split moved on by itself");
+        click(q("#btnNext"));
+        cleanCard(q, "2/2");
+        must(!shown(q, "#btnNext"), "Next is still showing on a fresh card");
+        // A late press on the new word: nothing marked, so no answer.
+        click(q("#btnFlip"));
+        must(q("#uiFrontNote").textContent === "Click between the letters first.", "the front says: " + q("#uiFrontNote").textContent);
+        must(window.__results.length === 1, "an unmarked Check was reported: " + JSON.stringify(window.__results));
+      });
     }),
     /* Voice on, and praise that runs past the 1.6 s beat: the next card
        cuts off what is being said, so it has to wait for the praise. */
@@ -1639,6 +1653,12 @@
             "a Skip with the mic working wasn't a miss: " + JSON.stringify(window.__results));
           return wait(800);
         }).then(function(){
+          /* The second click of a double click: not a second skip. Sent once
+             the word is listening, or the engine's own "busy" would ignore
+             it and this would check nothing. */
+          q("#btnSkip").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 2 }));
+          must(window.__results.length === 1 && q("#uiCount").textContent === "2/3",
+            "a double click on Skip skipped two words: " + q("#uiCount").textContent);
           var rec = window.FakeSR.last;
           must(rec, "the engine never opened a recogniser");
           rec.onerror({ error: "network" });

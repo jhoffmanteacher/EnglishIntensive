@@ -36,11 +36,11 @@
  *
  * A pattern list can't supply its own near misses: every word on Silent e
  * has a silent e, so "hope" never sits beside "hop". `pairs` names, for a
- * list word, real words that differ in the very thing the list teaches. A
- * word with a partner is shown with it, two more list words come with
- * theirs, and a few extra turns in a full round ask for a partner, so that
- * "the one with the e" is never a safe guess. Partners are not list words:
- * they are never reported, saved or counted for the teacher. Without
+ * list word, close real words, nearly all differing in the very thing the
+ * list teaches. A word with a partner is shown with it, two more list words
+ * come with theirs, and a few extra turns in a full round ask for a partner,
+ * so that "the one with the e" is never a safe guess. Partners are not list
+ * words: they are never reported, saved or counted for the teacher. Without
  * `pairs` none of this happens.
  *
  * Screens, scoring and the end-of-round summary match the other engines, so
@@ -213,6 +213,23 @@ window.MatchGame = (function(){
     var set = tileSet(target, groups);
     var usable = dedupeWords(pool).filter(function(w){ return set.free(w); });
     drawOrder(target, usable, n * 2, rnd).forEach(function(w){
+      if(set.out.length < n && set.free(w)) set.add(w);
+    });
+    return set.out;
+  }
+
+  /* A set that came up short, filled from `all`. A round of six or more
+     words that are mostly sound-alikes (to, two, there, their, they're) has
+     only one of each to offer, and showed three tiles. The rest come from the
+     whole list, drawn as distractorsFor draws them, still never two that
+     sound the same. */
+  function topUp(out, target, all, n, groups, rnd){
+    n = wholeCount(n);
+    if(out.length >= n) return out;
+    var set = tileSet(target, groups);
+    out.forEach(set.add);
+    var usable = dedupeWords(all).filter(function(w){ return set.free(w); });
+    drawOrder(target, usable, 2 * (n - out.length), rnd).forEach(function(w){
       if(set.out.length < n && set.free(w)) set.add(w);
     });
     return set.out;
@@ -664,8 +681,9 @@ window.MatchGame = (function(){
       // On an extra turn the set is still built round the list word, and
       // holds the partner being asked for, so it looks like any other turn.
       var turn = queue[idx];
-      var wrong = pairedTiles(turn.word, pool, TILES - 1, GROUPS, PAIRS, undefined,
-                              turn.extra ? turn.ask : undefined);
+      var wrong = topUp(pairedTiles(turn.word, pool, TILES - 1, GROUPS, PAIRS, undefined,
+                                    turn.extra ? turn.ask : undefined),
+                        turn.word, ALL, TILES - 1, GROUPS);
       var options = shuffled([turn.word].concat(wrong));
       var box = $("uiTiles");
       box.innerHTML = "";
@@ -879,7 +897,9 @@ window.MatchGame = (function(){
                                : pct >= 90 ? "Sharp eyes!"
                                : pct >= 70 ? "Nice work!"
                                : "Good practice!";
-      $("uiSummary").textContent = "You matched " + right + " of " + queue.length + " words (" + pct + "%).";
+      // Ended on the first word: nothing was tried, so no "0 of 0".
+      $("uiSummary").textContent = queue.length
+        ? "You matched " + right + " of " + queue.length + " words (" + pct + "%)." : "";
 
       Core.renderStars($("uiStars"), pct);
       var block = $("missBlock"), grid = $("uiMissed");
@@ -992,6 +1012,7 @@ window.MatchGame = (function(){
       repeats++;
       speakWord(repeats >= 2);   // second read onward is the slow one
     });
+    Core.onePress($("btnSkip"));
     // A skipped word counts as missed: the student didn't know it, whatever
     // the reason, so it belongs in the comeback deck.
     $("btnSkip").addEventListener("click", function(){
@@ -1074,6 +1095,7 @@ window.MatchGame = (function(){
       distractorsFor: distractorsFor,
       partnersOf: partnersOf,
       pairedTiles: pairedTiles,
+      topUp: topUp,
       withPartnerTurns: withPartnerTurns,
       sampleWords: sampleWords,
       comboMultiplier: comboMultiplier,

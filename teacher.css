@@ -519,8 +519,10 @@ body.teacher .ei-btn-google{border:1px solid var(--line)}
   position:sticky;top:calc(var(--bar) + 14px);max-height:calc(100vh - var(--bar) - 28px);overflow-y:auto;
   display:flex;flex-direction:column;gap:2px;
 }
+/* flex:none so a long class scrolls the list. A button that clips its own
+   overflow may otherwise shrink to nothing, and 35 names become slivers. */
 .stuPick{
-  text-align:left;background:transparent;color:var(--muted);font-size:14px;font-weight:500;
+  flex:none;text-align:left;background:transparent;color:var(--muted);font-size:14px;font-weight:500;
   padding:7px 10px;border-radius:var(--r-sm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
 .stuPick:hover{background:var(--panel2);color:var(--ink)}
@@ -611,7 +613,6 @@ body.teacher .ei-btn-google{border:1px solid var(--line)}
 @media (max-width:900px){
   .stuLayout{grid-template-columns:minmax(0,1fr)}
   .stuList{position:static;max-height:none;flex-direction:row;overflow-x:auto;overflow-y:hidden;padding-bottom:4px}
-  .stuPick{flex:none}
 }
 
 /* Focus a keyboard user can see: a student row in the Students table is a

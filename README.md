@@ -171,10 +171,18 @@ in every class (`placeableClasses()`), so the admin's menus hold them all.
 The class menus and the import's *Class* column therefore name the teachers
 of a class the account does not teach, or of one whose name matches another
 in the same list, ignoring case: *Period 3 (Bea T)*, or *Period 3 (you)* for
-your own (`classLabel()`). A teacher with no look-alikes sees plain names.
+your own (`classLabel()`). Two of your own with one name (you made one, a
+co-teacher added you to theirs) name who made the other: *Period 5 (Cal T)*
+beside *Period 5 (you)*, which the class chips and the class cards show too
+(`shownName()`), and an import by period picks the one you made. A teacher
+with no look-alikes sees plain names.
 *Add by student ID* lists your own classes first with the first one picked;
-an admin who teaches none gets *a new class* picked. *Create class* refuses
-a name only when a class *you teach* has it.
+an admin who teaches none gets *a new class* picked. *Create class*, *Rename*
+and an import into *a new class…* refuse a name only when a class *you teach*
+has it (`haveClassCalled()`), and the import writes nothing. An import by
+period reuses that class instead. A new class that an import made before its
+rows failed to write is reused by the next press in the same dialog
+(`importMade`).
 
 **Linked co-teachers** share the classes each of them *made*, not one at a
 time. A link is
@@ -593,6 +601,11 @@ matches a word sees the plain form, so the marks changed no stat key;
 they produced before, because those strings have a term of practice behind
 them.
 
+A mark covers what the phonics lists don't get a student to, and no more.
+*wh* is red in *who* because it says /h/ there, not what it says in *when* on
+the sh / ch / th list; *ea* in *feature* and *ee* in *guarantee* say "ee", as
+Vowel Teams teaches, so they are not red.
+
 Marking is by hand, deliberately: `phonemes()` could flag the vowel team in
 every word, regular ones included, but "which part can't be sounded out" is
 a teaching judgement the encoder doesn't know. Unmarked words are unmarked
@@ -667,6 +680,12 @@ hand-typed address still lands somewhere useful. Where two lists in the
 chooser would carry the same title (Multisyllable has a Cards list and a
 Split it list), each tile adds its mode's name. A list id belonging to a
 different page redirects there.
+
+The browser's Back can bring a page back from memory without running it again:
+the tiles showed the old counts, and a student who had just finished their
+list still saw it. So a page restored that way reloads itself (`practice.js`,
+`pageshow` with `persisted`). Every student page loads that file; the
+dashboard, which keeps unsaved edits, does not.
 
 A student in a sequence sees, of the list they are on, only the ways open so
 far (*One way at a time*, under *Sequences*): a new Start row appears at the
@@ -980,7 +999,7 @@ and never before they have tried it.
 
 | Activity | When |
 |---|---|
-| Cards | on the back, under the word, from the flip. It stays through rating and the *Not yet* wait. Not in the speed round (that round is about pace) or in Split it (a timer moves it on). |
+| Cards | on the back, under the word, from the flip. It stays through rating and the *Not yet* wait. Not in the speed round (that round is about pace) or in Split it (that activity is about where a word breaks). |
 | Match it | after the second miss, while the gold word waits for a click |
 | Spell it | after the second miss, while they copy the word; gone on the next word |
 
@@ -1068,6 +1087,12 @@ student turns the mic back on with the mic button or Space once the
 headset is in; the round carries on. (`say-nomic`, `blendit-nomic`,
 `fluency-nomic`)
 
+**Another tab is not listening** (2026-12-30). Say it and Blend it stop the
+recogniser when the page is hidden (another tab, the lid shut) and open a new
+one when it is back, after the usual short hold. It used to carry on, and what
+a student said in another tab was judged and saved as misses. The mic button's
+state is left as the student set it, and the say-back's ten seconds wait too.
+
 **Skip with the mic down is not a miss** (2026-12-03 review, M3). In Say
 It and Blend it, a Skip while the mic is off because of one of those
 errors, or because the connection gave out, or while a dropped connection
@@ -1085,7 +1110,9 @@ clears it, and a mic still broken just says so again. A new round also
 resets the connection's retry count, as One minute's `begin()` always did,
 so a round that ended mid-*Reconnecting…* doesn't hand the next one free
 Skips. A round where every word was skipped this way is titled "Mic
-problem", plays no win sound and isn't saved as a round. (`say-skip`,
+problem", plays no win sound and isn't saved as a round. A round ended before
+any word was answered, with nothing lost to the mic, is "Good practice!" with
+no summary line: it used to say "Mic problem" too. (`say-skip`,
 `say-skip-missed`, `blendit-skip`)
 
 Chrome also offers on-device recognition (`processLocally`, with
@@ -1172,7 +1199,9 @@ Endings, never to Match it. It is safe because each pair is the same sounds
 (checked against a pronunciation dictionary), so accepting both can't hide a
 reading mistake: *hard* for *herd*, *plan* for *plane* and *wet* for *wait*
 are still misses, and "I heard" is not *herd*. It must never hold a near
-miss, or a spelling that is a word on the same list.
+miss, or a spelling that is a word on the same list. A name counts as a
+spelling when it is the same sounds: Chrome writes "Glenn" for *glen* (it did
+on a recorded take), so a right read of *glen* was a miss.
 
 It is **one map, not one per family**, because a finished list's words come
 back inside another family's round (`canShare`) and are judged by that
@@ -1320,17 +1349,29 @@ behind *Change these activities*, and a teacher ticks it.
 **Red Words** spell on the same page (`red-1-spell` … `red-10-spell`). The
 red-word rule that sounding out teaches the wrong thing is about
 *reading*; spelling a red word is mostly by sound plus the heart letters,
-and that is the rule box (`RED_SPELL_RULE`). Two things are red-only:
+and that is the rule box (`RED_SPELL_RULE`). Three things are red-only:
 
 - every red word a listener could spell another way is said with a
   sentence — each member of `RED_HOMOPHONES` and each key of
-  `RED_SOUNDALIKES`. The map is `RED_SPELL_SENTENCES`: `RED_SENTENCES` plus
-  a sentence for each sound-alike that had none. The cards and Match it
-  keep `RED_SENTENCES` unchanged. `tests.html` fails on a sound-alike key
-  without one.
+  `RED_SOUNDALIKES`, and *Mr.* and *Mrs.* (heard alone, "mister" is most
+  naturally spelled *mister*). The map is `RED_SPELL_SENTENCES`:
+  `RED_SENTENCES` plus a sentence for each of those that had none. The cards
+  and Match it keep `RED_SENTENCES` unchanged. `tests.html` fails on a
+  sound-alike key, *Mr.* or *Mrs.* without one.
 - the reveal adds the word with its heart letters in red (`partsLine`),
   as on the card back. The cards' front-first rule doesn't apply: the
   student hasn't seen the word until the reveal.
+- typing the long way is not a miss. *Mr.* and *Mrs.* are heard "mister" and
+  "missus", so *mister* for *Mr.*, and *missus*, *misses* or *missis* for
+  *Mrs.* (`longForms` in the family's `modeConfig.spell`), mean the word was
+  heard right: no try is used, nothing is reported, the card says "That's the
+  word. Now type the short way to write it." and what they typed stays
+  selected.
+
+**One press, one try.** A held Enter (`e.repeat`) never submits, and after a
+first miss the very same text sent again within 700 ms (`SAME_AGAIN_MS`) is
+ignored: a double press on Enter or Check used up both tries on one answer and
+showed the word to a student who never got a second go.
 
 ### Fixing a missed word
 
@@ -1347,8 +1388,8 @@ on for them, so the answer went past whether they had looked or not.
 - **Cards:** after **Not yet** a **Next** button takes the place of the
   rating buttons (`waitForNext()`), so they can say the word again with it
   in front of them. Click, Space or Enter. The speed round still moves on by
-  itself, because that round is about pace, and Split it has its own wait
-  (*Split it*, below).
+  itself, because that round is about pace. Split it shows Next after every
+  check, right or missed (*Split it*, below).
 
 It is practice only, the same rule as Say it's *Saying it back*: the miss
 was reported when the word was revealed (or rated), and nothing afterwards
@@ -1467,7 +1508,9 @@ Run `tests.html` (served like the games) to check the matcher and everything
 shared in `game-core.js` (scoring, stars, the comeback deck, the progress
 graphics, the sound contract the mic games rely on), the syllable parser,
 the spelling checker, the flash-card deck builders and the matching game's
-distractor picker. It renders a pass/fail table with a summary line.
+distractor picker. It renders a pass/fail table with a summary line, and holds
+its `load` event until then (60 s at most): headless Chrome's `--dump-dom`
+reads the page right after `load`, before the async tests have finished.
 
 Three scripts in `tools/` run the checks headlessly, against a plain
 `python3 -m http.server`:
@@ -1528,7 +1571,7 @@ unless a case says to drop it (`close-fast` half the time, `lost-write`): a
 real browser may never send it (no keepalive), and what is checked then is
 that the next page does.
 
-It plays eight families of seeded schedules (`--list`), then seven directed
+It plays eight families of seeded schedules (`--list`), then eight directed
 cases (`first-fails`: two writes outstanding, the first refused, the second
 landing, and the retry must not put anything back; `class-refused`: the
 roster row changes after the page loads, the first save's class stamp is
@@ -1539,7 +1582,9 @@ that lands with no reply heard and a word answered again while on the wire;
 after the student signs in again; `deleted`: a computer's copy does not bring
 a deleted record back; `failed-history`: words answered on a failed-load page
 leave the server's history of them alone; `second-tab`: a sign-out and another
-student's sign-in in one tab reload the other), and compares the
+student's sign-in in one tab reload the other; `old-tab`: a tab left open
+answers a word another tab has since practised, and the newer record
+survives), and compares the
 stored documents with its own ledger of what each virtual student did:
 
 - **C1 saved** — an answer on a page that loaded, followed by 6 s open with
@@ -1553,7 +1598,8 @@ stored documents with its own ledger of what each virtual student did:
   page's `EIStore.allStats()` only its own student's keys.
 - **C3 Sign out finishes** — within 10 s, offline or not, with the user
   signed out before the reload.
-- **C4 rule 1** — a page whose first read failed writes nothing.
+- **C4 rule 1** — a page whose first read failed (a dropped roster read too)
+  writes nothing.
 - **C5 the high-water mark** — `seq.at` (and `seq2.at`) never go down, and a
   reloaded page is at or past the mark and still offers every earlier list.
 - **C7 sign-out leaves nothing, or keeps what is unsaved** — before Sign out
@@ -1666,7 +1712,9 @@ student:
   each current list, *Lists you finished (N)* and the notice (*New list*,
   *New: Cards for …*); the dashboard's Now and Finished rows name the home page's tiles;
   Give's warning says what the key counts; and what was stored in `plan` and
-  `plan2` is the plan the key expects.
+  `plan2` is the plan the key expects. Every third home page load has had its
+  notes removed first (a sign-out, another Chromebook), so *New list* is also
+  read from the mark alone.
 - **S2 only theirs** — the home page never shows a later list, a way of the
   current list not open yet, one never given, or one taken out (unless the
   other sequence holds it).
@@ -2063,7 +2111,9 @@ out, then closer). The student says the whole word and presses **Check**
 (enabled once the sounds have played). The word appears with its sounds lit,
 as in Blend it's reveal, is then spoken from its recording, and then the same
 Got it / Not yet pair appears, with **Hear it again** (the button, or H).
-**Sounds again** before Check plays only the sounds. It is not timed: the
+**Sounds again** before Check plays only the sounds; H does the same whatever
+has the focus, and after a click the focus goes back to Check, so Space still
+checks. It is not timed: the
 clock would include the prompt and the blending.
 
 **The flow, Cards** (`card-game.js`): the cards already were self-rated. Only
@@ -2131,14 +2181,33 @@ on screen, sound by sound, and names one thing:
 | `vowel` | one vowel swapped for another | Check the vowel: **e** |
 | `consonant` | one consonant swapped for another | Listen to the **s** sound |
 | `missing` | a sound was dropped | You dropped a sound: **st** |
-| `extra` | a sound was added | That's one sound too many |
-| `other` | right sounds, wrong word | Read it slowly, left to right |
+| `extra` | a sound was added | That's one sound too many; for an ending, You added an ending: **s** |
+| `other` | right sounds, wrong word, or an everyday irregular word was heard | Read it slowly, left to right |
 
 One answer, never a list. A wrong reading usually has one cause, and three
 guesses at once is how a hint becomes noise. The rules are tried in the
 order a teacher would look — the blend on the page first, then the target
 sound, then the vowel, then the rest — so on the Blend Words list "gasp"
 read as "gas" points at the blend, and everywhere else at the dropped **p**.
+A list that teaches one sound (oi / oy) has no blend, so Say it passes a
+`blendLength` of 0 there and names the sound: it used to read the first two
+letters as a blend and say "Look at the blend: co" for *coil* read as "call".
+
+Two answers come before the sound-by-sound comparison, because there it would
+blame a part the student read right (2026-12-30). **An added ending** (*makes*
+for make, *costs* for cost, *hoping* for hope): the word on screen was read, so
+the message names the letters added. It is judged by spelling, and a short word
+has to double its last letter (*hopping*): *hoping* for **hop** is a vowel read
+wrong. **A common irregular word** heard (*great*, *one*, *they*, *both*,
+*died*): the sound rules read it wrong ("great" as "greet"), so grape read as
+"great" said "Check the vowel". No part is named. The list is
+`IRREGULAR_HEARD` in `game-core.js`, built from the everyday words one sound
+from a list word whose real sounds differ from `phonemes()`; a word left off it
+only means the old hint. Neither changes what counts as right.
+
+Spell it's sound boxes call `diagnose()` on what the student typed, with
+`typed: true`, which skips both: they are about reading out loud. "fear" typed
+for **far** is a wrong vowel, not a word to read slowly.
 
 It is built on `phonemeSpans()`, which is `phonemes()` with the letters kept:
 each sound carries the slice of the word that spells it, so the reveal can
@@ -2181,7 +2250,11 @@ is **crab**. Now you say it." The mic judges the say-back with the same
 matcher as an answer, except that an unsure read of the right word is good
 enough. Right: "Good." and on. Wrong: the word is read again and they get one
 more go. Two wrong say-backs, a Skip, or ten seconds with no match moves on,
-so it never traps a student.
+so it never traps a student. The ten seconds start again when the student taps
+a sound, presses Hear it or Hear yourself (and once more when the recording
+ends), or gets a wrong say-back: they are for a student who has stopped, and
+it used to move on in the middle of a tap. They don't run while the page is
+hidden.
 
 The say-back is practice, not an answer. The miss was already reported with
 the reveal, and nothing in the say-back touches the score, the streak, the
@@ -2214,8 +2287,15 @@ banner, confetti in the word card, and a fanfare. A wrong
 answer or a Skip resets the streak and multiplier; a "×2 combo!" badge under
 the Streak stat shows the tier. The end screen adds a **0–3 star rating** (3
 at 90 %+, 2 at 70 %+, 1 at 50 %+) and a "Perfect round!" when every word was
-said right (and, only then, confetti). The scoring math is a pure function (`Core.pointsFor()` in
-`game-core.js`) covered by `tests.html`.
+said right (and, only then, confetti). A round ended before anything was tried
+has no summary line (it read "0 of 0 words (0%)"). The scoring math is a pure
+function (`Core.pointsFor()` in `game-core.js`) covered by `tests.html`.
+
+**One press of Skip is one skip**, in every activity that has Skip
+(`Core.onePress`, registered on the button before the engine's own listener):
+the second click of a double click, and the repeats of a held Enter, used to
+skip the next word too and store it as a miss though nobody had seen it. In
+One minute, where Space skips, a held Space skips one word.
 
 ### Correct/wrong feedback
 
@@ -2334,10 +2414,9 @@ Listen on the mic opened on the computer's own voice about 400 ms after
 that. `scheduleNext()` keeps its 1.6 s beat and then waits until the speaker
 is no longer busy (checked every 120 ms), for at most 9 s
 (`SPEECH_WAIT_MAX`) so a voice that never reports it has stopped can't stall
-the round. It waits after a speed-round Not yet and after Split it reads a
-word (syllables, then the word, which outruns that card's beat too), Listen
-on or off, and whenever Listen is on. Got it with Listen off keeps the old
-pace, because the speed round is about pace. End practice still ends the round at once. These
+the round. It waits after a speed-round Not yet, Listen on or off, and
+whenever Listen is on. Got it with Listen off keeps the old pace, because
+the speed round is about pace. End practice still ends the round at once. These
 are the `cards-red-spell` and `cards-red-spell-quiet` cases in
 `tools/boot-check.html`, and "cards speed round, voice" in `tests.html`.
 
@@ -2422,7 +2501,10 @@ alike.
 Distractors normally come from the round's own list, so the wrong answers are
 words the student is working on (the pattern lists add *Close pairs*, below).
 A round too short to fill its tiles (a three-word comeback deck) widens to the
-whole word list.
+whole word list. So does a set the round's words can't fill because too many
+of them sound alike (a red comeback deck of to, two, there, their, they're and
+your has only one of each to offer): the empty places are filled from the whole
+list, still never two that sound the same (`topUp()`).
 
 `match-game.html` serves every family's Match it mode except the nonsense
 words, which have none — the game works by *saying* the word with the
@@ -2442,8 +2524,12 @@ The round's own list can't supply the near miss a pattern list needs: every
 word on Silent e has a silent e, so *hope* never sat beside *hop*, and a
 student could answer without looking at the thing being taught.
 `CLOSE_PAIRS` in `word-lists.js` gives every word on the nine pattern lists
-one or two real words that differ in exactly what its list teaches (*hope* /
-*hop*, *ship* / *sip*, *jumped* / *jump*), passed to the engine as `pairs`.
+one or two real words to sit beside it, passed to the engine as `pairs`.
+Nearly all differ in exactly what the list teaches (*hope* / *hop*, *ship* /
+*sip*, *jumped* / *jump*). The exceptions have no better real word: *grin* /
+*green*, *stem* / *steam*, *drum* / *dream* and *plum* / *plump* keep the
+starting blend, *lump* (*limp*, *lamp*) keeps its ending blend and *broil* /
+*boil* keeps *oi*.
 The word lists are the teacher's and don't change. Red Words passes none: its
 lists already hold look-alikes.
 
@@ -2461,9 +2547,13 @@ lists already hold look-alikes.
 
 To add one: never a word that sounds the same as its list word, or as anything
 else that can share the screen (one map serves every family, because finished
-lists' words come back in other rounds), never a heteronym, nothing crude.
-`tests.html` compares sounds with `phonemes()`, which can't tell *car* from
-*care* or *her* from *here*; it names those two as known.
+lists' words come back in other rounds), never a heteronym, nothing crude. Say
+the partner alone and out loud first: the computer says it to a teenager with
+nothing around it, so a slur, or a word that comes out as a swear, is out
+however plain it looks. `tests.html` keeps a short blocked list; it is a
+backstop, not the check. It also compares sounds with `phonemes()`, which
+can't tell *car* from *care* or *her* from *here*; it names those two as
+known.
 
 ### Words in context
 
@@ -2498,6 +2588,9 @@ Listen off.
 Turning it on is where Chrome asks for the microphone, so the prompt
 happens on the start screen, not mid-card. A blocked mic snaps the toggle
 back to Off with the same message Say It gives, and the cards carry on.
+
+**Not offered in Split it** (*Split it*), which has nothing for it to point
+at.
 
 **Not offered on Nonsense Words** (2026-12-16): a list that sets `selfCheck`
 has no Listen toggle, never pulses a button and never starts the recogniser,
@@ -2860,8 +2953,14 @@ what they would get wrong. Typing auto-advances when a box is as long as the
 sound it holds — that length is the scaffold, as the width of a drawn box is
 on paper — and Backspace out of an empty box goes back.
 
-The first miss marks the wrong boxes red and says how many; the student types
-over them. The second shows the word above with the missed letters in gold
+The first miss marks the wrong boxes red and says how many, and puts the
+cursor in the first of them; the student types over them. The boxes already
+right stay green, and auto-advance goes past them to the next box that isn't,
+selecting its letters; with none left it stays. (It used to move into a full
+green box, where the next letters were lost.) Enter in a box is the form's own
+Enter: the document's stray-Enter handler leaves `.sbox` alone as it does
+`#uiInput`, or it checks the word and then moves the cursor off the red box.
+The second shows the word above with the missed letters in gold
 and empties every box for them to type it (*Fixing a missed word*); the boxes
 keep no colour from the miss. When exactly **one** box is wrong there is a
 single thing to point at, so `diagnose()` says what it is and the voice reads
@@ -2883,9 +2982,27 @@ turn in the same instant, so the marks were on a face nobody could see. The
 miss is scored and reported at the check, not at the turn, so leaving during
 the wait loses nothing. Enter, Space or a click on the card turns it sooner,
 but not within half a second of the check (`NEXT_GUARD_MS`, so a double press
-can't). For half a second after the turn Enter and Space don't move on either:
-a press meant to turn the card can land just after it turned by itself. Skip,
-End practice and leaving the page all drop the pending turn.
+can't). Skip, End practice and leaving the page all drop the pending turn.
+
+Once the card has turned, right or missed, it waits: **Next** takes the Check
+button's place and Enter, Space or a click on it goes on, as after **Not yet**
+on the cards (`waitForNext()`). For half a second after the turn those don't:
+a press meant to turn the card can land just after it turned by itself, and a
+double press on Check must not pass the answer. Until 30 December 2026 a timer
+moved on (1.8 s after a right split, 2.6 s after a missed one turned) while the
+card told the student to press Enter for the next word. Reading a three-part
+word at the slow rate takes longer than that, the card asks them to say it out
+loud, and an Enter just after the timer checked the next word with nothing
+marked: a stored miss for a word nobody had read.
+
+For the same reason a **Check with nothing marked, on a word that has parts**,
+does nothing: no score, no report, and the front says "Click between the
+letters first." until the next click on a gap. A one-part word's right answer
+is still "no splits".
+
+There is no **Listen** in Split it, and no recorder (`listenAvailable()`): the
+mic only suggests Got it or Not yet, and Split it has neither. A Listen left on
+from the cards used to start the mic there. The setting itself is left alone.
 
 The answer key is the list itself: the entry's own syllable dots. Splits are
 compared as **sets of positions**, which is what lets a one-syllable word
@@ -2899,15 +3016,30 @@ time. "Hear yourself" plays the last few seconds back, then reads the word
 properly: the comparison the button exists for. There is no arguing with the
 recording.
 
+What plays is the end of the recording, about six seconds (`LAST_SECS`): the
+recorder runs from when the student may start, so the front of it is thinking
+time. In Say it a recording starts with each word and again when the retry
+opens, and the one before stays playable until a newer one has sound in it.
+It used to start only with the word, so after a second miss, when it is
+wanted most, the button did nothing. While it plays, Say it does not listen,
+however long it runs (20 s at most, in case the browser never says it
+finished), so the student's own voice from the speakers is never judged. A
+new card stops it.
+
 **In memory only.** The clip is a blob URL, alive only while its card is on
-screen and revoked when the next arrives. Nothing is stored or uploaded: a
-recording of a fifteen-year-old struggling to read is not a thing to keep,
-and the moment it is kept somebody has to decide who may hear it.
+screen and revoked when the next arrives, or when the round ends (which also
+stops a recording still running). Nothing is stored or uploaded: a recording
+of a fifteen-year-old struggling to read is not a thing to keep, and the
+moment it is kept somebody has to decide who may hear it.
 
 Feature-detected (`MediaRecorder`), and only enabled where the microphone
-prompt has already been answered — after Say It's mic check, or when the
-cards' Listen toggle is switched on. It never causes a prompt of its own,
-and where there is no permission the button never appears.
+prompt has already been answered: after Say It's mic check, when the cards'
+Listen toggle is switched on, or as a cards round starts with Listen left on
+from last time. The stream arrives a moment after the first word is up, so
+that word's recording starts then (on the cards, only if the card is still
+face down). It never causes a prompt of its own: a student who never turned
+Listen on is not asked, and where there is no permission the button never
+appears.
 
 ## Adaptive practice
 
@@ -3081,8 +3213,8 @@ keeps a word slow for one more right answer. It is capped, not dropped: a
 dropped time would make a student who takes ten seconds on every word look
 fluent, and they are who the slow line is for. A flip where the tab was hidden
 while the card was face down (`visibilitychange`) passes no time at all: that
-clock measured a student who was somewhere else. The answer counts either
-way.
+clock measured a student who was somewhere else. A card the Speed round
+turned by itself passes none either (below). The answer still counts.
 
 The stat gains `lat`, a running average of how long a **correct** answer took.
 Wrong answers aren't timed: that clock measures how long a student stared at
@@ -3096,8 +3228,11 @@ stopwatch — nothing about their reading changed. Speed is the scheduler's
 business and the teacher's: the dashboard's per-list breakdown reads "12 / 20
 (4 slow)", and a sequence counts a word as finished only when it is solid *and*
 at pace (`Adaptive.listSolid`), so nobody advances on thirty words they can
-decode but not read. A slow word can still be set aside as a hard one, up to a
-quarter of the list (*What "finished" means*).
+decode but not read. So one list can read *14 of 20* on its row and in the
+editor, and *18 / 20 (4 slow)* on All practice data and the student's tile:
+the first counts what finishes a list, the second what is solid. A slow word
+can still be set aside as a hard one, up to a quarter of the list (*What
+"finished" means*).
 
 On the card, a flip under 1.5 s earns a "fast" pill and the end screen
 counts them. The pill goes away on *Not yet*: the card waits there, and "fast"
@@ -3111,6 +3246,13 @@ themselves after two seconds so there is no waiting the clock out. Useless
 as practice; the only thing on the site that asks whether a word can be read
 without thinking about it. Not offered in Split it (`SPLIT`): the self-flip
 is that mode's check, so a half-finished split would be saved as a miss.
+
+A card the timer turned passes no time, exactly like an away flip, and never
+counts as fast. It used to pass the timer's own 2 s, which is under
+`SLOW_MS`: a word that took a student 4-5 s was averaged down round after
+round of only pressing *Got it*, was at pace by about the fourth, and could
+finish a list. The answer still counts right or wrong, and a card the student
+flips before the timer is timed like any other.
 
 Never-practiced words sit at a flat weight of 3.0, between "solid" and
 "shaky", so new material keeps flowing without crowding out what's failing.
@@ -3133,7 +3275,11 @@ rules in that file matter before touching it:
   network, offline Chromebook) every local map is empty, which is
   indistinguishable from a brand-new student. Writing then would overwrite
   a term of practice with nothing, so a failed load latches and holds back
-  every write until a reload succeeds.
+  every write until a reload succeeds. All three reads count: the student's
+  document, their assignment and their roster row (a student set up before
+  they first signed in has their lists on that row only). The one exception is
+  a roster read the rules refuse (`permission-denied`, rules not yet
+  published), which means "no row" and nothing else.
 - **Writes are debounced and must be flushed before sign-out.** A save
   goes 1.2 s after the last answer, but never more than 5 s after the first
   unsent one: a student clicking through Match it or the cards faster than
@@ -3197,6 +3343,19 @@ moment it ends, with the page still there, and in the same test those were
 stored every time). And there is one mirror per student, written whole, so
 with two tabs of one student open, one tab's unsent words drop out of it when
 the other writes: only a single tab's answers are sure to be recovered.
+
+**Two tabs of one student.** A word's record is written whole, and each tab
+holds the stats as it loaded them, so a tab left open since yesterday wrote
+yesterday's record + 1 over everything done today: a solid word fell back to
+box 1. Each tab now listens for the mirror's `storage` event (`otherTab` in
+`store.js`) and takes every word whose record there has more answers and a last
+answer no older (`ahead`, the same test `mergeUnsent` uses). `dirty` and
+`unsent` are left alone, and a page whose load failed takes nothing. When both
+tabs answer one word the answers chain, because each tab builds on what it just
+took. Still last writer wins: totals and finished rounds (`K1` in
+`tools/save-loop.mjs`), what the mic heard and reading rates. Not covered
+either: a tab on another computer, which has its own mirror, and two tabs both
+offline with writes of one word waiting, which can land in either order.
 
 Sign-out removes the mirror, along with the "new list"
 notes (`ei.plan.seen:<uid>`, `ei.plan.seen2:<uid>`, practice.js) and the games'
@@ -3301,10 +3460,17 @@ teacher can tell at a glance which side of the site they are on.
 - **Refresh** re-runs `loadAll()` and draws the current view again with no
   page reload, so the open student, the filter and the Manage section all
   hold. With unsaved board edits it asks first, exactly as leaving the
-  board does.
+  board does, and drops only those: an edit made while the new data was
+  being read is kept (`keepLaterEdits`). While it reads, **Save**, **Stop**,
+  **Save activities** and **Read it right** wait, and while one of those is
+  being written Refresh waits (`syncBusy`): a read that started before a write
+  would put the page back as it was. A roster-only student who has signed in
+  since stays open, under their account.
 - **Student view** opens a small chooser (defaulting to the student whose
   page is open), then `index.html?preview=<uid | roster:email>` in a new
-  tab — see *Previewing a student* below.
+  tab — see *Previewing a student* below. **Esc** closes it and puts focus
+  back on the button, and a class chip keeps focus through the redraw its own
+  press causes.
 
 **A dropped network must not look like an empty class.** With the database out
 of reach, the SDK's plain `.get()` on a collection or query does not fail: it
@@ -3383,7 +3549,9 @@ The views:
   hover title and visually hidden text (`.vh`) rather than shown. The click
   handler for unco / rename / delete is bound to `#tClasses` by id, not to
   "the second panel" as before the import panel went. Then a *Who's in which
-  class* table that moves a student as soon as you pick: dense rows, the email
+  class* table that moves a student when you pick a class and say yes (as adding
+  a co-teacher and asking to link also ask first: one slip of a menu used to
+  do it; a no puts the menu back): dense rows, the email
   beside the name, the note line small under it, and the **Activities** cell on one
   line with an ellipsis and its full text in `title` (`table.t.moveTable`).
   A class decides who sees a student, never what the student sees.
@@ -3394,9 +3562,9 @@ The views:
   - **Backup** — one JSON file of everything this account can read,
     fetched fresh from the database rather than from the page (which has
     sanitized and folded it): the teacher's roster rows, assignments,
-    notes, students' docs and class docs of every class they teach, and
-    the teachers list; for the admin, every collection including the old
-    `config/class`. Named
+    notes, students' docs and class docs of every class they teach, the
+    teachers list and the co-teacher links that name them; for the admin,
+    every collection including the old `config/class`. Named
     `english-intensive-backup-YYYY-MM-DD.json`. There is no restore, on
     purpose: putting data back is a decision for a person in the console.
   - **Teachers** — admin only, and absent entirely for anyone else: each
@@ -3560,6 +3728,11 @@ assignment already, so adding never clobbers one). `buildTestStudent()`
 turns that doc and the teacher's own student doc into a student; the
 dashboard names it *Test student* whatever the account is called.
 
+A teacher taken off the site is no longer in `knownTeachers()`, so their
+record would turn up as a student. `loadAll()` therefore also skips any
+record whose assignment is marked `test`, and neither upkeep job (migration,
+self-heal) is given it.
+
 **It is in no list.** It is not in `students` or `everyone`, and every
 count, table, class filter, Trouble spots, both CSVs and each class's size
 are made from those two, so none of them can include it and none had to be
@@ -3695,12 +3868,20 @@ beside one still going says nothing, and the list still going is simply there.
 finishedCount, finished, sequences: [...] }`: the first five across both
 (`finished` only when all are; `current` is the open ways of each current
 list), and one entry per sequence with its `which` (0 Red Words, 1 Other
-lists), `setAt`, `index`, `count`, `finished`, `hold`, `current`, `finishedIds`
-and `finishedCount`. The notes behind *"New list"* and *"New: …"* are kept per
+lists), `setAt`, `index`, `count`, `finished`, `hold`, `current`, `finishedIds`,
+`finishedCount`, `movedAt` (when the student's mark says they moved onto this
+list by finishing one, else 0) and `untried` (nothing on this list answered
+yet). The notes behind *"New list"* and *"New: …"* are kept per
 sequence (`ei.plan.seen:<uid>` for Red Words, `ei.plan.seen2:<uid>` for Other
 lists) as `{ setAt, index, open }`: `open` is every way the page has shown on
 that list, so a way that was shown, hid again and came back is not announced
 twice. A teacher previewing reads and writes neither.
+
+The note is often not there: signing out removes it (a shared Chromebook), and
+another Chromebook never had it. So with no note for this plan, the home page
+still says *"New list: …"* when `movedAt` is within the last 14 days and the
+list is `untried`. A landing has no time and says nothing. *"New: …"* needs the
+note.
 
 **What is stored.** Each in its own fixed field of `assignments/{uid}` — or of
 `roster/{email}` for a student who has not signed in — next to `lists`:
@@ -3869,11 +4050,12 @@ sorted (`inTeachingOrder`): `draftWays`, `draftAdd`, `draftReplaceLater`,
 `planBody`, `givePlan` and `savedBody` no longer put Say it back. In Add a list
 and Assign activities the Say it box starts ticked and can be unticked, with
 one line under the boxes: *"Say it is the one activity that hears the student
-read. Untick it only if you mean to."* A step without Say it finishes on the
-ways it has, Cards alone included: that is the teacher's call. The
-dashboard is the only writer of a plan, so nothing patches a stored step on
-read (nor re-sorts one: a step's stored order is the order its ways open). Lists
-given without a sequence are unchanged.
+read. Untick it only if you mean to."* (For Nonsense Words, whose Say it is
+checked by the student, the line says that instead: `sayWhy`.) A step without
+Say it finishes on the ways it has, Cards alone included: that is the
+teacher's call. The dashboard is the only writer of a plan, so nothing patches
+a stored step on read (nor re-sorts one: a step's stored order is the order
+its ways open). Lists given without a sequence are unchanged.
 
 **One way at a time** (the teacher, 2026-11-27: hear it, read it with help, read
 it alone and checked, read it fast, spelling after reading; the next activity
@@ -3919,24 +4101,29 @@ on that list and meets the next one on the next page. With no `totalOf`
 nothing moves (the safe way to be wrong, as in `listShare`).
 
 **The high-water mark.** A finished list can be replayed, and a word can drop
-out of the top box, so position is not recomputed from nothing each time. When
-it comes out further on than what was stored for this plan, the student's
-browser writes `students/{uid}.seq = { at, of, when }` — `seq2` for Other
-lists, so the two marks can never be mistaken for each other whatever their
-`setAt`s are — (through the same
-debounced save as everything else, under the same guards: no write on a failed
-read, in preview, or for the dev user) and the next load starts from there. `of`
+out of the top box, so position is not recomputed from nothing each time. The
+first load under a plan has the student's browser write where they are to
+`students/{uid}.seq = { at, of, when }` — `seq2` for Other lists, so the two
+marks can never be mistaken for each other whatever their `setAt`s are — and
+after that it writes only when the position comes out further on than what was
+stored for this plan (through the same debounced save as everything else, under
+the same guards: no write on a failed read, in preview, or for the dev user).
+The next load starts from there. `of`
 is the plan's `setAt`: a mark made under an older save of the plan is ignored
 the moment a teacher saves a new one, so re-saving a sequence recomputes from
 what the student has actually learned. `at` may equal the number of steps (past
-the last one). `when` is when they last *moved on*, and the dashboard reads it as
-news (*"Moved to a new list on Tuesday"*, the *Moved to a new list this week*
-card). The **first** mark under a plan is a *landing*, not a move — a teacher who
-gives a sequence to students already solid on its first lists puts them on a
-later list at once, and that is where they land, not something they did that
-week — so it is written with `when: 0` and only a later move, once there is a
-mark for this plan, carries the time. Without it, replaying List 1 and missing a few words would put a
-student back on List 1.
+the last one). `when` is when they last *moved on*, and it is news: to the
+dashboard (*"Moved to a new list on Tuesday"*, the *Moved to a new list this
+week* card) and to the home page (*"New list: …"*). The **first** mark under a
+plan is a *landing*, not a move — a teacher who gives a sequence to students
+already solid on its first lists puts them on a later list at once, and that is
+where they land, not something they did that week — so it is written with
+`when: 0`, even where it equals the teacher's `at`, and only a later move
+carries the time. It has to be there before the first finish: written only on
+moving, the first list a student finished looked like a landing and was never
+news. It costs no extra write, because the load's own save carries it. Without
+a mark, replaying List 1 and missing a few words would put a student back on
+List 1.
 
 **What a student could do.** `students/{uid}` is write-your-own-document, not a
 whitelist, so `seq` (and `seq2`) needed no rules change, and a student *could* edit their own
@@ -4117,8 +4304,15 @@ after an edit stays in the section it happened in. One Save bar serves both.
 function — `draftMove`, `draftRemove`, `draftWays`, `draftAdd`, `draftBar`,
 `draftMoveOn`, `draftGoBack`, `draftReplaceLater` — pinned in `tests.html`). A bar
 at the bottom says *"Changes not saved yet"* with **Discard** and **Save**.
-Discard asks first (both sections go at one click), and a no leaves the
-editor as it was.
+Save first does what an open panel's own button would (`applyPanels`): **Done**
+for the ticks in *Assign activities*, **Add to the end** for *Add a list*, and
+the line after it names a list added that way. *Add a list* opens with a list
+already picked, so it counts only once the teacher has picked a list or ticked
+a box (`ui.addTouched`). An untouched panel is just closed, and nothing is
+added. A panel that has to pick again (its list went into the section some
+other way) counts as untouched. Ticks not yet Done count as unsaved, so the
+bar shows and leaving asks. Discard asks first (both sections go at one
+click), and a no leaves the editor as it was.
 Save is one merge-write of both fields, `lists`, the time and the class stamp,
 to `assignments/{uid}` or to `roster/{email}` for a student who has not signed
 in (`saveBody` → `seqBody`, *Writing it*, above). A sequence whose draft changed
@@ -4146,7 +4340,7 @@ exactly as stored, so editing one never resets the other's mark (or its
 *Moved to a new list* news). With no edit there is no Save bar and nothing is written. `lists` is
 the current step's ids of each. Switching student, going back to the list, the class
 filter, Refresh, a sidebar item and closing the page all ask first when there is
-a draft.
+a draft or an open panel with unsaved ticks.
 
 **Where "Now" comes from.** `positionOf(uid, which)` in `teacher.js` is
 `Adaptive.planPosition` on the student's own stats and `seq` (or `seq2`) —
@@ -4272,7 +4466,8 @@ signed in is written to their roster row.
 ### Saved sequences
 
 A teacher can keep a sequence for a class and use it again. On a student's page,
-**Save this sequence** asks for a name (inline, not a pop-up) and stores what is
+**Save this sequence** asks for a name (inline, not a pop-up; what is typed
+survives the editor's redraws) and stores what is
 on the screen — every step, and the percent — on the **class document** (each
 section has its own button and saves only that section's sequence; a saved
 sequence is always **one** sequence):
@@ -4347,7 +4542,8 @@ a typed source, into the class picked beside it: the IDs go through
 `parseRoster` and `importBody` exactly as a file's rows would. It skips any ID already on the roster rather than
 updating it, because a typed ID has no name and there is nothing to update
 (`importBody` leaves a blank name out of the document, so even an update could
-not blank the one the import stored).
+not blank the one the import stored). An archived student's ID is answered
+with where to bring them back, since adding can't unhide them.
 
 The join is the ID number. Students sign in as `<student id>@seq.org`, so
 the address is knowable in August and a uid is not — the roster is
@@ -4404,7 +4600,9 @@ names) already coped with that, and `parseRoster` took its ideas from it:
   header again or whose first cell starts with a title/footer word
   (`ROSTER_JUNK`, teachertools' `JUNK`: *Page 2*, *Total*, *Printed*,
   *Teacher*, *Class Roster*…) is skipped silently, **only when the row has no
-  ID-shaped value** (four or more digits after one `#`, or `<digits>@seq.org`).
+  ID-shaped value** (four or more digits after one `#`, or `<digits>@seq.org`)
+  and its first cell isn't a school address (*teacher@seq.org* is a row to
+  report, not the word *Teacher*).
   A real student row is never dropped without a word, whatever their name
   looks like (*Grade Reyes, 828758* is kept). The same junk test runs on a
   file with no header at all.
@@ -4424,13 +4622,17 @@ names) already coped with that, and `parseRoster` took its ideas from it:
 
 **Excel (.xlsx).** The file input in `teacher.js` (`xlsxToRows`) opens the
 workbook itself: a zip, read by hand, each part inflated with the browser's
-`DecompressionStream("deflate-raw")`, first sheet only, shared and inline
-strings. No library, nothing for the CSP to allow. The sheet's rows become
-tab-separated text (`GameCore.tableToText`, pure and tested; a cell with a
-tab, quote or line break is quoted CSV-style) which is put in the paste box
-and read like any pasted roster. Empty sheet rows stay empty lines, so an
-error's "line" is the row number in Excel. PDF (which teachertools reads
-with pdf.js from a CDN) is not ported: the CSP allows no outside scripts.
+`DecompressionStream("deflate-raw")`, shared and inline strings. Hidden
+sheets are passed over; of the visible ones the first with student IDs in it
+is read (else the first), and when there is more than one the preview names
+it. The file box is emptied on click, so choosing the same file again after
+fixing it counts as a change. No library, nothing for the CSP to allow. The
+sheet's rows become tab-separated text (`GameCore.tableToText`, pure and
+tested; a cell with a tab, quote or line break is quoted CSV-style) which is
+put in the paste box and read like any pasted roster. Empty sheet rows stay
+empty lines, so an error's "line" is the row number in Excel. PDF (which
+teachertools reads with pdf.js from a CDN) is not ported: the CSP allows no
+outside scripts.
 The tags are found by local name in any namespace
 (`getElementsByTagNameNS("*", …)`): some writers prefix every tag
 (`<x:row>`), and `getElementsByTagName("row")` finds none of those. A sheet
@@ -4450,11 +4652,13 @@ plain ASCII, and both readings agree.)
 
 **The dialog.** It is `role="dialog"` named by its heading (`aria-labelledby`);
 focus moves to the paste box when it opens, Tab and Shift+Tab stay inside,
-**Esc**, Cancel and a click outside close it, and focus goes back to the
-*Import roster* button, as in *Give a sequence*. Import turns itself off the
-moment it is pressed (`importBusy`): the first press makes the new class, and
-a second one used to make it again under a fresh id. It comes back only if
-the write fails; Cancel resets the flag, since it belongs to the dialog.
+**Esc**, Cancel and a press outside close it (a press, not a click: a
+selection dragged out of the paste box ends in a click there, and lost the
+roster), and focus goes back to the *Import roster* button, as in *Give a
+sequence*. Import turns itself off the moment it is pressed (`importBusy`):
+the first press makes the new class, and a second one used to make it again
+under a fresh id. It comes back only if the write fails; Cancel resets the
+flag, since it belongs to the dialog.
 
 A value shaped like a period is read as one (`Period 3`, `Per. 03` and `3rd`
 are 3, `1st Period` is 1, `2b` is 2B, `P1(A)` is 1A and `1(A-E)` is 1), so 2A
@@ -4466,8 +4670,16 @@ weak)`). From a real *Period* column the first number is still the period
 a course title (*English 9 Intensive*), not period 9, so the row has no period
 and stays in the class it is already in.
 
-Generic ID names (*Number*, *District ID*) are weak, like *Class* for the
-period: a *Student ID* anywhere in the row takes the column from them. A bare
+ID names come in three steps (`headerRank`). *Number* and *District ID* are
+weak, like *Class* for the period; a bare *ID*, *ID #* or *Stu#* is next;
+*Student ID*, *Student Number*, *Perm ID* and the like beat both, wherever
+they sit in the row. Two of that last kind holding different numbers stop the
+import with the *More than one column* message (`otherIdColumns`), since
+reading the wrong one matches every student to the wrong account; any other
+disagreement is read from the surer column and the preview says which. A
+header written as one word with capitals inside (*StudentID*, *LastName*,
+*student.lastName*) is split before lower-casing, which is also why
+*UserName*, *SiteName* and the like are named in `NAME_EXCLUDED`. A bare
 `#` is a row-number column and never the ID. *State ID* and *School ID* are
 not ID aliases at all: one is a different number from the one students sign
 in with, the other is usually the school's own code. A header row whose ID
@@ -4501,7 +4713,10 @@ file still goes to `guessColumns` as before. `hadHeader` says which it was.
   all digits, at least four long, and none repeats, and its header isn't a
   kind of number that isn't the sign-in ID (state, school, phone, zip, grade,
   birth, date, year, room, teacher, course, row, line, a bare `#` or `No`).
-  A column of `<digits>@seq.org` addresses counts too, read as the digits. If
+  A column of `@seq.org` addresses, at least half of them `<digits>@seq.org`,
+  counts too, read as the digits; the rest are a teacher's, and each is left
+  out with *Not a student address*. With no header row such a column is taken
+  before any column of digits, so addresses alone are a roster. If
   one column passes it is used. If several do, one whose header sounds like an
   ID (*id*, *perm*, *number*, *student*, *pupil*…) wins; if that doesn't settle
   it, nothing is picked and the import stops with one message naming the
@@ -4591,7 +4806,8 @@ next action.
    overall, see *Solid*): a student at 75 % rarely gets there, and five answers
    per word is when a perfect student would have. For a student who really is stuck, the answer is almost never
    more cards, so the line says to try Say It
-   on the same words (or Match it where the family has no Say It). Not inside a
+   on the same words (or Match it where the family has no Say It), but only
+   when the student doesn't already have that one on the list. Not inside a
    sequence: there the ways open one at a time in the site's order, so the line
    says only that they are stuck (*"Stuck on Red Words · List 1 — 20% solid after
    40 answers."*).
@@ -4602,7 +4818,9 @@ next action.
    aside, the student has moved past them, and the line would never go away. The
    panel still lists them. The line names up to three, worst first:
    *"Stuck on Say it, Red Words · List 1: said, was, put and 2 more. Listen to
-   them read these."* Say it used to be flagged by nothing, so a student the mic
+   them read these."* Clicking a row with this line opens the student on **All
+   practice data**, where the words and *Read it right* are; any other row
+   opens on *Word lists*. Say it used to be flagged by nothing, so a student the mic
    kept mishearing was stuck in silence. The answer is an ear, not more
    practice, and the *Say it words to check* panel is where the mark goes. The
    two halves share rule 1: the first list either is true of wins.
@@ -4775,6 +4993,11 @@ own `students/{uid}`. The families, the
 modes, the editor's boxes and the picker's grid are all presentation — `store.js` and
 `firestore.rules` never see any of it. An empty array and a missing one
 mean the same thing now: nothing.
+
+A student's document has a second size limit besides its bytes: Firestore
+indexes every value inside `words` and `heard` unless told not to, and allows
+40,000 index entries per document, so those two fields are exempted in the
+console (`SETUP-FIREBASE.md`, step 5b).
 
 A teacher's test student (see *The test student*) is the same
 `assignments/{uid}` with `test: true`, on the teacher's *own* uid; its

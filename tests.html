@@ -377,6 +377,39 @@
     JSON.stringify(dg("theyt","they'd",D_NONE).span), "[5,6]");
   eq("diagnose: ...which is the d", "they'd".slice(5,6), "d");
 
+  // An added ending: the word was read, so its vowel and blend are not blamed.
+  [["make","makes","s",D_NONE],["game","games","s",D_NONE],["hope","hoped","d",D_NONE],["late","later","r",D_NONE],
+   ["hope","hoping","ing",D_NONE],["cost","costs","s",D_END],["tent","tents","s",D_END],["link","linked","ed",D_END],
+   ["risk","risks","s",D_END],["sand","sandy","y",D_END],["hop","hopping","ing",D_NONE],["sun","sunny","y",D_NONE],
+   ["fish","fishes","es",D_NONE],["plan","plans","s",D_START]].forEach(function(e){
+    var d = dg(e[1], e[0], e[3]);
+    eq("diagnose: " + e[0] + " heard " + e[1] + " is an added ending",
+       d.kind + " / " + d.message, "extra / You added an ending: " + e[2]);
+  });
+  eq("diagnose: ...marking the word's last sound", JSON.stringify(dg("makes","make",D_NONE).span), "[2,4]");
+  eq("diagnose: a short word without the doubled letter is another word, not an ending (hoping for hop)",
+     /ending/.test(dg("hoping","hop",D_NONE).message), false);
+  eq("diagnose: ...nor is grind grin with a d", /ending/.test(dg("grind","grin",D_START).message), false);
+  eq("diagnose: the longer word on the card is not an added ending (make for makes)",
+     /ending/.test(dg("make","makes",D_NONE).message), false);
+  eq("diagnose: any other extra sound keeps its own words", dg("kraab","crab",D_START).message, "That's one sound too many");
+
+  // A common irregular word heard: its sounds can't be compared, so no part is blamed.
+  [["grape","great"],["day","they"],["ride","died"],["when","one"],["boat","both"],["luck","love"],["bike","buy"]].forEach(function(e){
+    var d = dg(e[1], e[0], D_NONE);
+    eq("diagnose: " + e[0] + " heard " + e[1] + " names no part",
+       d.kind + " / " + d.message, "other / Read it slowly, left to right");
+  });
+  eq("diagnose: ...but the blend being practised is still named first", dg("they","sled",D_START).kind, "blend");
+  eq("diagnose: ...and so is a missing target sound", dg("they","coin",D_OY).kind, "sound");
+  // `typed` (Spell it's boxes): the two rules about reading out loud are off.
+  [["far","fear","vowel / Check the vowel: ar","other / Read it slowly, left to right"],
+   ["boy","boys","extra / That's one sound too many","extra / You added an ending: s"]].forEach(function(e){
+    function said(typed){ var d = dg(e[1], e[0], { atStart:true, blendLength:0, typed:typed }); return d.kind + " / " + d.message; }
+    eq("diagnose: " + e[1] + " typed for " + e[0] + " is judged as spelling", said(true), e[2]);
+    eq("diagnose: ...the same pair heard by a mic", said(false), e[3]);
+  });
+
   // ---- Regular accepts sound-alikes, Challenge does not ----
   eq("crab <- krab, Regular", match("krab","crab",1,START), true);
   eq("crab <- krab, Challenge", match("krab","crab",0,START), false);
@@ -2002,6 +2035,31 @@
        P("#,Name\n1,Ana Ruiz\n2,Sam Lee").rows.length, 0);
     eq("a plain Number column loses to Student ID",
        P("Number,Student ID,Name\n1,102345,Ana").rows[0].id, "102345");
+    // Two ID columns that disagree: the surer header wins, and the file says so.
+    eq("Student ID beats a bare ID column before it",
+       P("ID,Student ID,Name\n9001,102345,Ana Ruiz").rows[0].id, "102345");
+    eq("…Perm ID beats Stu#", P("Stu#,Perm ID,Name\n12,102345,Ana Ruiz").rows[0].id, "102345");
+    eq("…and Student Number beats ID #", P("ID #,Student Number,Name\n12,102345,Ana Ruiz").rows[0].id, "102345");
+    var twoIds = P("ID,Student ID,Name\n9001,102345,Ana Ruiz\n9002,102346,Sam Lee");
+    eq("…naming the column read and the one passed over", twoIds.idFrom + " / " + (twoIds.idNot || []).join(), "Student ID / ID");
+    var two = P("Student ID,Perm ID,Name\n102345,555001,Ana Ruiz");
+    eq("two sure ID columns that disagree: nobody is read, one question",
+       two.rows.length + "|" + two.errors.length + "|" + (two.errors[0] && two.errors[0].message),
+       "0|1|More than one column could be the student ID: “Student ID” and “Perm ID”. Delete the wrong one and import again.");
+    var same = P("Student ID,Perm ID,Name\n102345,102345,Ana Ruiz");
+    eq("…but two that agree are one answer, with nothing to say", same.rows.length + "|" + same.errors.length + "|" + (same.idFrom || ""), "1|0|");
+    eq("…and an unquoted comma name doesn't make them look different",
+       P("Name,Student ID,Perm ID\nRuiz, Ana,102345,102345").rows.length, 1);
+
+    // Headers written as one word with capitals inside.
+    var camel = P("StudentID,LastName,FirstName,Period\n102345,Ruiz,Ana,3");
+    eq("StudentID, LastName and FirstName are read", camel.rows.length === 1 ? camel.rows[0].id + "|" + camel.rows[0].name : "rows:" + camel.rows.length, "102345|Ana Ruiz");
+    var dotted = P("student.id,student.lastName,student.firstName\n102345,Ruiz,Ana");
+    eq("…and student.lastName", dotted.rows.length === 1 ? dotted.rows[0].name : "rows:" + dotted.rows.length, "Ana Ruiz");
+    eq("…a UserName column is not the student's name",
+       P("StudentID,UserName,FullName\n102345,aruiz,Ana Ruiz").rows[0].name, "Ana Ruiz");
+    eq("…and a StateID is still not the ID", P("StateID,Name\n1234567890,Ana Ruiz").rows.length, 0);
+
     eq("School ID is the school's code, not the student's",
        P("School ID,Student ID,Student Name,Period\n42,102345,Ana Ruiz,3\n42,102346,Sam Lee,4").rows.map(function(x){ return x.id; }).join(","), "102345,102346");
     eq("…and a header with those has no errors", P("ID Number,Name,Period\n102345,Ana Ruiz,3").errors.length, 0);
@@ -2048,6 +2106,20 @@
       eq("…and the email on the row is the same address", e.rows[0].email, "102345@seq.org");
       eq("an email column with other addresses is not an ID column",
          P("Email,Name\nana@gmail.com,Ana Ruiz").rows.length, 0);
+
+      var only = P("102345@seq.org\n102346@SEQ.org");
+      eq("addresses alone, with no header, give the IDs", ids(only) + " " + only.errors.length, "102345,102346 0");
+      eq("…one address too", ids(P("102345@seq.org")), "102345");
+      var staff = P("Email,Name\n102345@seq.org,Ana Ruiz\njsmith@seq.org,Mr Smith\n102346@seq.org,Sam Lee");
+      eq("a teacher's address skips that row and no other",
+         ids(staff) + "|" + staff.errors.map(function(e){ return e.line + " " + e.message; }).join(";"),
+         "102345,102346|3 Not a student address: jsmith@seq.org");
+      var bare = P("teacher@seq.org,Mr Smith\n102345@seq.org,Ana Ruiz\n102346@seq.org,Sam Lee");
+      eq("…with no header too, even as the first line, and even one called teacher@",
+         ids(bare) + "|" + bare.errors.length + "|" + bare.hadHeader, "102345,102346|1|false");
+      eq("…an address beats a column of row numbers",
+         ids(P("1001,102345@seq.org\n1002,102346@seq.org")), "102345,102346");
+      eq("…but a column of staff addresses is not an ID column", P("jsmith@seq.org\nbdoe@seq.org").rows.length, 0);
 
       // The safety rules.
       var f = P("Locker,Pupil Number,Name\n2345,102345,Ana Ruiz\n2346,102346,Sam Lee");
@@ -2731,6 +2803,9 @@
       eq("inside a longer phrase (\"I heard\") it does not count", phrase.join(","), "");
       eq("an accepted spelling reads only its own word", other.join(","), "");
       eq("a filler in front is still that sound-alike", say(listWith("say", "herd"), "um heard", "herd"), true);
+      // Chrome writes the name for glen, so a right read was a miss (a recorded take).
+      eq("\"Glenn\" is a right read of glen, in Say it and in the cards' Listen",
+         say(listWith("say", "glen"), "Glenn", "glen") && J4("Glenn", "glen", null, false, PA), true);
 
       // Minimal pairs stay misses, at the level these lists play.
       [["hard","herd"],["plan","plane"],["wet","wait"],["rod","road"],["bred","bled"],["wish","which"],
@@ -2849,6 +2924,24 @@
       eq("wordsOf(\"" + id + "\") is unchanged by the marks",
          window.WordLists.wordsOf(id).join(","), RED_PLAIN[id]);
     });
+    /* The marks as the lists carry them. Red is what the phonics lists
+       don't get a student to: "wh" saying /h/ is, "ea" or "ee" saying ee
+       is not (README "Heart letters"). */
+    (function(){
+      function heartOf(id, word){
+        var entry = window.WordLists.byId(id).words.filter(function(e){ return window.WordLists.plain(e) === word; })[0];
+        return JSON.stringify(P(entry).heart);
+      }
+      eq("who: all of it, wh says /h/", heartOf("red-3-cards","who"), "[[0,3]]");
+      eq("whose: who", heartOf("red-2-cards","whose"), "[[0,3]]");
+      eq("whom: who", heartOf("red-2-cards","whom"), "[[0,3]]");
+      eq("piano: the i says ee, the a is a short a", heartOf("red-6-cards","piano"), "[[1,2]]");
+      eq("almost: al and o", heartOf("red-6-cards","almost"), "[[0,2],[3,4]]");
+      eq("bouquet: all but the b, qu says /k/", heartOf("red-7-cards","bouquet"), "[[1,7]]");
+      eq("feature: ture, not ea", heartOf("red-9-cards","feature"), "[[3,7]]");
+      eq("guarantee: ua, not ee", heartOf("red-9-cards","guarantee"), "[[1,3]]");
+    })();
+
     eq("WordLists.plain strips braces", window.WordLists.plain("s{ai}d"), "said");
     eq("WordLists.plain strips braces and dots together", window.WordLists.plain("al{th}·ough"), "although");
 
@@ -3394,6 +3487,13 @@
          A2.nextSteps(info([card({ hasSay:false, sayId:null })])).addId, "red-1-match");
       eq("a family with neither still says something",
          A2.nextSteps(info([card({ hasSay:false, sayId:null, hasMatch:false, matchId:null })])).rule, "stuck");
+      var say = { id:"red-1-say", title:"Red Words · List 1", mode:"say", family:"red", attempts:0, share:0, accuracy:null };
+      var plain = A2.nextSteps(info([card(), say]));
+      eq("a student who has Say it already is not told to try it", plain.addId + " | " + plain.text,
+         "undefined | Stuck on Red Words · List 1 — 20% solid after 40 answers.");
+      var mat = { id:"red-1-match", title:"Red Words · List 1", mode:"match", family:"red", attempts:0, share:0, accuracy:null };
+      eq("…nor Match it, where that is the advice and they have it",
+         A2.nextSteps(info([card({ hasSay:false, sayId:null }), mat])).addId, undefined);
       var inSeq = A2.nextSteps(info([card()], { plan: { finished: false, movedAt: 0 } }));
       eq("in a sequence, stuck is still said, with no advice the site's order would not let the teacher take",
          inSeq.rule + " | " + inSeq.text + " | " + inSeq.addId, "stuck | Stuck on Red Words · List 1 — 20% solid after 40 answers. | undefined");
@@ -4049,6 +4149,15 @@
       return l.mode === "spell" && !String(l.config.rule || "").replace(/<[^>]*>/g, "").trim();
     }).map(function(l){ return l.id; });
     eq("every Spell it has a rule box with words in it", ruleless.length, 0, ruleless.join(","));
+    // In rude and flute the u doesn't say its name, so the rule says so.
+    var silentStart = document.createElement("div");
+    silentStart.innerHTML = '<div class="rule">' + W.byId("silent-e-1-spell").config.rule + "</div>";
+    eq("Silent e's rule reads aloud with its tip",
+       window.GameCore.directionParts(silentStart).indexOf("In rude and flute, the u says oo.") !== -1, true);
+    // The teacher reads this on the Assign board: it names what can be given.
+    eq("the red family's note names every way to give a list",
+       W.offeredModesOf("red").filter(function(m){ return W.familyOf("red").note.indexOf(m.title) === -1; })
+        .map(function(m){ return m.title; }).join(","), "");
     eq("Nonsense Words has no Spell it (nothing to hear)", W.idFor("nonsense", 1, "spell"), null);
 
     /* Red Words · Spell it. Every red word a listener could spell another
@@ -4066,12 +4175,16 @@
     eq("every RED_SOUNDALIKES key has a spelling sentence", noSent.length, 0, noSent.join(","));
     var homNoSent = [].concat.apply([], RED_HOMOPHONES).filter(function(w){ return !rsent[w]; });
     eq("every RED_HOMOPHONES word has a spelling sentence", homNoSent.length, 0, homNoSent.join(","));
+    // Heard alone, "mister" is most naturally spelled mister.
+    eq("Mr. and Mrs. have a spelling sentence",
+       ["Mr.","Mrs."].filter(function(w){ return !rsent[w]; }).join(","), "");
+    // A key is looked up as the list writes the word, capital and period too.
     var redWords = {};
-    RED_LISTS.forEach(function(l){ l.forEach(function(e){ redWords[W.plain(e).toLowerCase()] = true; }); });
+    RED_LISTS.forEach(function(l){ l.forEach(function(e){ redWords[W.plain(e)] = true; }); });
     var strays = Object.keys(rsent).filter(function(k){ return !redWords[k]; });
     eq("every spelling sentence is for a word on a red list", strays.length, 0, strays.join(","));
     var twice = Object.keys(rsent).filter(function(k){
-      return (rsent[k].toLowerCase().match(new RegExp("(^|[^a-z'])" + k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![a-z'])", "g")) || []).length !== 1;
+      return (rsent[k].toLowerCase().match(new RegExp("(^|[^a-z'])" + k.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![a-z'])", "g")) || []).length !== 1;
     });
     eq("each spelling sentence uses its word exactly once", twice.length, 0, twice.join(","));
     eq("the cards and Match it keep the sentences they had",
@@ -4638,6 +4751,14 @@
     eq("no partner is its own word or another word on that list", same.join(", "), "");
     eq("every partner is plain lowercase letters", odd.join(", "), "");
     eq("no partner is a spelling Say it accepts for a list word", accepted.join(", "), "");
+    /* The computer says a partner to a teenager with nothing around it.
+       A short regular word can easily be a slur, a swear or a body joke. */
+    var BLOCKED = ["nip","dam","damn","hell","ass","butt","tit","sex","cum","pee","poo","piss","crap","fart","suck","hump","ho","hoe"];
+    var crude = [];
+    Object.keys(PAIRS).forEach(function(w){
+      PAIRS[w].forEach(function(x){ if(BLOCKED.indexOf(x) !== -1) crude.push(w + " " + x); });
+    });
+    eq("no partner is a word the computer shouldn't say alone", crude.join(", "), "");
     /* The two left are different words to a listener. phonemes() can't
        tell them apart: it says AR for "car" and "care", ER for "her" and
        "here". Anything else on this line is a real sound-alike. */
@@ -5080,6 +5201,100 @@
     eq("a signed-in student with no roster row and no period stays in their class",
        T.importTargets([{ id:"7", name:"Seven", email:"7@seq.org", period:"" }], "", "", ["x", "z"]).target["7@seq.org"], "z");
 
+    /* Two of mine with one name: a co-teacher's Period 5 that I was added
+       to, listed first, and the one I made. */
+    var twinWorld = { me: ME, teachers: [{ email: B, name: "Cal T" }], assignments: {}, roster: {}, classes: {
+        shared: { name: "Period 5", teachers: [B, ME], createdBy: B },
+        own: { name: "Period 5", teachers: [ME], createdBy: ME },
+        solo: { name: "Period 6", teachers: [ME], createdBy: ME }
+      }, students: [ kid("u1", "1@seq.org", { classId: "shared", teachers: [B, ME] }),
+                     kid("u2", "2@seq.org", { classId: "own", teachers: [ME] }),
+                     kid("u3", "3@seq.org", { classId: "solo", teachers: [ME] }) ] };
+    T.feed(twinWorld);
+    var twinned = T.importTargets([
+      { id:"9", name:"Nine", email:"9@seq.org", period:"5" }, { id:"1", name:"One", email:"1@seq.org", period:"5" }
+    ], "", "", ["shared", "own", "solo"]);
+    eq("an import puts a new student in the Period 5 I made, not a co-teacher's", twinned.target["9@seq.org"], "own");
+    eq("…but one already in the shared Period 5 stays there", twinned.target["1@seq.org"], "shared");
+    eq("two of my classes with one name are told apart on the filter chips",
+       T.filterSegments(T.classStudents()).map(function(o){ return o.label; }).join("|"), "All|Period 5 (Cal T)|Period 5 (you)|Period 6");
+    T.renderGroups();
+    eq("…and on the class cards, where a class with no twin keeps its plain name",
+       Array.prototype.map.call(document.querySelectorAll("#tBody .clsHead b"), function(b){ return b.textContent; }).join("|"),
+       "Period 5 (Cal T)|Period 5 (you)|Period 6");
+    document.getElementById("tBody").innerHTML = "";
+
+    /* The list beside a student's page scrolls. Its buttons clip their own
+       names, so a flex column could squeeze them to slivers instead. */
+    (function(){
+      var x = new XMLHttpRequest();
+      x.open("GET", "teacher.css", false); x.send();
+      var css = document.createElement("style"), box = document.createElement("div"), html = "", i;
+      css.textContent = x.responseText;
+      for(i=0;i<35;i++) html += '<button class="stuPick">Student ' + i + "</button>";
+      box.innerHTML = '<nav class="stuList" style="max-height:200px">' + html + "</nav>";
+      document.head.appendChild(css); document.body.appendChild(box);
+      // The page a teacher uses is wide, and the runner's window is not.
+      for(i=css.sheet.cssRules.length-1;i>=0;i--) if(css.sheet.cssRules[i].media) css.sheet.deleteRule(i);
+      var list = box.firstChild;
+      var squeezed = Array.prototype.filter.call(list.children, function(b){ return b.offsetHeight < 28; }).length;
+      var scrolls = list.scrollHeight > list.clientHeight;
+      box.remove(); css.remove();
+      eq("35 students keep their height beside a student's page, and the list scrolls", squeezed + " " + scrolls, "0 true");
+    })();
+
+    // Rename takes the same care as Create: no second class of mine by one name.
+    (function(){
+      var realPrompt = window.prompt, writes = 0, page = document.getElementById("tBody");
+      T.feed({ me: ME, students: [], assignments: {}, roster: {
+          "400001@seq.org": { email:"400001@seq.org", id:"400001", name:"Four", classId: "c3", teachers: [ME] }
+        }, classes: { c3: { name: "Period 3", teachers: [ME], archived: { "roster:400001@seq.org": true } },
+                      c5: { name: "Period 5", teachers: [ME] } } });
+      // A write that never answers: nothing redraws the page after this test.
+      T.setDb({ collection: function(){ return { doc: function(){ return { set: function(){ writes++; return new Promise(function(){}); } }; } }; } });
+      T.renderGroups();
+      window.prompt = function(){ return " period 3 "; };
+      page.querySelector('[data-rename="c5"]').click();
+      eq("renaming a class to another of my classes' names is refused, and nothing is written",
+         page.querySelector("#tClassNote").textContent + " | " + writes, "You already have a class called that. | 0");
+      window.prompt = function(){ return "PERIOD 5"; };
+      page.querySelector('[data-rename="c5"]').click();
+      eq("…but its own name in new letters is fine", writes, 1);
+      window.prompt = realPrompt;
+      // An archived student: Add by ID says they are hidden, and where to bring them back.
+      T.renderRoster();
+      page.querySelector("#tQuickId").value = "400001";
+      page.querySelector("#tQuickBtn").click();
+      eq("Add by ID names an archived student and where to bring them back",
+         page.querySelector("#tQuickNote").textContent, "Archived (bring back under Manage → Archived): 400001");
+      T.setDb(null); page.innerHTML = "";
+    })();
+
+    /* The three menus on Classes that write at once ask first, and a no puts
+       the menu back, keeps it focused and writes nothing. */
+    (function(){
+      var realConfirm = window.confirm, asked = [], page = document.getElementById("tBody"), writes = 0;
+      page.hidden = false;
+      T.feed({ me: ME, teachers: [{ email: B, name: "Cal T" }], assignments: {}, roster: {},
+        classes: { c3: { name: "Period 3", teachers: [ME] }, c5: { name: "Period 5", teachers: [ME] } },
+        students: [ kid("u1", "1@seq.org", { name: "Ana Ruiz", classId: "c3", teachers: [ME] }) ] });
+      T.setDb({ collection: function(){ writes++; return null; }, batch: function(){ writes++; return null; } });
+      T.renderGroups();
+      window.confirm = function(m){ asked.push(String(m)); return false; };
+      function pick(sel, value){ sel.focus(); sel.value = value; sel.dispatchEvent(new Event("change", { bubbles: true })); return sel; }
+      var move = pick(page.querySelector('[data-class-for="u1"]'), "c5");
+      eq("moving a student asks first", asked[0], "Move Ana Ruiz to Period 5?");
+      eq("…and a no leaves the menu on their class, focused", move.value + " " + (document.activeElement === move), "c3 true");
+      var co = pick(page.querySelector('[data-co-pick="c3"]'), B);
+      eq("adding a co-teacher asks first, saying what they will see", asked[1], "Add Cal T to Period 3? They will see every student in it.");
+      eq("…and a no leaves the menu as it was, focused", co.value + "|" + (document.activeElement === co), "|true");
+      var link = pick(page.querySelector("#tLinkPick"), B);
+      eq("asking to link asks first", asked[2], "Ask Cal T to link with you? If they accept, you share the classes you each made.");
+      eq("…and a no leaves the menu as it was, focused", link.value + "|" + (document.activeElement === link), "|true");
+      eq("…and nothing was written", writes, 0);
+      window.confirm = realConfirm; T.setDb(null); page.innerHTML = ""; page.hidden = true;
+    })();
+
     // The admin can read every row, so the answer comes from the row itself.
     T.feed({ me: ADMIN, admin: true, classes: CLASSES(), students: [], assignments: {}, roster: {
         "6@seq.org": { email:"6@seq.org", name:"Six", classId: "y", teachers: [B] }
@@ -5396,6 +5611,24 @@
     eq("the Students view draws four summary cards", body.querySelectorAll(".sumCard").length, 4);
     eq("…and a row per student in the filter", body.querySelectorAll("tr.clickable").length, 4);
     eq("…with no period box of its own any more", !!body.querySelector("#tStepsPeriod"), false);
+
+    // ---- keyboard focus stays where the press was ----
+    (function(){
+      var seg = document.createElement("div"); seg.id = "tFilter"; document.body.appendChild(seg);
+      var open = document.createElement("button"); open.id = "tPreview"; document.body.appendChild(open);
+      var sub = document.createElement("p"); sub.id = "tSub"; document.body.appendChild(sub);
+      T.feed(aClass()); T.render();
+      var chip = seg.querySelector('[data-filter="c5"]');
+      chip.focus(); T.render();
+      eq("the class chip pressed keeps the focus through the redraw",
+         document.activeElement && document.activeElement.getAttribute("data-filter"), "c5");
+      open.focus(); T.togglePreviewPop();
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      eq("Escape closes Student view and puts focus back on its button",
+         !!document.querySelector(".tPrevPop") + " " + (document.activeElement === open), "false true");
+      seg.remove(); open.remove(); sub.remove();
+      T.feed(aClass()); T.renderRoster();
+    })();
 
     // ---- the Classes view and Manage draw ----
     var cc = aClass({ me: "jhoffman@seq.org", admin: true,
@@ -5738,8 +5971,14 @@
       eq("…which plan() gives the home page as current", ST.plan().current.join(","), "red-1-say,red-1-cards");
       feed({ assignment: { plan: PLAN3 }, stats: {} });
       eq("plan() says step 1 of 3", ST.plan().sequences[0].index + "/" + ST.plan().sequences[0].count, "0/3");
-      eq("nothing moved, so nothing is written", I.dirtySeq(), false);
+      // So the first list they finish has a mark before it, and is a move.
+      eq("the first load under a plan marks where they stand, moved or not", JSON.stringify(I.seq()), '{"at":0,"of":777,"when":0}');
+      eq("…and it goes out with this load's save", I.dirtySeq() + "/" + JSON.stringify(I.payload().seq), 'true/{"at":0,"of":777,"when":0}');
+      feed({ assignment: { plan: PLAN3 }, stats: {}, seq: { at: 0, of: 777, when: 0 } });
+      eq("nothing moved and the mark is there: nothing is written", I.dirtySeq(), false);
       eq("…and the payload has no seq", "seq" in I.payload(), false);
+      feed({ assignment: { plan: PLAN3 }, stats: merge(solid("red-1-say", 18), solid("red-1-cards", 18)), seq: { at: 0, of: 777, when: 0 } });
+      eq("the first list a student finishes after that is a move, with its time", I.seq().at + "/" + (I.seq().when > 0), "1/true");
 
       var done1 = merge(solid("red-1-say", 18), solid("red-1-cards", 18));
       feed({ assignment: { plan: PLAN3 }, stats: done1 });
@@ -5779,7 +6018,7 @@
       eq("…the mark is at the end", I.seq().at, 3);
 
       // A teacher's hold.
-      feed({ assignment: { plan: merge(PLAN3, { at: 0, hold: true }) }, stats: done1 });
+      feed({ assignment: { plan: merge(PLAN3, { at: 0, hold: true }) }, stats: done1, seq: { at: 0, of: 777, when: 0 } });
       eq("a held student stays on the held step", ST.plan().sequences[0].index, 0);
       eq("…and plan() says held", ST.plan().sequences[0].hold, true);
       eq("…and nothing is written for a student who has not moved", I.dirtySeq(), false);
@@ -5830,6 +6069,61 @@
       eq("a teacher's preview says nothing about a new list", N(pl(2, false, ["red-3-say"], 99), { id: "u" }), "");
       eq("…but still says everything is finished", N(pl(3, true, [], 99), { id: "u" }), "You finished all your lists. Ask your teacher what comes next.");
       try{ localStorage.removeItem(KEY); }catch(e){}
+
+      // No note here (signed out at the bell, another Chromebook): the student's mark says they moved.
+      var KF = "ei.plan.seen:notice-fresh", DAYMS = 86400000, NOW = Date.now();
+      function fresh(movedAt, untried, setAt){
+        try{ localStorage.removeItem(KF); }catch(e){}
+        return mv(movedAt, untried, setAt);
+      }
+      function mv(movedAt, untried, setAt){
+        var p = pl(1, false, ["red-2-say"], setAt, "notice-fresh");
+        p.sequences[0].movedAt = movedAt; p.sequences[0].untried = untried;
+        return p;
+      }
+      eq("with no note here, a list they moved to by finishing one is still named", N(fresh(NOW - DAYMS, true), null), "New list: Red Words · List 2.");
+      eq("…once on this computer", N(mv(NOW - DAYMS, true), null), "");
+      eq("a landing says nothing", N(fresh(0, true), null), "");
+      eq("nor a move more than 14 days old", N(fresh(NOW - 15 * DAYMS, true), null), "");
+      eq("…13 days is still news", N(fresh(NOW - 13 * DAYMS, true), null), "New list: Red Words · List 2.");
+      eq("nor a list they have already started", N(fresh(NOW - DAYMS, false), null), "");
+      eq("a preview still says nothing", N(fresh(NOW - DAYMS, true), { id: "u" }), "");
+      try{ localStorage.setItem(KF, JSON.stringify({ setAt: 1, index: 1, open: ["red-2-say"] })); }catch(e){}
+      eq("a note from an older save of the plan is no note", N(mv(NOW - DAYMS, true, 2), null), "New list: Red Words · List 2.");
+      try{ localStorage.removeItem(KF); }catch(e){}
+    });
+
+    /* ---- …from the store's own mark, through plan() ---- */
+    guard("a move with no note on this computer, end to end", function(){
+      var ST = window.EIStore, I = ST._internals, N = window.EIPractice._internals.planNotice, K = window.EIPractice._internals.seenKey;
+      var P3 = { steps: [{ ids: ["red-1-say"] }, { ids: ["red-2-say", "red-2-cards"] }], bar: 0.9, at: 0, hold: false, setAt: 778 };
+      function load(stats, seq){
+        I._feed({ uid: "moved-kid", assignment: { plan: P3 }, stats: stats, seq: seq }); I.settle();
+        try{ localStorage.removeItem(K("moved-kid", 0)); }catch(e){}   // signed out since
+        return N(ST.plan(), null);
+      }
+      var done = solid("red-1-say", 18);
+      eq("the move is marked with its time and the line is said", load(done, { at: 0, of: 778, when: 0 }), "New list: Red Words · List 2.");
+      eq("…plan() carries when, and that nothing on it is answered yet",
+         (ST.plan().sequences[0].movedAt > 0) + "/" + ST.plan().sequences[0].untried, "true/true");
+      eq("…still said at the next sign-in", load(done, I.seq()), "New list: Red Words · List 2.");
+      eq("…until something on the new list is answered, in any of its ways",
+         load(merge(done, { "red-2-cards|x": { n: 1 } }), { at: 1, of: 778, when: Date.now() - 1000 }), "");
+      eq("a student who lands on it (no mark before) is told nothing", load(done, null), "");
+      eq("…and movedAt is 0 for them", ST.plan().sequences[0].movedAt, 0);
+      try{ localStorage.removeItem(K("moved-kid", 0)); }catch(e){}
+    }, function(){ window.EIStore._internals._feed({}); });
+
+    /* ---- Back can restore a page from memory without running it ---- */
+    guard("a page restored by Back", function(){
+      var P = window.EIPractice._internals, n = 0, was = P.setReload(function(){ n++; });
+      function show(persisted){ window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: persisted })); }
+      try{
+        show(false);
+        eq("an ordinary load does not reload", n, 0);
+        show(true);
+        eq("a page brought back from memory (Back) reloads, so the tiles are current", n, 1);
+      }finally{ P.setReload(was); }
     });
 
     /* ---- the home page's Play rows: in teaching order inside a sequence only ---- */
@@ -5965,6 +6259,9 @@
       eq("…and myLists is those two", ST.myLists().join(","), "red-1-say," + B1);
 
       feed({ assignment: { plan: R1, plan2: S2 }, stats: solid(B1, 28) });
+      eq("a first load marks both sequences where they stand, each as a landing",
+         JSON.stringify([I.seq(), I.seq2()]), '[{"at":0,"of":300,"when":0},{"at":1,"of":400,"when":0}]');
+      feed({ assignment: { plan: R1, plan2: S2 }, stats: solid(B1, 28), seq: { at: 0, of: 300, when: 0 } });
       p = ST.plan();
       eq("finishing the second's list moves the second", p.sequences.map(function(x){ return x.index; }).join(","), "0,1");
       eq("…the current lists are the first's and the second's new one", p.current.join(","), "red-1-say," + B2);
@@ -6503,6 +6800,11 @@
          Array.prototype.map.call(body.querySelectorAll('[data-which="1"] [data-addway]'), function(c){ return c.dataset.addway; }).join(","), "blends-start-1-match,initial-blends,blends-start-1-cards,blends-start-1-spell");
       eq("…not locked: the teacher can untick it", body.querySelector('[data-addway="initial-blends"]').disabled, false);
       eq("…with one line saying why it matters", body.querySelector("#seqSayWhy2").textContent, "Say it is the one activity that hears the student read. Untick it only if you mean to.");
+      var nonsense = { steps: [{ ids: window.WordLists.idsOfList("nonsense", 1) }], which: 1 };
+      var box = document.createElement("div");
+      box.innerHTML = T.waysEditorHtml(nonsense, 0, 1);
+      eq("…but for Nonsense Words it says the student checks their own reading",
+         box.querySelector(".seqSayWhy").textContent, "On this list, Say it does not hear the student. They check their own reading.");
       eq("…and Add is ready", body.querySelector("#seqAddGo2").disabled, false);
       eq("…and the hint stays hidden, with Say it ticked", body.querySelector("#seqAddHint2").hidden, true);
       eq("…and the hint is computed visibly hidden", getComputedStyle(body.querySelector("#seqAddHint2")).display, "none");
@@ -6942,6 +7244,10 @@
       eq("the dashboard does not call it moving to a new list", T.lastMove(T.studentByUid("u1")), 0);
       eq("…the flag line says nothing of the kind", ((T.flagFor(T.studentByUid("u1")) || {}).rule) === "moved", false);
       eq("…and the card does not count them", T.summaryCounts(T.classStudents(), NOWT).moved, 0);
+      // The first load writes a mark even where the teacher set them (at 0 here): no movement anywhere.
+      feed({ students: [kid("u1", "Ana", { stats: {}, lastSeen: NOWT, seq: { at: 0, of: SETAT, when: 0 } })], assignments: { u1: merge({ plan: planDoc({ at: 0 }) }, stamp) } });
+      eq("a mark equal to where the teacher set them is no move", T.lastMove(T.studentByUid("u1")) + "/" + T.summaryCounts(T.classStudents(), NOWT).moved, "0/0");
+      eq("…and moves them nowhere", A4.planPosition(planDoc({ at: 0 }), {}, ST.totalOf, { at: 0, of: SETAT, when: 0 }).state.index, 0);
       feed({ students: [kid("u1", "Ana", { stats: stats, seq: { at: 3, of: SETAT, when: NOWT - DAYMS } })], assignments: { u1: merge({ plan: planDoc({ at: 0 }) }, stamp) } });
       eq("a real move (a mark with a time) still counts", T.summaryCounts(T.classStudents(), NOWT).moved, 1);
     });
@@ -8064,6 +8370,96 @@
         eq("…and does not conjure a Save bar with nothing to save", body.querySelector("#seqSave").hidden, true);
       });
     });
+    guardAsync("Save first applies an open Assign activities panel, as Done would", function(){
+      feed(fixture()); var db = fakeDb(); T.setDb(db);
+      T.open("u1"); T.renderDetail();
+      body.querySelector('.seqRow.later [data-seq="ways"]').click();
+      eq("an open panel with nothing changed is nothing to save", body.querySelector("#seqSave").hidden, true);
+      body.querySelector('[data-ways="red-3-cards"]').click();
+      eq("ticks not yet Done show the Save bar", body.querySelector("#seqSave").hidden, false);
+      asked = []; answer = false;
+      body.querySelector('[data-stu="u2"]').click();
+      eq("…and switching student asks about them", asked.length + " " + !!body.querySelector('[data-ways="red-3-cards"]'), "1 true");
+      eq("…with the tick still there", body.querySelector('[data-ways="red-3-cards"]').checked, true);
+      answer = true;
+      var p = T.seqAct("save");
+      return Promise.resolve(p).then(function(){
+        var d = db.log[0] && db.log[0].data;
+        eq("Save writes what Done would have", d && d.plan && d.plan.steps[2].ids.join(","), "red-3-cards,red-3-say");
+        eq("…and says Saved.", body.querySelector("#seqFlash").textContent, "Saved.");
+        T.reset(); feed(fixture()); db = fakeDb(); T.setDb(db); T.open("u1"); T.renderDetail();
+        body.querySelector('.seqRow.later [data-seq="ways"]').click();
+        body.querySelector('[data-ways="red-3-say"]').click();
+        return T.seqAct("save");
+      }).then(function(){
+        eq("with nothing ticked, Save writes nothing and says why, like Done",
+           db.log.length + " | " + body.querySelector("#waysNote").textContent + " | " + !!body.querySelector("[data-ways]"),
+           "0 | Tick at least one activity. | true");
+      });
+    });
+    guardAsync("Save first applies an open Add a list panel, and Refresh waits for the save", function(){
+      feed(fixture()); var db = fakeDb(); T.setDb(db);
+      var btn = document.createElement("button"); btn.id = "tRefresh"; document.body.appendChild(btn);
+      T.open("u1"); T.renderDetail();
+      body.querySelector('[data-seq="add-open"]').click();
+      var pick = body.querySelector(".seqAddSel");
+      pick.dispatchEvent(new Event("change", { bubbles: true }));   // the teacher picks the list
+      body.querySelector('[data-seq="bar-"]').click();
+      var p = T.seqAct("save");
+      eq("Refresh is off while a save runs", btn.disabled, true);
+      return p.then(function(){
+        var d = db.log[0] && db.log[0].data;
+        eq("the list in the open panel is saved too", d && d.plan && d.plan.steps.length, 4);
+        eq("…and the line says what was added", body.querySelector("#seqFlash").textContent, "Saved. Added to the end: Red Words · List 4.");
+        eq("…with Refresh back on", btn.disabled, false);
+        btn.remove();
+      });
+    });
+    /* The panel opens with a list already picked. Save adds it only if the
+       teacher chose something there. */
+    guardAsync("Save adds nothing from an Add a list panel nobody touched", function(){
+      feed(fixture()); var db = fakeDb(); T.setDb(db);
+      T.open("u1"); T.renderDetail();
+      body.querySelector('[data-seq="add-open"]').click();
+      body.querySelector('[data-seq="bar-"]').click();
+      return T.seqAct("save").then(function(){
+        var d = db.log[0] && db.log[0].data;
+        eq("only the percent is saved", d && d.plan && d.plan.steps.length + " " + d.plan.bar, "3 0.85");
+        eq("…the line names no added list", body.querySelector("#seqFlash").textContent, "Saved.");
+        eq("…and the panel is closed", !!body.querySelector(".seqAdd"), false);
+        T.reset(); feed(fixture()); db = fakeDb(); T.setDb(db); T.open("u1"); T.renderDetail();
+        body.querySelector('[data-seq="add-open"]').click();
+        var box = body.querySelector("[data-addway]:not(:checked)") || body.querySelector("[data-addway]");
+        box.click();   // a tick alone is a choice too
+        return T.seqAct("save");
+      }).then(function(){
+        var d = db.log[0] && db.log[0].data;
+        eq("a box ticked or unticked and Save adds the list", d && d.plan && d.plan.steps.length, 4);
+        T.reset(); feed(fixture()); db = fakeDb(); T.setDb(db); T.open("u1"); T.renderDetail();
+        body.querySelector('[data-seq="add-open"]').click();
+        var sel = body.querySelector(".seqAddSel");
+        sel.dispatchEvent(new Event("change", { bubbles: true }));
+        // The picked list goes in some other way, so the panel has to pick again.
+        T.draftAdd(T.ensureDraft("u1", 0), ["red-4-say"]);
+        body.querySelector('[data-seq="bar-"]').click();
+        return T.seqAct("save");
+      }).then(function(){
+        var d = db.log[0] && db.log[0].data;
+        eq("a list the panel picked again by itself is not added", d && d.plan && d.plan.steps.length, 4);
+      });
+    });
+    guardAsync("a name typed under Save this sequence survives the editor's redraws", function(){
+      feed(fixture()); T.setDb(fakeDb());
+      T.open("u1"); T.renderDetail();
+      body.querySelector('[data-seq="savedo-open"]').click();
+      var box = body.querySelector("#seqName");
+      box.value = "Blends first"; box.dispatchEvent(new Event("input", { bubbles: true }));
+      body.querySelector('[data-seq="bar-"]').click();
+      eq("another button keeps the name box and the name", (body.querySelector("#seqName") || {}).value, "Blends first");
+      body.querySelector('[data-seq="savedo-cancel"]').click();
+      body.querySelector('[data-seq="savedo-open"]').click();
+      eq("…Cancel forgets it", body.querySelector("#seqName").value, "");
+    });
     function ticks(n){ var p = Promise.resolve(); for(var i=0;i<n;i++) p = p.then(function(){}); return p; }
 
     /* ---- the Import roster dialog: keyboard, double press, an .xlsx with prefixed tags ---- */
@@ -8127,6 +8523,12 @@
       T.openImport();
       document.getElementById("riCancel").click();
       eq("Cancel closes it and gives focus back too", !!document.querySelector(".riBox") + "/" + (document.activeElement === opener), "false/true");
+      T.openImport();
+      var back = document.querySelector(".abModal");
+      back.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      eq("a selection let go on the backdrop (a click there) doesn't close it", !!document.querySelector(".riBox"), true);
+      back.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+      eq("…a press on the backdrop does, and focus goes back", !!document.querySelector(".riBox") + "/" + (document.activeElement === opener), "false/true");
       document.body.removeChild(opener);
     });
     guardAsync("pressing Import twice writes once, and a failed import turns the button back on", function(){
@@ -8170,6 +8572,66 @@
         T.closeImport();
       });
     });
+    function workbook(sheets){
+      var files = {}, wb = "", rels = "";
+      sheets.forEach(function(sh, i){
+        var n = i + 1, rows = sh[2].map(function(row, r){
+          return '<row r="' + (r + 1) + '">' + row.map(function(c, k){
+            return '<c r="' + String.fromCharCode(65 + k) + (r + 1) + '" t="inlineStr"><is><t>' + c + "</t></is></c>";
+          }).join("") + "</row>";
+        }).join("");
+        files["xl/worksheets/sheet" + n + ".xml"] = "<worksheet><sheetData>" + rows + "</sheetData></worksheet>";
+        wb += '<sheet name="' + sh[0] + '" sheetId="' + n + '"' + (sh[1] ? ' state="' + sh[1] + '"' : "") + ' r:id="rId' + n + '"/>';
+        rels += '<Relationship Id="rId' + n + '" Target="worksheets/sheet' + n + '.xml"/>';
+      });
+      files["xl/workbook.xml"] = '<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' + wb + "</sheets></workbook>";
+      files["xl/_rels/workbook.xml.rels"] = "<Relationships>" + rels + "</Relationships>";
+      return zipOf(files);
+    }
+    var head = ["Student ID", "Name"];
+    var three = function(){ return workbook([
+      ["Old year", "hidden", [head, ["111111", "Old Student"]]],
+      ["How to", "", [["Type your roster on the next sheet"]]],
+      ["Period 3", "", [head, ["828758", "Ana Ruiz"]]]
+    ]); };
+    guardAsync("an .xlsx with several sheets reads the first visible one with student IDs, and names it", function(){
+      return T.xlsxToRows(three()).then(function(rows){
+        eq("the hidden sheet and the one with no IDs are passed over", JSON.stringify(rows), '[["Student ID","Name"],["828758","Ana Ruiz"]]');
+        eq("…and the sheet's name comes back", rows.sheetName, "Period 3");
+        return T.xlsxToRows(workbook([["Gone", "veryHidden", [head, ["1", "x"]]], ["Sheet1", "", [head, ["828759", "Sam Lee"]]]]));
+      }).then(function(rows){
+        eq("with one visible sheet there is no name to give", rows.sheetName === undefined && rows[1][0], "828759");
+        return T.xlsxToRows(workbook([["A", "", [["nothing here"]]], ["B", "", [["nor here"]]]]));
+      }).then(function(rows){
+        eq("with no IDs anywhere the first sheet is read", rows[0][0] + "|" + rows.sheetName, "nothing here|A");
+      });
+    });
+    guardAsync("the Import box names the sheet it read, and the same file can be chosen again", function(){
+      feed(fixture()); T.setDb(fakeDb());
+      T.openImport();
+      var input = document.getElementById("riFile"), RealReader = window.FileReader;
+      var dt = new DataTransfer();
+      dt.items.add(new File([three()], "roster.xlsx"));
+      input.files = dt.files;
+      // A real FileReader answers on a later task, after the runner has read the page.
+      window.FileReader = function(){
+        var reader = this;
+        this.readAsArrayBuffer = function(){ Promise.resolve().then(function(){ reader.result = three(); reader.onload(); }); };
+      };
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      return ticks(200).then(function(){
+        window.FileReader = RealReader;
+        var text = document.getElementById("riPreview").textContent;
+        eq("the preview names the sheet", /read from the sheet “Period 3”/.test(text), true, text.slice(0, 120));
+        eq("a chosen file is held until the box is clicked again", input.value !== "", true);
+        input.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+        eq("…and a click empties it, so the same file counts as a change", input.value, "");
+        var paste = document.getElementById("riPaste");
+        paste.value = "Student ID,Name\n1,A B"; paste.dispatchEvent(new Event("input", { bubbles: true }));
+        eq("typing in the box drops the sheet's name", /read from the sheet/.test(document.getElementById("riPreview").textContent), false);
+        T.closeImport();
+      });
+    });
     /* The admin's page holds every teacher's classes, so two can share a
        name. An import goes to one the admin teaches, and a menu says whose
        a class is. */
@@ -8204,6 +8666,9 @@
       eq("with no header row the preview says how two name columns were read",
          /no header row found.*Names were read as last name, then first name\./.test(document.getElementById("riPreview").textContent), true);
       eq("…and nothing about archived students when none are", /Archived students/.test(document.getElementById("riPreview").textContent), false);
+      paste.value = "ID,Student ID,Name,Period\n9001,500001,Ana Ruiz,3"; paste.dispatchEvent(new Event("input", { bubbles: true }));
+      eq("two ID columns that disagree: the preview says which was read",
+         /the ID came from “Student ID”, not “ID”/.test(document.getElementById("riPreview").textContent), true);
       paste.value = "Student ID,Name,Period\n1,One,3\n2,Two,5\n3,Three,3\n4,Four,3\n7,Seven,3\n8,Eight,6";
       paste.dispatchEvent(new Event("input", { bubbles: true }));
       function cells(n){
@@ -8230,6 +8695,65 @@
         eq("Import writes what the preview showed: a new Period 6, not Bea's",
            made.map(function(x){ return x.data.name; }).join() + " " + (wrote("8@seq.org").classId === made[0].id), "Period 6 true");
         eq("…and period 5 and period 3 as listed", wrote("2@seq.org").classId + "," + wrote("1@seq.org").classId, "five,sup");
+        T.closeImport();
+      });
+    });
+    /* As Create and Rename: no second class of a name I already teach. */
+    guardAsync("an import into a new class refuses the name of a class I already teach", function(){
+      T.feed(adminWorld()); var db = fakeDb(); T.setDb(db);
+      T.openImport();
+      var paste = document.getElementById("riPaste"), sel = document.getElementById("riClass"), name = document.getElementById("riNewClass");
+      paste.value = "Student ID,Name,Period\n500009,Nia Cole,5"; paste.dispatchEvent(new Event("input", { bubbles: true }));
+      sel.value = "+new"; sel.dispatchEvent(new Event("change", { bubbles: true }));
+      name.value = " period 5 "; name.dispatchEvent(new Event("input", { bubbles: true }));
+      return ticks(30).then(function(){
+        T.setDb(db);
+        document.getElementById("riGo").click();
+        return ticks(60);
+      }).then(function(){
+        eq("it is refused, saying where to pick the class", (document.getElementById("riNote") || {}).textContent,
+           "You already have a class called that. Pick it in the list above.");
+        eq("…nothing is written, and Import stays on", db.log.length + " " + (document.getElementById("riGo") || {}).disabled, "0 false");
+        sel.value = ""; sel.dispatchEvent(new Event("change", { bubbles: true }));
+        document.getElementById("riGo").click();
+        return ticks(60);
+      }).then(function(){
+        var row = db.log.filter(function(x){ return x.col === "roster"; })[0];
+        eq("by period, my class of that name is reused, not made again",
+           db.log.filter(function(x){ return x.col === "classes"; }).length + " " + (row && row.data.classId), "0 five");
+        T.closeImport();
+      });
+    });
+    guardAsync("a second press after a failed import reuses the new class it made", function(){
+      T.feed(adminWorld()); var db = fakeDb(), ids = 0, fail = true;
+      var col = db.collection, batch = db.batch;
+      db.collection = function(c){ var real = col(c); return { doc: function(id){ return real.doc(id || "new" + (++ids)); } }; };
+      db.batch = function(){
+        // The new class is written; the rows that follow are not.
+        var b = batch(), set = b.set, commit = b.commit, rows = false;
+        b.set = function(ref){ if(ref.col === "roster") rows = true; set.apply(b, arguments); };
+        b.commit = function(){ return rows && fail ? Promise.reject(new Error("offline")) : commit(); };
+        return b;
+      };
+      T.setDb(db);
+      T.openImport();
+      var paste = document.getElementById("riPaste"), sel = document.getElementById("riClass"), name = document.getElementById("riNewClass");
+      paste.value = "Student ID,Name\n500009,Nia Cole"; paste.dispatchEvent(new Event("input", { bubbles: true }));
+      sel.value = "+new"; sel.dispatchEvent(new Event("change", { bubbles: true }));
+      name.value = "P9 Support"; name.dispatchEvent(new Event("input", { bubbles: true }));
+      return ticks(30).then(function(){
+        T.setDb(db);
+        document.getElementById("riGo").click();
+        return ticks(60);
+      }).then(function(){
+        eq("the rows failed to write", /Nothing imported/.test(document.getElementById("riNote").textContent), true);
+        fail = false;
+        document.getElementById("riGo").click();
+        return ticks(60);
+      }).then(function(){
+        var row = db.log.filter(function(x){ return x.col === "roster"; })[0];
+        eq("the same press again is not refused, and makes no second class",
+           db.log.filter(function(x){ return x.col === "classes"; }).length + " " + (row && row.data.classId), "1 new1");
         T.closeImport();
       });
     });
@@ -9861,7 +10385,7 @@
     guardA("the backup never saves a file out of nothing", function(){
       var db = netScene();
       return T.fetchBackup().then(function(data){
-        eq("fetchBackup: every read asks the server", db.reads.length + " " + db.reads.filter(function(r){ return !/ server$/.test(r); }).join(","), "7 ");
+        eq("fetchBackup: every read asks the server", db.reads.length + " " + db.reads.filter(function(r){ return !/ server$/.test(r); }).join(","), "8 ");
         eq("…and holds what is stored", Object.keys(data.students).join(), "u1");
         netScene(function(){ return "unavailable"; });
         return outcome(T.fetchBackup());
@@ -9879,6 +10403,13 @@
         return T.fetchBackup();
       }).then(function(data){
         eq("fetchBackup: refused ones are saved empty", JSON.stringify([data.teachers, data.config]), "[{},{}]");
+        netScene();
+        var d = netData(), link = { teachers: ["b@seq.org", ME], from: ME, accepted: true };
+        d.links = { "l1": link };
+        useDb(netDb(d));
+        return T.fetchBackup();
+      }).then(function(data){
+        eq("the backup holds the co-teacher links", JSON.stringify(data.links.l1.teachers) + " " + data.links.l1.accepted, JSON.stringify(["b@seq.org", ME]) + " true");
       });
     });
 
@@ -9984,6 +10515,24 @@
       });
     });
 
+    /* A teacher taken off the site: their address is no longer a teacher's,
+       and their test student is told apart by its assignment alone. */
+    guardA("a removed teacher's test student is not a student", function(){
+      T.feed({ me: ME, meUid: MEUID, admin: true, students: [], classes: {} });
+      var d = netData();
+      d.students.x9 = { email: "gone@seq.org", name: "Gone Teacher", classId: "c3", teachers: [ME] };
+      d.assignments.x9 = { test: true, classId: "c3", teachers: [ME] };
+      d.students.x8 = { email: "also@seq.org", name: "Also Gone" };
+      d.assignments.x8 = { test: true };
+      var db = netDb(d); useDb(db);
+      return T.loadAll().then(function(){
+        eq("neither test record is listed", T.studentUids().filter(function(u){ return /x[89]/.test(u); }).join(), "");
+        eq("…the real student is", T.studentUids().indexOf("u1") !== -1, true);
+        eq("…and the upkeep makes no class or roster row for them",
+           Object.keys(db.data.classes).join() + " " + Object.keys(db.data.roster).filter(function(e){ return /gone|also/.test(e); }).join(), "c3 ");
+      });
+    });
+
     /* The upkeep's own reload. `links` is read by loadAll alone, so dropping
        its second read lets the first load and the write through. */
     function secondReadDrops(){ var n = 0; return function(p){ return p === "links" && ++n > 1 ? "unavailable" : ""; }; }
@@ -9993,6 +10542,38 @@
         eq("maintain: the self-heal write landed", !!db.data.roster["u1@seq.org"], true);
         eq("maintain: …its reload dropped, the dashboard still loads", o, "loaded");
         eq("…with what the first read found", T.studentUids().indexOf("u1") !== -1, true);
+      });
+    });
+    guardA("Refresh keeps what is edited while it reads", function(){
+      var btn = document.createElement("button"); btn.id = "tRefresh"; chrome.appendChild(btn);
+      var db = netScene(null, { students: [kid("u1", "Ana Ruiz")] });
+      T.open("u1"); T.renderDetail();
+      T.refresh();
+      eq("Refresh is off while it reads", btn.disabled, true);
+      body.querySelector('[data-seq="give-red"]').click();
+      eq("…and Save waits for it", body.querySelector('[data-seq="save"]').disabled, true);
+      T.seqAct("save");
+      return wait().then(function(){
+        eq("…nothing is written while it reads", !!(db.data.assignments || {}).u1, false);
+        eq("the lists given while it read are still there", !!T.getDraft() && T.getDraft().steps.length > 0, true);
+        eq("…with Save and Refresh on again",
+           body.querySelector('[data-seq="save"]').disabled + " " + btn.disabled, "false false");
+        T.refresh();
+        return wait();
+      }).then(function(){
+        eq("an edit made before Refresh, which the teacher agreed to lose, goes", T.getDraft(), null);
+      });
+    });
+    guardA("Refresh stays on a roster-only student who has signed in since", function(){
+      netScene(null, { students: [], roster: { "7@seq.org": { email: "7@seq.org", name: "Seven", classId: "c3", teachers: [ME] } } });
+      var d = netData();
+      d.students.u7 = { email: "7@seq.org", name: "Seven Signed", classId: "c3", teachers: [ME] };
+      useDb(netDb(d));
+      T.open("roster:7@seq.org"); T.renderDetail();
+      T.refresh();
+      return wait().then(function(){
+        eq("their page is still up, now under their account", /Seven Signed/.test((body.querySelector("#stuHead") || {}).textContent || ""), true);
+        eq("…not the list of students", !!body.querySelector("#tQuickId"), false);
       });
     });
     guardA("sharing with a linked co-teacher: written, but its reload failed", function(){
@@ -10493,9 +11074,11 @@
     var SW = window.EIAuth._internals.settleWithin;
     window.__pendingTests = window.__pendingTests || [];
     var t0 = Date.now();
-    var settled = SW(Promise.resolve("x"), 5000).then(function(won){
+    // A limit far above the check: t0 is taken while the page's long synchronous
+    // part is still running, and that time counts against it.
+    var settled = SW(Promise.resolve("x"), 60000).then(function(won){
       eq("settleWithin: a promise that settles first wins", won, true);
-      eq("…without waiting out the timer", Date.now() - t0 < 1000, true);
+      eq("…without waiting out the timer", Date.now() - t0 < 30000, true);
     });
     var failed = SW(Promise.reject(new Error("denied")), 5000).then(function(won){
       eq("settleWithin: a rejection counts as settled, and is not passed on", won, true);
@@ -11035,14 +11618,22 @@
       var realSet = window.setTimeout, realClear = window.clearTimeout, realPhonemes = C.phonemeAudio, realWords = C.wordAudio;
       var realAdd = document.addEventListener, listeners = [];
       var synth = window.speechSynthesis, stored = {};
+      var realNow = Date.now, realEvery = window.setInterval, realStop = window.clearInterval, born = realNow();
       Object.keys(localStorage).forEach(function(k){ stored[k] = localStorage.getItem(k); });
-      var t = { said: [], cancels: 0, results: [], finished: null };
+      var t = { said: [], cancels: 0, results: [], ms: [], finished: null };
       var mount = document.createElement("div");
       mount.id = "engineTest";
       document.body.appendChild(mount);
       window.setTimeout = function(fn, ms){ queue.push({ id: ++ids, at: clock + (ms || 0), fn: fn }); return ids; };
       window.clearTimeout = function(id){ queue = queue.filter(function(x){ return x.id !== id; }); };
       window.performance.now = function(){ return 1000 + clock; };
+      // For a test that listens: a mic hold is timed by Date.now, so it
+      // follows the fake clock, and the mic's poll never runs on its own.
+      if(cfg.fakeDate){
+        Date.now = function(){ return born + clock; };
+        window.setInterval = function(){ return 0; };
+        window.clearInterval = function(){};
+      }
       // No clips: and the real loader must not be asked first by this.
       // (A test that wants clips hands a stand-in in cfg.phonemes.)
       C.phonemeAudio = function(){ return cfg.phonemes || Promise.resolve(null); };
@@ -11088,11 +11679,13 @@
         localStorage.setItem("spellShuffle", "0");
         localStorage.setItem("matchShuffle", "0");
         localStorage.setItem("cardShuffle", "0");
-        localStorage.setItem("cardListen", "0");
+        localStorage.setItem("cardListen", cfg.listen ? "1" : "0");
+        // Anything else this test needs stored; put back with the rest.
+        if(cfg.before) cfg.before();
         cfg.mount = "engineTest";
         cfg.title = "test";
         cfg.listId = "test-fix-miss";
-        cfg.onResult = function(w, ok){ t.results.push(w + (ok ? "+" : "-")); };
+        cfg.onResult = function(w, ok, tries, o){ t.results.push(w + (ok ? "+" : "-")); t.ms.push(o && o.ms); };
         cfg.onFinish = function(s){ t.finished = s.right + "/" + s.total; };
         engine.start(cfg);
         if(!cfg.noStart) t.click("#btnStart");
@@ -11102,6 +11695,9 @@
       }finally{
         window.setTimeout = realSet;
         window.clearTimeout = realClear;
+        Date.now = realNow;
+        window.setInterval = realEvery;
+        window.clearInterval = realStop;
         delete window.performance.now;
         C.phonemeAudio = realPhonemes;
         C.wordAudio = realWords;
@@ -11116,7 +11712,8 @@
 
     // ---- Spell it: copy the word ----
     function type(t, value){ t.q("#uiInput").value = value; t.click("#btnCheck"); }
-    function missTwice(t){ type(t, "zz"); type(t, "zz"); }
+    // Two different answers: the same one twice at once is a double press.
+    function missTwice(t){ type(t, "zz"); type(t, "zy"); }
 
     engineTest("spell copy", window.SpellGame, { words: ["cat","dog","pig","sun"] }, function(t){
       var input = t.q("#uiInput");
@@ -11185,7 +11782,7 @@
     engineTest("spell copy, sound boxes", window.SpellGame, { words: ["coin","boy"], boxes: true }, function(t){
       function boxes(){ return Array.prototype.slice.call(t.q("#uiBoxes").querySelectorAll(".sbox")); }
       function fill(v){ boxes().forEach(function(b, i){ b.value = v[i] || ""; }); t.click("#btnCheck"); }
-      fill(["c","o","n"]); fill(["c","o","n"]);
+      fill(["c","o","n"]); fill(["c","o","m"]);
       t.eq("every box is empty, open and uncoloured", boxes().map(function(b){ return b.value + ":" + b.disabled + ":" + b.className; }).join(" "),
         ":false:sbox :false:sbox :false:sbox");
       t.eq("…the first has the focus", document.activeElement === boxes()[0], true);
@@ -11197,6 +11794,109 @@
       t.eq("a right copy", t.text("#uiMsg"), "Good. That's the word.");
       t.tick(900);
       t.eq("then the next word, reported once", t.text("#uiCount") + " " + t.log(), "2/2 coin-");
+    });
+
+    /* Enter in a sound box. The document's own Enter handler caught it,
+       checked the word and then moved the cursor off the red box, so the
+       correction typed next went nowhere (30 Dec review). */
+    engineTest("spell boxes after a miss", window.SpellGame, { words: ["luck","goal","coin"], boxes: true }, function(t){
+      function box(i){ return t.q("#sbox" + i); }
+      function on(){ return document.activeElement.id; }
+      function typeBox(i, v){ box(i).value = v; box(i).dispatchEvent(new Event("input", { bubbles: true })); }
+      function fill(a){ a.forEach(function(v, i){ box(i).value = v; }); t.click("#btnCheck"); }
+      typeBox(0, "l");
+      t.eq("a first try moves on a box, as before", on(), "sbox1");
+      typeBox(1, "u"); box(2).value = "xx"; box(2).focus();
+      var e = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+      box(2).dispatchEvent(e);
+      t.eq("Enter in a sound box is left to the form", e.defaultPrevented + " " + t.text("#uiMsg").split(" ")[0], "false One");
+      t.q("#spellForm").requestSubmit();      // what the browser does next
+      t.eq("…so the focus is on the red box, and stays there", on(), "sbox2");
+      typeBox(2, "ck"); t.click("#btnCheck");
+      t.eq("…and the correction is checked", t.log() + " " + t.text("#uiMsg").split("!")[0], "luck- Correct");
+      t.tick(1100);
+
+      fill(["c","oa","d"]);                    // g and l wrong, oa right
+      t.eq("two red boxes: the first has the focus", on(), "sbox0");
+      typeBox(0, "g");
+      t.eq("typing it goes past the green box", on(), "sbox2");
+      t.eq("…with what was there selected", box(2).selectionStart + "-" + box(2).selectionEnd, "0-1");
+      typeBox(2, "l");
+      t.eq("no box left to fix: the cursor stays", on(), "sbox2");
+      t.click("#btnCheck");
+      t.tick(1100);
+
+      fill(["k","oi","n"]);
+      typeBox(0, "c");
+      t.eq("only the first box red: it doesn't land in a full green one", on(), "sbox0");
+    });
+
+    // The box hint judges typing: moth typed "both" is a wrong letter, not a word to read slowly.
+    engineTest("spell box hint", window.SpellGame, { words: ["moth"], boxes: true }, function(t){
+      ["b","o","th"].forEach(function(v, i){ t.q("#sbox" + i).value = v; });
+      t.click("#btnCheck"); t.tick(700); t.click("#btnCheck");
+      t.eq("names the wrong sound", (t.q("#uiMsg").querySelector(".dxmsg") || {}).textContent, "Listen to the m sound");
+    });
+
+    /* One press, one try. A double press on Enter or Check, and a held
+       Enter, sent the same answer twice and showed the word to a student
+       who never got a second try. */
+    engineTest("spell double press", window.SpellGame, { words: ["cat","dog","pig"] }, function(t){
+      var input = t.q("#uiInput");
+      type(t, "zz"); type(t, "zz");
+      t.eq("the same answer twice at once is one try", t.log() + "|" + t.text("#uiMsg"), "|Not quite — listen again.");
+      t.q("#btnCheck").focus();               // a double click lands there
+      t.click("#btnCheck");
+      t.eq("…and the focus goes back to the answer", document.activeElement === input, true);
+      t.tick(699); type(t, "zz");
+      t.eq("still one try after 699 ms", t.log(), "");
+      t.tick(1); type(t, "zz");
+      t.eq("after 700 ms it is a second try", t.log(), "cat-");
+      type(t, "cat"); t.tick(900);
+
+      type(t, "zz"); type(t, "zy");
+      t.eq("a different answer counts at once", t.log(), "cat- dog-");
+      type(t, "dog"); t.tick(900);
+
+      input.value = "zz";
+      var e = new KeyboardEvent("keydown", { key: "Enter", repeat: true, bubbles: true, cancelable: true });
+      input.dispatchEvent(e);
+      t.eq("a held Enter never submits from the box", e.defaultPrevented, true);
+      document.activeElement.blur();
+      t.key("Enter", true);
+      t.eq("…nor from anywhere else", t.text("#uiMsg") + "|" + t.log(), "Listen, then type it.|cat- dog-");
+      t.key("Enter");
+      t.eq("a fresh press still checks", t.text("#uiMsg"), "Not quite — listen again.");
+    });
+
+    /* "Mr." is heard "mister". Typing that means the word was heard right:
+       no try used, nothing reported. The list's own config says which. */
+    var RED_SPELL = window.WordLists.byId("red-2-spell").config;
+    engineTest("spell mister and missus", window.SpellGame, { words: ["Mr.","Mrs."], longForms: RED_SPELL.longForms }, function(t){
+      var input = t.q("#uiInput"), SHORT = "That's the word. Now type the short way to write it.";
+      function state(){ return t.text("#uiMsg") + " | " + t.log(); }
+      type(t, "mister");
+      t.eq("mister is not a miss", state(), SHORT + " | ");
+      t.eq("…and is left selected to type over",
+        (document.activeElement === input) + " " + input.selectionStart + "-" + input.selectionEnd, "true 0-6");
+      type(t, "Mister"); type(t, "mister");
+      type(t, "mr");
+      t.eq("…so the short way is still a first try", t.log(), "Mr.+");
+      t.tick(1100);
+      ["missus", "Misses", "missis "].forEach(function(v){
+        type(t, v);
+        t.eq(v + " is not a miss either", state(), SHORT + " | Mr.+");
+      });
+      type(t, "mister");
+      t.eq("mister is no long way to write Mrs.", t.text("#uiMsg"), "Not quite — listen again.");
+      type(t, "misses");
+      t.eq("a long form after a miss uses no second try", state(), SHORT + " | Mr.+");
+      type(t, "zz");
+      t.eq("…so the next wrong one is the second miss", t.log(), "Mr.+ Mrs.-");
+      type(t, "missus");
+      t.eq("and while copying it says the same", t.text("#uiMsg"), SHORT);
+      type(t, "Mrs.");
+      t.eq("the short way finishes the copy", t.text("#uiMsg"), "Good. That's the word.");
     });
 
     // ---- Match it: click the gold word ----
@@ -11294,6 +11994,114 @@
       t.eq("…and waits again on a miss", t.shown("#btnNext"), true);
     });
 
+    // ---- Split it: nothing marked, and no timer after the turn ----
+    engineTest("split it, nothing marked", window.CardGame, { words: ["nap·kin","cat"], split: true }, function(t){
+      function front(){ return t.text("#uiFrontNote"); }
+      var ASK = "Click between the letters first.";
+      t.click("#btnFlip");
+      t.eq("Check with nothing marked asks for a split", front(), ASK);
+      t.eq("…and scores and reports nothing", t.log() + "|" + t.q("#flipCard").className + "|" + t.text("#uiScore"), "|flip|0");
+      t.click('#uiWord [data-gap="3"]');
+      t.eq("the next click on a gap puts the note back", front(), "Then check the split.");
+      t.click('#uiWord [data-gap="3"]');
+      document.activeElement.blur();
+      t.key("Enter");
+      t.eq("taken out again, Enter asks too", front() + " " + t.log(), ASK + " ");
+      t.click('#uiWord [data-gap="3"]');
+      t.click("#btnFlip");
+      t.eq("with the split marked it is checked", t.log(), "napkin+");
+      t.click("#btnNext");
+      t.eq("a double click on Check doesn't pass the answer", t.text("#uiCount"), "1/2");
+      t.tick(600); t.click("#btnNext");
+      t.click("#btnFlip");
+      t.eq("a one-part word's right answer is still no splits", t.log(), "napkin+ cat+");
+    });
+    engineTest("split it waits", window.CardGame, { words: ["nap·kin","fan·tas·tic","pub·lic"], split: true }, function(t){
+      function at(){ return t.text("#uiCount"); }
+      function check(gaps){ gaps.forEach(function(g){ t.click('#uiWord [data-gap="' + g + '"]'); }); t.click("#btnFlip"); }
+      check([3]);
+      t.eq("a right split shows Next", t.shown("#btnNext") + " " + t.text("#btnNext"), "true Next ▸Enter");
+      t.eq("…with the card green", t.q("#flipCard").className, "flip flipped rated-yes");
+      t.key(" "); t.key("Enter");
+      t.eq("a press at once doesn't pass it", at(), "1/3");
+      t.tick(60000);
+      t.eq("no timer moves on", at(), "1/3");
+      t.key("Enter", true);
+      t.eq("a held key doesn't go on", at(), "1/3");
+      t.key("Enter");
+      t.eq("Enter goes on, to a fresh card", at() + " " + t.shown("#btnNext") + " " + t.shown("#btnFlip"), "2/3 false true");
+
+      check([1]);
+      t.eq("no Next while the miss is held", t.shown("#btnNext"), false);
+      t.tick(2000);
+      t.eq("turned: Next, and the red edge", t.shown("#btnNext") + " " + t.q("#flipCard").className, "true flip flipped rated-no held");
+      t.key("Enter");
+      t.eq("a press meant to turn it doesn't move past", at(), "2/3");
+      t.tick(60000);
+      t.eq("no timer after a miss either", at(), "2/3");
+      t.key(" ");
+      t.eq("Space goes on", at(), "3/3");
+
+      check([3]);
+      t.click("#btnQuit");
+      t.eq("End practice while waiting counts the word once",
+        t.finished + " " + t.log(), "2/3 napkin+ fantastic- public+");
+    });
+
+    /* Split it has no Got it or Not yet for the mic to point at, so no
+       Listen: a "Listen: On" left by the cards started the mic there. And on
+       the cards a remembered Listen must still record for Hear yourself,
+       without ever asking a student who never turned it on. */
+    function withMic(cfg, body){
+      var realListen = window.EIListen, realRec = C.selfRecorder;
+      var mic = { listens: 0, recorders: 0, enables: 0, starts: 0, armed: false, ready: null };
+      window.EIListen = { available: function(){ return true; }, start: function(){ mic.listens++; return true; },
+        stop: function(){}, hold: function(){}, clear: function(){}, onTranscript: function(){}, onError: function(){} };
+      C.selfRecorder = function(){
+        mic.recorders++;
+        return {
+          // Answers when the test says so, as getUserMedia does.
+          enable: function(){ mic.enables++; return { then: function(fn){ mic.ready = function(){ mic.armed = true; fn(true); }; } }; },
+          available: function(){ return mic.armed; },
+          start: function(){ mic.starts++; mic.recording = true; },
+          stop: function(){ return { then: function(){} }; },
+          drop: function(){ mic.recording = false; }, release: function(){}, play: function(){}
+        };
+      };
+      try{ engineTest(cfg.name, window.CardGame, cfg, function(t){ body(t, mic); }); }
+      finally{ window.EIListen = realListen; C.selfRecorder = realRec; }
+    }
+    withMic({ name: "split it, Listen left on", words: ["nap·kin"], split: true, listen: true }, function(t, mic){
+      t.eq("Split it offers no Listen", t.shown("#btnListen"), false);
+      t.eq("…and starts no mic and makes no recorder", mic.listens + " " + mic.recorders + " " + mic.enables, "0 0 0");
+      t.eq("…leaving the cards' setting alone", localStorage.getItem("cardListen"), "1");
+    });
+    withMic({ name: "cards, Listen left on", words: ["cat","dog","pig"], listen: true }, function(t, mic){
+      t.eq("a round with Listen on enables the recorder", mic.enables, 1);
+      t.eq("…which records nothing until it is ready", mic.starts, 0);
+      mic.ready();
+      t.eq("…and then records the card that is up", mic.starts, 1);
+      t.click("#btnFlip"); t.click("#btnGot"); t.tick(900);
+      t.eq("with Listen on, the next card waits for the word to be read", t.text("#uiCount"), "1/3");
+      // The stand-in voice never says it ended; the speaker gives up at 1.47 s.
+      t.tick(700);
+      t.eq("the next card is recorded as any card is", mic.starts, 2);
+    });
+    withMic({ name: "cards, recorder ready late", words: ["cat","dog"], listen: true }, function(t, mic){
+      t.click("#btnFlip");
+      mic.ready();
+      t.eq("ready after the flip: that card isn't recorded", mic.starts, 0);
+    });
+    withMic({ name: "cards, ended face down", words: ["cat","dog"], listen: true }, function(t, mic){
+      mic.ready();
+      t.eq("the card up is being recorded", mic.recording, true);
+      t.click("#btnQuit");
+      t.eq("End practice stops the recorder", mic.recording, false);
+    });
+    withMic({ name: "cards, Listen off", words: ["cat","dog"] }, function(t, mic){
+      t.eq("a student who never turned Listen on is asked for nothing", mic.enables + " " + mic.listens, "0 0");
+    });
+
     // ---- the deck is stored mid-round, before any end screen ----
     function stored(kind){
       var C = window.GameCore, s = C.comebackStore(C.comebackKey(kind, "test-fix-miss")).read();
@@ -11325,6 +12133,38 @@
       var second = t.text("#uiWord");
       t.click("#btnSkip");
       t.eq("…and Skip, the first still counted once", stored("blend").split(",").sort().join(), [first + " 1", second + " 1"].sort().join());
+    });
+
+    /* A double click on Skip skipped two words, and the second went on the
+       record as a miss though nobody had seen it. (Blend it's Skip is in
+       tools/boot-check.html: its Start waits for the sounds to load.) */
+    function skipClick(t, n){ t.q("#btnSkip").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: n })); }
+    [["spell", window.SpellGame], ["match", window.MatchGame], ["cards", window.CardGame],
+     ["say", window.BlendGame, { selfCheck: true, speak: false }]].forEach(function(e){
+      var cfg = { words: ["cat","dog","pig","sun","bed","hat"] };
+      for(var k in e[2] || {}) cfg[k] = e[2][k];
+      engineTest(e[0] + " double click on Skip", e[1], cfg, function(t){
+        function now(){ return t.text("#uiCount") + " " + t.results.length; }
+        skipClick(t, 1); skipClick(t, 2); skipClick(t, 3);
+        t.eq("one double click skips one word", now(), "2/6 1");
+        skipClick(t, 1);
+        t.eq("the next single click skips", now(), "3/6 2");
+        t.click("#btnSkip");                  // a key or a script: detail 0
+        t.eq("so does a press of the button by key", now(), "4/6 3");
+        var held = new KeyboardEvent("keydown", { key: "Enter", repeat: true, bubbles: true, cancelable: true });
+        t.q("#btnSkip").dispatchEvent(held);
+        t.eq("a held Enter doesn't press it again", held.defaultPrevented, true);
+      });
+    });
+
+    // End practice before anything was tried: no "0 of 0 words (0%)".
+    [["spell", window.SpellGame], ["match", window.MatchGame], ["cards", window.CardGame]].forEach(function(e){
+      engineTest(e[0] + " ended on the first word", e[1], { words: ["cat","dog","pig"] }, function(t){
+        t.click("#btnQuit");
+        t.eq("no summary line", t.q("#s-end").classList.contains("on") + " |" + t.text("#uiSummary") + "|", "true ||");
+        t.click("#btnAgain"); t.click("#btnSkip"); t.click("#btnQuit");
+        t.eq("a tried word still gets one", / 0 of 1 words/.test(t.text("#uiSummary")), true);
+      });
     });
 
     // ---- Match it: a partner turn counts for the student and nowhere else ----
@@ -11418,6 +12258,36 @@
       t.eq("…and stores nothing", stored("match"), "");
     });
 
+    /* "Words you missed" on a red list: six words that are mostly sound-alikes
+       leave only one of each group to choose from, so three tiles showed. */
+    var ALIKE = [["to","two"],["there","their","they're"],["your","you're"]];
+    var SOUNDS = ["to","two","there","their","they're","your"];
+    engineTest("match sound-alike pile", window.MatchGame,
+      { words: SOUNDS.concat(["you're","cat","dog","pig","sun","hat"]), homophones: ALIKE, noStart: true,
+        before: function(){
+          var C = window.GameCore, pile = {};
+          SOUNDS.forEach(function(w){ pile[w] = { n: 1, t: 1 }; });
+          localStorage.setItem(C.comebackKey("match", "test-fix-miss"), JSON.stringify({ v: 1, words: pile }));
+        } }, function(t){
+      var G = window.MatchGame._internals;
+      t.click("#btnComeback");
+      t.eq("the round is the six missed words", t.text("#uiCount"), "1/6");
+      var short = [], alike = [];
+      for(var i = 0; i < 6; i++){
+        var tiles = Array.prototype.map.call(t.q("#uiTiles").querySelectorAll(".tile"), function(b){ return b.dataset.word; });
+        if(tiles.length !== 6) short.push(tiles.join(" "));
+        var seen = [];
+        tiles.forEach(function(w){
+          var a = G.soundAlikes(w, ALIKE);
+          if(a.some(function(x){ return seen.indexOf(x) !== -1; })) alike.push(tiles.join(" "));
+          seen = seen.concat(a);
+        });
+        t.click("#btnSkip");
+      }
+      t.eq("every word gets six tiles", short.join(" / "), "");
+      t.eq("…never two that sound the same", alike.join(" / "), "");
+    });
+
     engineTest("match without pairs", window.MatchGame, { words: PW }, function(t){
       t.eq("no pairs, no extra turns", t.text("#uiCount"), "1/6");
       t.eq("…and only list words on the tiles",
@@ -11484,6 +12354,23 @@
       t.eq("a miss shows no Next", t.shown("#btnNext") + " " + t.text("#uiBackHint"), "false That one comes back. Say it once more.");
       t.tick(1600);
       t.eq("…and moves on by itself, as before", t.text("#uiCount"), "2/8");
+    });
+    // The card's own two seconds are not the student's time.
+    engineTest("cards speed round, timing", window.CardGame, { words: EIGHT, mastered: EIGHT, noStart: true }, function(t){
+      var slow = { n: 5, r: 5, s: 5, box: 5, lat: 4500 };
+      t.click("#btnSpeed");
+      t.tick(2000);
+      t.eq("the card turns itself, and is not fast",
+        t.q("#flipCard").classList.contains("flipped") + " " + t.q("#uiFast").hidden, "true true");
+      t.click("#btnGot");
+      var s = window.Adaptive.updateStat(slow, true, Date.now(), t.ms[0]);
+      t.eq("Got it on it counts right and leaves the word's average", [s.n, s.r, s.s, s.lat].join(), "6,6,6,4500");
+      t.tick(900); t.tick(1000); t.click("#btnFlip");
+      t.eq("the student's own flip before the timer can be fast", t.q("#uiFast").hidden, false);
+      t.click("#btnGot");
+      t.eq("…and is timed", t.ms[1], 1000);
+      t.tick(900); t.click("#btnQuit");
+      t.eq("only that one counts as fast", t.text("#uiFFast"), "1 of 2");
     });
     // Listen is off in these, and the stand-in voice talks until told not to.
     if(window.speechSynthesis) engineTest("cards speed round, voice", window.CardGame, { words: EIGHT, mastered: EIGHT, noStart: true }, function(t){
@@ -11603,15 +12490,26 @@
         t.tick(3000);
         t.eq("…and the card stays while it is read", t.text("#uiCount"), "1/2");
         talking = false;
-        t.tick(300);
-        t.eq("…moving on when the voice stops", t.text("#uiCount"), "2/2");
+        t.tick(30000);
+        t.eq("…and after it: a checked split waits for Next", t.text("#uiCount"), "1/2");
+        t.click("#btnNext");
+        t.eq("Next goes on", t.text("#uiCount"), "2/2");
+        talking = true;
+        t.click("#btnFlip");            // one part: no splits is right
+        t.tick(600);
+        var cancels = t.cancels;
+        t.click("#btnNext");
+        t.eq("Next stops a read that is still going",
+          (t.cancels > cancels) + " " + t.q("#s-end").classList.contains("on"), "true true");
       }finally{ delete window.speechSynthesis.speaking; }
     });
     engineTest("split it meaning", window.CardGame,
       { words: ["nap·kin"], split: true, meanings: { napkin: "you wipe your mouth with it" } }, function(t){
       t.eq("none before the check", empty(t), "true|");
+      t.click('#uiWord [data-gap="3"]');
       t.click("#btnFlip");
-      t.eq("…or after it: Split it moves on by a timer", empty(t), "true|");
+      t.eq("…or after it: Split it is about where the word breaks",
+        t.q("#flipCard").classList.contains("flipped") + " " + empty(t), "true true|");
     });
 
     if(window.speechSynthesis) engineTest("match meaning", window.MatchGame,
@@ -11641,12 +12539,20 @@
       t.eq("Skip takes it away", empty(t), "true|");
     });
 
+    if(window.speechSynthesis) engineTest("spell Mr. and Mrs.", window.SpellGame,
+      { words: ["Mr.","Mrs."], sentences: window.WordLists.byId("red-2-spell").config.sentences }, function(t){
+      t.eq("Mr. is said with its sentence", t.said.join("|"), "Mr.|Mr. Lopez teaches math.|Mr.");
+      t.said.length = 0;
+      type(t, "Mr");
+      t.tick(5000);
+      t.eq("so is Mrs.", t.said.join("|"), "Mrs.|Mrs. Chen coaches the team.|Mrs.");
+    });
     if(window.speechSynthesis) engineTest("spell meaning", window.SpellGame,
       { words: ["cat","dog","pig"], meanings: { cat: "a pet that purrs", dog: "my dog barks" } }, function(t){
       t.eq("none before a try", empty(t), "true|");
       type(t, "zz");
       t.eq("none after the first miss", empty(t), "true|");
-      type(t, "zz");
+      type(t, "zy");
       t.eq("after the second miss, with the word showing", seen(t), "a pet that purrs");
       t.eq("…directly under it", t.q("#uiWord").nextElementSibling.id, "uiMeaning");
       type(t, "cot");
@@ -11668,8 +12574,8 @@
     });
     if(window.speechSynthesis) engineTest("spell meaning, sound boxes", window.SpellGame,
       { words: ["coin"], boxes: true, meanings: { coin: "round metal money" } }, function(t){
-      function miss(){ t.q("#sbox0").value = "z"; t.click("#btnCheck"); }
-      miss(); miss();
+      function miss(v){ t.q("#sbox0").value = v; t.click("#btnCheck"); }
+      miss("z"); miss("y");
       t.eq("the meaning is there with boxes too", seen(t), "round metal money");
       t.q("#sbox0").value = "c";
       t.q("#sbox1").value = "o";
@@ -11677,6 +12583,257 @@
       takesFocus(t);
       hear(t);
       t.eq("the focus goes back to the box they were in, not the first empty one", document.activeElement.id, "sbox1");
+    });
+
+    /* ---- Say it and Blend it while they listen ----
+       A stand-in recogniser, recorder and clip player that answer at once,
+       on the harness's fake clock. */
+    function syncThen(v){
+      return { then: function(f){ var r = f(v); return r && r.then ? r : syncThen(r); } };
+    }
+    function clipsStub(count){
+      return { then: function(f){ f({
+        play: function(){ if(count) count.n++; return syncThen(true); },
+        estimate: function(){ return 100; }, cancel: function(){} }); } };
+    }
+    // The recorder as the engine sees it. enable() answers when the test says.
+    function recorderStub(){
+      var r = { armed: false, recording: false, clips: 0, done: null, nothing: false, plays: 0 };
+      r.ready = function(){ r.armed = true; };
+      function now(v){ return { then: function(f){ f(v); } }; }
+      r.api = {
+        enable: function(){ return { then: function(f){ r.ready = function(){ r.armed = true; f(true); }; } }; },
+        available: function(){ return r.armed; },
+        start: function(){ if(r.armed) r.recording = true; },
+        stop: function(){ if(r.recording && !r.nothing) r.clips++; r.recording = false; return now(!r.nothing && r.clips > 0); },
+        drop: function(){ r.recording = false; r.clips = 0; var d = r.done; r.done = null; if(d) d(false); },
+        play: function(){ r.plays++; return { then: function(f){ r.done = f; } }; },
+        release: function(){}
+      };
+      r.end = function(){ var d = r.done; r.done = null; if(d) d(true); };
+      return r;
+    }
+    function micTest(name, engine, cfg, body){
+      var C = window.GameCore, realSR = window.SpeechRecognition, realWK = window.webkitSpeechRecognition;
+      var realRecorder = C.selfRecorder, devices = navigator.mediaDevices, realMedia = devices && devices.getUserMedia;
+      var recs = [], recorder = recorderStub(), hidden = false;
+      // The engines' leave-the-page handlers come off with the test: they
+      // look for screens that are gone by then.
+      var realOn = window.addEventListener, onWindow = [];
+      window.addEventListener = function(type, fn){
+        onWindow.push([type, fn]);
+        return realOn.apply(window, arguments);
+      };
+      function FakeSR(){ this.on = false; this.got = []; recs.push(this); }
+      FakeSR.prototype.start = function(){ this.on = true; };
+      FakeSR.prototype.abort = function(){ this.on = false; };
+      var mic = {
+        recorder: recorder,
+        live: function(){
+          for(var i = recs.length - 1; i >= 0; i--) if(recs[i].on && recs[i].onresult) return recs[i];
+          return null;
+        },
+        hear: function(text){
+          var r = mic.live();
+          if(!r) return false;
+          var res = [{ transcript: text, confidence: 0.9 }];
+          res.isFinal = true;
+          r.got.push(res);
+          r.onresult({ resultIndex: r.got.length - 1, results: r.got });
+          return true;
+        },
+        hide: function(on){ hidden = on; document.dispatchEvent(new Event("visibilitychange")); }
+      };
+      window.SpeechRecognition = window.webkitSpeechRecognition = FakeSR;
+      C.selfRecorder = function(){ return recorder.api; };
+      // The mic check asks for a stream; it is never answered here.
+      if(devices) devices.getUserMedia = function(){ return { then: function(){ return { catch: function(){} }; } }; };
+      Object.defineProperty(document, "hidden", { configurable: true, get: function(){ return hidden; } });
+      cfg.fakeDate = true;
+      try{
+        localStorage.setItem("blendShuffle", "0");
+        localStorage.setItem("blendVoice", "0");
+        engineTest(name, engine, cfg, function(t){
+          if(!cfg.selfCheck){ t.q("#btnPlay").disabled = false; t.click("#btnPlay"); }
+          // Ending the round stops the mic loop, so nothing outlives the test.
+          try{ body(t, mic); }
+          finally{ if(t.q("#s-play").classList.contains("on")) t.click("#btnQuit"); }
+        });
+      }finally{
+        delete document.hidden;
+        window.addEventListener = realOn;
+        onWindow.forEach(function(l){ window.removeEventListener(l[0], l[1]); });
+        if(devices) devices.getUserMedia = realMedia;
+        C.selfRecorder = realRecorder;
+        window.SpeechRecognition = realSR;
+        window.webkitSpeechRecognition = realWK;
+      }
+    }
+    function withWords(id, words){
+      var cfg = {}, from = window.WordLists.byId(id).config;
+      for(var k in from) cfg[k] = from[k];
+      cfg.words = words;
+      return cfg;
+    }
+    // Two wrong reads, to the reveal. 900 ms opens the retry.
+    function missWord(t, mic, wrong){
+      t.tick(500); mic.hear(wrong); t.tick(900); mic.hear(wrong);
+    }
+
+    // The list's own config: the engine used to blame a "blend" it never taught.
+    micTest("say oi/oy hint", window.BlendGame, withWords("oi-oy-read", ["coil","soil","moist","royal","void"]), function(t, mic){
+      [["coil","call","oi"],["soil","sail","oi"],["moist","must","oi"],["royal","real","oy"],["void","vied","oi"]].forEach(function(e){
+        missWord(t, mic, e[1]);
+        t.eq(e[0] + " read as " + e[1], (t.q("#uiMic").querySelector(".dxmsg") || {}).textContent, "The " + e[2] + " sound is the key");
+        t.tick(900);
+        t.click("#btnSkip");
+        t.tick(10000);
+      });
+    });
+
+    micTest("say hear yourself", window.BlendGame, { words: ["crop","flub","clam"] }, function(t, mic){
+      var r = mic.recorder;
+      r.ready();   // the stream arrives after the first word is up
+      t.eq("the first word of a page load is recorded", r.recording, true);
+      t.tick(500); mic.hear("banana");
+      t.eq("a first miss offers the recording", t.shown("#btnSelf"), true);
+      t.tick(900);
+      t.eq("the retry is recorded too", r.recording, true);
+      t.tick(500);
+      t.click("#btnSelf");
+      t.eq("no listening while it plays", !!mic.live(), false);
+      t.eq("…and the status says why", t.text("#uiMicState"), "Mic paused while you listen…");
+      t.tick(9000);
+      t.eq("…however long it runs", !!mic.live(), false);
+      r.end();
+      t.tick(3000);   // the word is read after it, then the mic comes back
+      t.eq("the word is read after the recording", t.said[t.said.length - 1], "crop");
+      t.eq("…and then it listens again", !!mic.live(), true);
+      r.nothing = true;
+      mic.hear("banana");
+      t.eq("a retry that records nothing keeps the button", t.shown("#btnSelf"), true);
+      t.tick(8000);
+      var plays = r.plays;
+      t.click("#btnSelf");
+      t.eq("…and it still plays", r.plays, plays + 1);
+      t.tick(20000);
+      t.eq("a playback that never ends is not waited on for ever", t.q("#btnSelf").disabled, false);
+      t.click("#btnSkip");   // the say-back has moved on by now; this is the next word
+      t.click("#btnQuit");
+      t.click("#btnAgain");
+      t.tick(500); mic.hear("banana");
+      r.nothing = false; t.tick(900); mic.hear("banana"); t.tick(900);
+      t.click("#btnSelf");
+      var said = t.said.length;
+      t.click("#btnSkip");
+      t.eq("a new card stops the recording", t.q("#btnSelf").disabled + " " + r.clips, "false 0");
+      t.eq("…without reading the old word over it", t.said.length, said);
+      t.tick(10000);
+      t.eq("…and listening is back", !!mic.live(), true);
+      t.click("#btnQuit");
+      t.eq("End practice drops the recording", r.recording, false);
+    });
+
+    micTest("say hidden tab", window.BlendGame, { words: ["crop","flub","clam"] }, function(t, mic){
+      t.tick(500);
+      t.eq("listening", !!mic.live(), true);
+      mic.hide(true);
+      t.eq("another tab: not listening", !!mic.live(), false);
+      t.tick(30000);
+      t.eq("…however long", !!mic.live(), false);
+      mic.hide(false);
+      t.tick(500);
+      t.eq("back: listening again", !!mic.live(), true);
+      t.click("#btnMic");
+      mic.hide(true); mic.hide(false); t.tick(1000);
+      t.eq("a mic the student turned off stays off", !!mic.live(), false);
+      t.click("#btnMic");
+      missWord(t, mic, "banana");
+      t.tick(900);
+      mic.hide(true);
+      t.tick(30000);
+      t.eq("the say-back clock stops too", t.text("#uiCount"), "1/3");
+      mic.hide(false);
+      t.tick(9900);
+      t.eq("…and starts again in full", t.text("#uiCount"), "1/3");
+      t.tick(1300);
+      t.eq("…then moves on", t.text("#uiCount"), "2/3");
+    });
+
+    micTest("say say-back clock", window.BlendGame,
+      { words: ["crop","flub","clam"], phonemes: clipsStub() }, function(t, mic){
+      mic.recorder.ready();
+      missWord(t, mic, "banana");
+      t.tick(8000);
+      t.click("#btnHear");
+      t.tick(8000);
+      t.eq("Hear it starts the ten seconds again", t.text("#uiCount"), "1/3");
+      mic.hear("banana");
+      t.tick(8000);
+      t.eq("so does a wrong say-back", t.text("#uiCount"), "1/3");
+      t.click("#uiWord [data-tap]");
+      t.tick(8000);
+      t.eq("so does a tapped sound", t.text("#uiCount"), "1/3");
+      t.click("#btnSelf");
+      t.tick(8000);
+      mic.recorder.end();
+      t.tick(8000);
+      t.eq("so does Hear yourself, from the end of the recording", t.text("#uiCount"), "1/3");
+      t.tick(2000);
+      t.eq("left alone, it still moves on", t.text("#uiMic"), "Let's move on.");
+    });
+
+    micTest("say ending on word 1", window.BlendGame, { words: ["crop","flub"] }, function(t){
+      t.click("#btnQuit");
+      t.eq("is not a mic problem", t.text("#uiTitle") + "|" + t.text("#uiSummary"), "Good practice!|");
+    });
+    micTest("say mic down", window.BlendGame, { words: ["crop","flub"] }, function(t, mic){
+      t.tick(500);
+      mic.live().onerror({ error: "not-allowed" });
+      t.click("#btnSkip");
+      t.click("#btnQuit");
+      t.eq("a word the mic lost still says so", t.text("#uiTitle"), "Mic problem");
+    });
+
+    micTest("blend it listening", window.BlendItGame,
+      { words: ["cat","dog"], phonemes: clipsStub() }, function(t, mic){
+      t.tick(1000);
+      t.eq("listening", !!mic.live(), true);
+      mic.hide(true);
+      t.tick(30000);
+      t.eq("another tab: not listening", !!mic.live(), false);
+      mic.hide(false);
+      t.tick(1000);
+      t.eq("back: listening again", !!mic.live(), true);
+      t.click("#btnQuit");
+      t.eq("ending on word 1 is not a mic problem", t.text("#uiTitle") + "|" + t.text("#uiSummary"), "Good practice!|");
+    });
+
+    // One minute's Skip too: a double click, or a held Space, is one word.
+    micTest("one minute skip", window.FluencyGame, { words: ["cat","dog","pig","sun"] }, function(t){
+      function click(n){ t.q("#btnSkip").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: n })); }
+      click(1); click(2);
+      t.eq("one double click skips one word", t.text("#uiWrong"), "1");
+      if(document.activeElement) document.activeElement.blur();   // Space on the page, not on a button
+      t.key(" "); t.key(" ", true); t.key(" ", true);
+      t.eq("a held Space skips one word", t.text("#uiWrong"), "2");
+      t.click("#btnDone");
+    });
+
+    var plays = { n: 0 };
+    micTest("blend it H", window.BlendItGame,
+      { words: ["vab","rup"], selfCheck: true, speak: false, phonemes: clipsStub(plays) }, function(t){
+      t.eq("after the sounds, Check has the focus", document.activeElement === t.q("#btnCheck"), true);
+      var before = plays.n;
+      t.key("h");
+      t.eq("H plays the sounds again from there", plays.n - before, 1);
+      t.q("#btnHear").focus();
+      t.click("#btnHear");
+      t.eq("after Sounds again the focus is back on Check, so Space checks", document.activeElement === t.q("#btnCheck"), true);
+      before = plays.n;
+      t.q("#btnSkip").focus();
+      t.key("h");
+      t.eq("H works from any button", plays.n - before, 1);
     });
   })();
 
@@ -11788,6 +12945,18 @@
       eq("the student's page: the same line", body.querySelector(".seqRow.now .seqLine").textContent,
          "Say it: 14 of 20 solid, 3 hard words set aside. 1 more to finish (18 of 20).");
       eq("the row carries the flag", T.flagFor(T.studentByUid("u1")).rule, "stuck-say");
+      // "Listen to them read these": the words and Read it right are on All practice data.
+      var sub = document.createElement("p"); sub.id = "tSub"; document.body.appendChild(sub);
+      T.reset(); feed({ students: [kid("u1", { stats: merge(solid(SAY, 0, 14), hard(SAY, 14, 3)) })], assignments: { u1: merge({ plan: PLAN }, stamp) } });
+      T.renderRoster();
+      body.querySelector("tr.clickable").click();
+      eq("opening a row stuck on Say it goes to All practice data",
+         body.querySelector("#stab-data").getAttribute("aria-selected") + " " + body.querySelector("#stuPanel-data").hidden, "true false");
+      T.reset(); feed({ students: [kid("u2")], assignments: { u2: merge({ lists: [CARDS] }, stamp) } });
+      T.renderRoster();
+      body.querySelector("tr.clickable").click();
+      eq("…and any other row still opens on Word lists", body.querySelector("#stab-lists").getAttribute("aria-selected"), "true");
+      sub.remove();
     });
 
     guard("Say it words to check", function(){
@@ -12047,6 +13216,40 @@
     }catch(e){
       results.push({ pass:false, desc: "the device's copy — threw", detail: String(e && e.stack || e) });
     }finally{ I._feed({}); }
+
+    // ---- another tab of the same student has written the mirror ----
+    var OT = "eiStats:tab-uid", L3 = "red-1-say", realTeacher = window.EIAuth.isTeacher;
+    function K3(w){ return L3 + "|" + w; }
+    function words(o){ var out = {}, w; for(w in o) out[K3(w)] = st.apply(null, o[w]); return out; }
+    // Fires the page's own listener, as the browser does for another tab's write.
+    function otherWrote(text, key){ window.dispatchEvent(new StorageEvent("storage", { key: key || OT, newValue: text })); }
+    var theirs = JSON.stringify({ words: words({ bat: [6,6,200], cat: [3,3,300], hat: [5,5,400], map: [1,1,50], rat: [1,1,900] }) });
+    function myStats(){ return words({ bat: [1,1,100], cat: [3,2,300], hat: [2,2,500], rat: [2,2,100] }); }
+    function tabNs(){ var a = window.EIStore.allStats(); return ["bat","cat","hat","map","rat"].map(function(w){ return a[K3(w)] ? a[K3(w)].n + ":" + a[K3(w)].r : "-"; }).join(" "); }
+    try{
+      var dk = {}; dk[K3("cat")] = true;
+      I._feed({ uid: "tab-uid", stats: myStats(), dirty: dk });
+      otherWrote(theirs);
+      eq("another tab's records that are ahead are taken (more answers, no older); a tie, an older one and fewer answers are not",
+         tabNs(), "6:6 3:2 2:2 1:1 2:2");
+      eq("…without marking anything to send: only what this tab changed goes out", keys(I.payload().words), K3("cat"));
+      window.EIStore.record(L3, "bat", true);
+      eq("an answer here then builds on the newer record", window.EIStore.allStats()[K3("bat")].n, 7);
+      eq("…and the mirror this tab writes whole keeps the other tab's records",
+         (function(){ var m = JSON.parse(localStorage.getItem(OT)); return m.words[K3("bat")].n + " " + m.words[K3("map")].n; })(), "7 1");
+
+      function untouched(o){ I._feed(o); otherWrote(o.text === undefined ? theirs : o.text, o.key); return tabNs(); }
+      var BEFORE = "1:1 3:2 2:2 - 2:2";
+      eq("a page whose load failed takes nothing (rule 1)", untouched({ uid: "tab-uid", stats: myStats(), loadFailed: true }), BEFORE);
+      eq("…nor a preview", untouched({ uid: "tab-uid", stats: myStats(), preview: { id: "u", name: "A" } }), BEFORE);
+      window.EIAuth.isTeacher = function(){ return true; };
+      eq("…nor teacher view, which saves nothing", untouched({ uid: "tab-uid", stats: myStats() }), BEFORE);
+      window.EIAuth.isTeacher = realTeacher;
+      eq("a removed copy (a sign-out, a reset) takes nothing away", untouched({ uid: "tab-uid", stats: myStats(), text: null }), BEFORE);
+      eq("another student's copy is never read", untouched({ uid: "tab-uid", stats: myStats(), key: "eiStats:other-uid" }), BEFORE);
+    }catch(e){
+      results.push({ pass:false, desc: "another tab's mirror — threw", detail: String(e && e.stack || e) });
+    }finally{ window.EIAuth.isTeacher = realTeacher; localStorage.removeItem(OT); I._feed({}); }
 
     // ---- when a word stops being unsent ----
     var MIRROR2 = "eiStats:ack-uid", L2 = "red-1-say";
@@ -12467,6 +13670,134 @@
     });
   })();
 
+  /* ---- "Hear yourself": the recorder itself (game-core.js) ----
+     The microphone, MediaRecorder and the audio element are stand-ins. */
+  (function(){
+    window.__afterTests = window.__afterTests || [];
+    window.__afterTests.push(function(){
+      var C = window.GameCore, devices = navigator.mediaDevices;
+      var realMR = window.MediaRecorder, realAudio = window.Audio, realMedia = devices && devices.getUserMedia;
+      var realMake = URL.createObjectURL, realRevoke = URL.revokeObjectURL, realNow = Date.now, clock = 0;
+      var made = 0, revoked = 0, sound = "x", recorders = [], audio = null, length = 14;
+      function restore(){
+        window.MediaRecorder = realMR; window.Audio = realAudio; if(devices) devices.getUserMedia = realMedia;
+        URL.createObjectURL = realMake; URL.revokeObjectURL = realRevoke; Date.now = realNow;
+      }
+      window.MediaRecorder = function(){
+        var me = this;
+        recorders.push(me);
+        me.state = "inactive";
+        me.start = function(){ me.state = "recording"; };
+        me.stop = function(){
+          me.state = "inactive";
+          var data = new Blob([sound]);
+          setTimeout(function(){ if(me.ondataavailable) me.ondataavailable({ data: data }); if(me.onstop) me.onstop(); }, 0);
+        };
+      };
+      window.Audio = function(){
+        var me = audio = this;
+        me.paused = true; me.currentTime = 0;
+        me.play = function(){ me.paused = false; me.currentTime = 0; me.duration = length; if(me.onloadedmetadata) me.onloadedmetadata(); return Promise.resolve(); };
+        me.pause = function(){ me.paused = true; };
+      };
+      if(devices) devices.getUserMedia = function(){ return Promise.resolve({ getTracks: function(){ return []; } }); };
+      URL.createObjectURL = function(){ return "blob:" + (++made); };
+      URL.revokeObjectURL = function(){ revoked++; };
+      Date.now = function(){ return clock; };
+      var r = C.selfRecorder(), ended = [];
+      if(!r){ restore(); return; }
+      return r.enable().then(function(){
+        r.start(); clock += 14000;
+        return r.stop();
+      }).then(function(ok){
+        eq("recorder: a recording with sound in it can be played", ok + " " + made, "true 1");
+        r.start(); sound = "";
+        return r.stop();
+      }).then(function(ok){
+        eq("recorder: one with nothing in it leaves the one before", ok + " " + made + " " + revoked, "true 1 0");
+        sound = "x"; r.start();
+        eq("recorder: a new recording does not take the finished one away", r.has(), true);
+        return r.stop();
+      }).then(function(ok){
+        eq("recorder: a newer recording replaces it", ok + " " + made + " " + revoked, "true 2 1");
+        r.play().then(function(v){ ended.push(v); });
+        eq("recorder: only the last six seconds are played", audio.currentTime, 8);
+        audio.onended();
+        length = Infinity;
+        r.start(); clock += 10000;
+        return r.stop();
+      }).then(function(){
+        r.play().then(function(v){ ended.push(v); });
+        eq("recorder: …timed by the clock where the browser gives no length", audio.currentTime, 4);
+        r.drop();
+        eq("recorder: drop() stops a clip that is playing", audio.paused + " " + r.has(), "true false");
+        r.start();
+        var late = r.stop();
+        r.drop();
+        return late;
+      }).then(function(ok){
+        eq("recorder: play() settles when it ends and when it is cut off", ended.join(), "true,false");
+        eq("recorder: a stop() overtaken by drop() brings nothing back", ok + " " + r.has(), "false false");
+        r.start();
+        var running = recorders[recorders.length - 1];
+        r.drop();
+        eq("recorder: drop() stops a recording that is running", running.state, "inactive");
+        r.release();
+      }).then(restore, function(e){ restore(); results.push({ pass:false, desc: "recorder — threw", detail: String(e && e.stack || e) }); });
+    });
+  })();
+
+  /* ══════════════════════════════════════════════════════════════════
+     The roster read: a refusal (the rules for it not published) is "no row";
+     anything else is a failed load, or a student set up before they signed
+     in is told they have no activities.
+     ══════════════════════════════════════════════════════════════════ */
+  (function(){
+    window.__afterTests = window.__afterTests || [];
+    window.__afterTests.push(function(){
+      var I = window.EIStore._internals, S = window.EIStore, A = window.EIAuth, realDb = A.db;
+      var ROW = { lists: ["red-1-say"] }, roster;
+      function refused(code){ var e = new Error(code); e.code = code; return Promise.reject(e); }
+      function snap(d){ return { exists: !!d, data: function(){ return d; } }; }
+      A.db = function(){ return Promise.resolve({ collection: function(c){ return { doc: function(){ return {
+        get: function(){
+          if(c === "roster") return roster();
+          return Promise.resolve(snap(c === "students" ? { email: "500001@seq.org" } : null));
+        },
+        set: function(){ return Promise.resolve(); } }; } }; } }); };
+      function signIn(r){
+        I._feed({}); roster = r;
+        return I.load({ uid: "roster-uid", email: "500001@seq.org" }).then(function(){ return S.failed() + "/" + S.myLists().join(","); });
+      }
+      function preview(r){
+        I._feed({}); roster = r;
+        return I.loadPreview("some-uid").then(function(){ return String(S.preview().failed); });
+      }
+      return signIn(function(){ return Promise.resolve(snap(ROW)); }).then(function(got){
+        eq("lists on the roster row alone are the student's", got, "false/red-1-say");
+        return signIn(function(){ return refused("permission-denied"); });
+      }).then(function(got){
+        eq("a refused roster read is no row", got, "false/");
+        return signIn(function(){ return refused("unavailable"); });
+      }).then(function(got){
+        eq("a dropped roster read is a failed load, not an empty one", got, "true/");
+        eq("…and nothing is waiting to be written", JSON.stringify(Object.keys(I.payload().words || {})) + " " + S.unsaved(), "[] true");
+        return preview(function(){ return refused("permission-denied"); });
+      }).then(function(got){
+        eq("a preview treats a refused roster read as no row", got, "false");
+        return preview(function(){ return refused("unavailable"); });
+      }).then(function(got){
+        eq("…and says it couldn't load when the read drops", got, "true");
+      }).then(null, function(e){
+        results.push({ pass:false, desc: "the roster read — threw", detail: String(e && e.stack || e) });
+      }).then(function(){
+        A.db = realDb;
+        I._feed({});
+        localStorage.removeItem("eiStats:roster-uid");
+      });
+    });
+  })();
+
   // ---- render ----
   function renderResults(){
   var rows = document.getElementById("rows");
@@ -12485,6 +13816,16 @@
   summary.className = pass === results.length ? "pass" : "fail";
   summary.textContent = pass + "/" + results.length + " passing";
   }
+  // run-tests.sh reads the page with --dump-dom, which writes it out right after
+  // `load`. An open iframe document holds `load` back until the summary is
+  // drawn. Let go after 60 s anyway: a test that never settles then still gives
+  // a dump, with no summary, which reads as a failure.
+  var hold = document.body.appendChild(document.createElement("iframe"));
+  hold.hidden = true;
+  hold.contentDocument.open();
+  function release(){ hold.contentDocument.close(); }
+  setTimeout(release, 60000);
+  function finish(){ try{ renderResults(); } finally{ release(); } }
   Promise.all(window.__pendingTests || []).then(function(){
     // One at a time: each of these stands in for window-wide things (fetch,
     // the clock) while it runs.
@@ -12493,7 +13834,7 @@
         results.push({ pass:false, desc: "an after-test threw", detail: String(e && e.stack || e) });
       });
     }, Promise.resolve());
-  }).then(renderResults, renderResults);
+  }).then(finish, finish);
 })();
 </script>
 </body>

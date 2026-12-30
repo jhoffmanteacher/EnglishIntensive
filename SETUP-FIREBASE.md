@@ -8,7 +8,7 @@ share a database or a rules file.
 The free tier covers a class this size many times over: a few hundred
 document writes a day against a 20,000/day quota.
 
-Budget about ten minutes. Steps 1–5 are the console; step 6 is this repo.
+Budget about ten minutes. Steps 1–5b are the console; step 6 is this repo.
 
 ---
 
@@ -74,6 +74,30 @@ firebase deploy --only firestore:rules --project english-intensive-98d00
 
 `firebase projects:list` says whether it is. Logging in needs a browser, so
 on a headless machine this is a person's job.
+
+## 5b. Turn off two indexes the site never uses
+
+Firestore indexes every value in a document unless it is told not to: each one
+up and down, and each map as a whole too. It allows **40,000 index entries in
+one document**. A student's practice record is mostly two maps, `words` and
+`heard`. A student who has practised nearly every activity would pass the
+limit (about 50,000 entries with the whole library practised, passed at around
+1,700 word records), and Firestore would then refuse their saves.
+
+The site never searches by either field (its only searches are on
+`teachers`), so turn their indexes off:
+
+1. Firestore Database → **Indexes** → **Single field** (some consoles call the
+   tab **Automatic**) → **Add exemption**.
+2. Collection ID `students`, field path `words`. If it asks for a query
+   scope, tick **Collection** only (collection group indexes are off unless
+   someone turns them on). On the next screen turn off **Ascending**,
+   **Descending** and **Arrays**, then **Save**.
+3. Add a second exemption the same way for field path `heard`.
+
+This changes no data, and it can be done on a project that is already in use.
+It can take a few minutes to apply.
+Done on the live project on 30 December 2026.
 
 ## 6. Fill in `firebase-config.js`
 

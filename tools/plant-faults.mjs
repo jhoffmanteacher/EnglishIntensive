@@ -12,7 +12,7 @@
 
    The emulator faults need the emulators (GitHub runs them); the sequence
    loop's need only a Chrome (--only=played-way-closes,ways-out-of-order,solid-never-forgives,
-   removed-words-count,hard-words-uncapped runs them anywhere). --list only checks that every `find` still occurs once and
+   removed-words-count,hard-words-uncapped,first-finish-not-news,new-list-needs-the-note runs them anywhere). --list only checks that every `find` still occurs once and
    runs nothing.
    Exit 1 if anything got through or is stale, or a loop fails unplanted. */
 import fs from "node:fs";
@@ -90,6 +90,12 @@ const FAULTS = [
   { id: "refused-class-sticks", expect: "D2", file: "store.js", run: ["tools/save-loop.mjs", "--directed=class-refused"],
     find: 'var droppedClass = !!sendingClass && !!err && err.code === "permission-denied";', replace: "var droppedClass = false;",
     why: "one refused class stamp is sent again with every later save of the page, and each is refused, so nothing the student does is stored" },
+  { id: "old-tab-overwrites", expect: "C1", file: "store.js", run: ["tools/save-loop.mjs", "--directed=old-tab"],
+    find: 'window.addEventListener("storage", otherTab);', replace: "",
+    why: "a tab left open writes yesterday's record of a word over what was answered today" },
+  { id: "roster-drop-is-no-row", expect: "C4", file: "store.js", run: ["tools/save-loop.mjs", "--family=failed-load", "--cases=8"],
+    find: 'if(e && e.code === "permission-denied") return null;\n    throw e;', replace: "return null;",
+    why: "one dropped read tells a student set up before they signed in that they have no activities" },
   { id: "csv-drops-note", expect: "the note for", file: "teacher.js", run: emu("spreadsheets"),
     find: 's.pending ? "no" : "yes", noteOf(s.uid)', replace: 's.pending ? "no" : "yes", ""',
     why: "the roster spreadsheet silently leaves out the notes" },
@@ -167,6 +173,12 @@ const FAULTS = [
     run: ["tools/sequence-loop.mjs", "--family=hard-words", "--cases=4"],
     find: "var aside = Math.min(listHard(stats, listId, m.words), Math.floor(HARD_SHARE * m.total));", replace: "var aside = listHard(stats, listId, m.words);",
     why: "every hard word is set aside, so a student who is missing most of a list moves on from it" },
+  { id: "first-finish-not-news", expect: "S4", file: "store.js", run: seq,
+    find: "if(known && p.state.index <= stored) return;", replace: "if(p.state.index <= stored) return;",
+    why: "no mark until a student moves, so the first list they finish looks like where they were put and is never news" },
+  { id: "new-list-needs-the-note", expect: "S1", file: "practice.js", run: seq,
+    find: ": sq.movedAt > 0 && Date.now() - sq.movedAt < NEWS_MS && !!sq.untried;", replace: ": false;",
+    why: "a student who signed out before going Home meets a new list with no word about it" },
   { id: "ways-out-of-order", expect: "teaching order", file: "word-lists.js", run: seq,
     find: "    var list = Array.isArray(ids) ? ids.slice() : [];\n    return list.map(", replace: "    var list = Array.isArray(ids) ? ids.slice() : [];\n    return list; list.map(",
     why: "the dashboard writes a step's ways in the order they were ticked, not the order the student should meet them" },

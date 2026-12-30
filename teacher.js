@@ -178,6 +178,14 @@
     var c = classes[id];
     return !!(c && c.teachers.indexOf(me) !== -1);
   }
+  /* Whether a class I teach already goes by this name (`except` aside, for a
+     rename): Create, Rename and an import into a new class refuse a second
+     one. Another teacher's name is mine to use. */
+  var TWIN_CLASS = "You already have a class called that.";
+  function haveClassCalled(name, except){
+    var want = low(String(name).trim());
+    return allClasses().filter(teachesClass).some(function(id){ return id !== except && low(className(id)) === want; });
+  }
   // One stored class doc as the page holds it.
   /* Sequences a teacher has kept for a class, on the class document
      (classes/{id}.sequences.<key> = { name, steps, bar, createdAt }), so
@@ -237,15 +245,25 @@
   /* A class's name in a menu. It says whose the class is when the name
      can't: one I don't teach, or one that shares its name with another in
      the same list. The admin's list holds every teacher's "Period 3".
+     Two classes I teach can share a name too (a co-teacher made one, I
+     made the other), so then it names who made it; mine stays "(you)".
      Plain text: escape it where it goes into HTML. */
   function classLabel(id, list){
     var name = className(id), c = classes[id];
     if(!c) return name;
     var mine = teachesClass(id);
-    var twin = list.some(function(o){ return o !== id && low(className(o)) === low(name); });
-    if(mine && !twin) return name;
+    var twins = list.filter(function(o){ return o !== id && low(className(o)) === low(name); });
+    if(mine && !twins.length) return name;
     var who = mine ? "you" : c.teachers.map(teacherName).join(", ");
+    if(mine && c.createdBy && c.createdBy !== me && twins.some(teachesClass)) who = teacherName(c.createdBy);
     return who ? name + " (" + who + ")" : name;
+  }
+  /* The name on a card, a chip or a question: the plain one, and whose
+     the class is only when another class on the page has the same name. */
+  function shownName(id){
+    var name = low(className(id)), all = allClasses();
+    var twin = all.some(function(o){ return o !== id && low(className(o)) === name; });
+    return twin ? classLabel(id, all) : className(id);
   }
   function classOptions(selected, list, none){
     list = list || placeableClasses();
@@ -385,9 +403,15 @@
       }
       students = [];
       var teachers = knownTeachers();
+      /* A teacher taken off the site is no longer a known teacher, but their
+         test student's practice is still theirs and no student. Its
+         assignment says what it is, and neither upkeep job touches it. */
+      var testUids = {};
+      snaps[1].forEach(function(doc){ if((doc.data() || {}).test === true) testUids[doc.id] = true; });
       snaps[0].forEach(function(doc){
         var d = doc.data() || {};
         if(d.email && teachers[low(d.email)]) return;
+        if(testUids[doc.id]) return;
         var st = stampData(d); st.id = doc.id; st.email = asText(d.email);
         raw.students.push(st);
         students.push({
@@ -415,13 +439,13 @@
       assignments = {};
       snaps[1].forEach(function(doc){
         assignments[doc.id] = doc.data() || {};
-        raw.assignments[doc.id] = stampData(assignments[doc.id]);
+        if(!testUids[doc.id]) raw.assignments[doc.id] = stampData(assignments[doc.id]);
       });
       testStudent = buildTestStudent(meUid, assignments[meUid], snaps[7] && snaps[7].exists ? snaps[7].data() : null);
       notes = {};
       snaps[3].forEach(function(doc){
         notes[doc.id] = doc.data() || {};
-        raw.notes[doc.id] = stampData(notes[doc.id]);
+        if(!testUids[doc.id]) raw.notes[doc.id] = stampData(notes[doc.id]);
       });
       roster = {};
       rosterReadable = !!snaps[4];
@@ -965,7 +989,9 @@
      at and Import pressed. */
   var importWrap = null;
   var importParsed = null;
+  var importSheet = "";     // the sheet a workbook was read from, when it has more than one
   var importBusy = false;   // a write is in flight: Import stays off, so a second press cannot make the classes twice
+  var importMade = {};      // name → id of the classes this dialog's presses have made, so a retry reuses them
 
   /* `restore` (Escape, Cancel, a click outside) puts focus back on the
      button that opened the dialog; a finished import redraws the page, so
@@ -975,7 +1001,9 @@
     if(importWrap && importWrap.parentNode) importWrap.parentNode.removeChild(importWrap);
     importWrap = null;
     importParsed = null;
+    importSheet = "";
     importBusy = false;   // the flag belongs to the dialog: a new one starts with Import available
+    importMade = {};
     if(had && restore){
       var b = document.getElementById("tImport");
       if(b && b.focus) b.focus();
@@ -1123,7 +1151,9 @@
           return p ? nameMatchesPeriod(className(id), p) : low(className(id)) === low(NO_CLASS_NAME);
         });
         var now = currentClassOf(r.email);
-        return hits.indexOf(now) !== -1 ? now : hits[0];
+        if(hits.indexOf(now) !== -1) return now;
+        // Then one I made, over a co-teacher's class of the same name.
+        return hits.filter(function(id){ return classes[id] && classes[id].createdBy === me; })[0] || hits[0];
       }
       var hit = match(r.period);
       // "1A" (PowerSchool's 1(A), or an A-day section) goes to a class
@@ -1192,6 +1222,8 @@
       "<p class=\"note\"><b>" + taking + (taking === 1 ? " student" : " students") + "</b> ready" +
       (moving ? ", <b>" + moving + "</b> changing class" : "") +
       (p.errors.length ? ", <b>" + p.errors.length + "</b> " + (p.errors.length === 1 ? "row" : "rows") + " left out" : "") +
+      (importSheet ? " · read from the sheet “" + esc(importSheet) + "”" : "") +
+      (p.idFrom ? " · the ID came from “" + esc(p.idFrom) + "”, not " + p.idNot.map(function(h){ return "“" + esc(h) + "”"; }).join(" or ") : "") +
       (p.hadHeader ? guessedNote(p.guessed) : " · no header row found, so the columns were guessed from their shape" +
         (p.guessed.last ? ". Names were read as last name, then first name" : "")) +
       ".</p>" +
@@ -1213,8 +1245,10 @@
      Ported from the teachertools roster reader. An .xlsx is a zip: its
      directory is read by hand and each part inflated with the browser's
      own DecompressionStream ("deflate-raw"), so there is no library and no
-     script to allow in the CSP. The first sheet is read, with its shared
-     strings and inline strings. Rows keep their sheet row number (a skipped
+     script to allow in the CSP. Hidden sheets are passed over; of the rest,
+     the first with student IDs in it is read (or else the first), and when
+     there is more than one the result carries its name (`sheetName`). Shared
+     strings and inline strings are both read. Rows keep their sheet row number (a skipped
      row comes back as an empty one), so an error's "line" is the row in
      Excel. Resolves to an array of arrays of text; rejects if the file
      isn't a workbook this can read. */
@@ -1256,24 +1290,12 @@
         return !t.parentNode || t.parentNode.localName !== "rPh";
       }).map(function(t){ return t.textContent; }).join("");
     }
-    return Promise.all([get("xl/workbook.xml"), get("xl/_rels/workbook.xml.rels"), get("xl/sharedStrings.xml")]).then(function(r){
-      var sheetPath = "xl/worksheets/sheet1.xml";
-      if(r[0] && r[1]){
-        var first = tags(xml(r[0]), "sheet")[0];
-        var rid = first && (first.getAttribute("r:id") ||
-          first.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id"));
-        Array.prototype.forEach.call(tags(xml(r[1]), "Relationship"), function(rel){
-          if(rel.getAttribute("Id") !== rid) return;
-          var t = rel.getAttribute("Target") || "";
-          sheetPath = t.charAt(0) === "/" ? t.slice(1) : "xl/" + t;
-        });
-      }
-      var shared = r[2] ? Array.prototype.map.call(tags(xml(r[2]), "si"), runs) : [];
-      return get(sheetPath).then(function(sheet){
-        if(!sheet) throw new Error("no sheet");
-        var doc = xml(sheet);
-        if(doc.getElementsByTagName("parsererror").length) throw new Error("bad sheet");
-        var rows = [], at = 0;
+    // One sheet's XML as rows of text; none when it isn't a sheet of cells.
+    function sheetRows(sheet, shared){
+      if(!sheet) return [];
+      var doc = xml(sheet);
+      if(doc.getElementsByTagName("parsererror").length) return [];
+      var rows = [], at = 0;
         Array.prototype.forEach.call(tags(doc, "row"), function(row){
           var n = parseInt(row.getAttribute("r"), 10) || at + 1;
           // A gap in the numbering is kept as empty rows (at most 50 of
@@ -1294,10 +1316,37 @@
           for(var k = 0; k < cells.length; k++) if(cells[k] === undefined) cells[k] = "";
           rows.push(cells);
         });
-        // A sheet that gave no rows at all was not understood: say so,
-        // rather than showing an empty preview as if the file were empty.
-        if(!rows.length) throw new Error("no rows");
-        return rows;
+      return rows;
+    }
+    function hasIds(rows){
+      var p = GameCore.parseRoster(GameCore.tableToText(rows));
+      return p.rows.length > 0 || p.columns.id !== undefined;
+    }
+    return Promise.all([get("xl/workbook.xml"), get("xl/_rels/workbook.xml.rels"), get("xl/sharedStrings.xml")]).then(function(r){
+      var sheets = [], paths = {};
+      if(r[0] && r[1]){
+        Array.prototype.forEach.call(tags(xml(r[1]), "Relationship"), function(rel){
+          var t = rel.getAttribute("Target") || "";
+          paths[rel.getAttribute("Id")] = t.charAt(0) === "/" ? t.slice(1) : "xl/" + t;
+        });
+        Array.prototype.forEach.call(tags(xml(r[0]), "sheet"), function(sh){
+          if(/hidden/i.test(sh.getAttribute("state") || "")) return;   // hidden or veryHidden
+          var rid = sh.getAttribute("r:id") ||
+            sh.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id");
+          if(paths[rid]) sheets.push({ name: sh.getAttribute("name") || "", path: paths[rid] });
+        });
+      }
+      if(!sheets.length) sheets = [{ name: "", path: "xl/worksheets/sheet1.xml" }];
+      var shared = r[2] ? Array.prototype.map.call(tags(xml(r[2]), "si"), runs) : [];
+      return Promise.all(sheets.map(function(s){ return get(s.path); })).then(function(texts){
+        var read = texts.map(function(t, i){ return { name: sheets[i].name, rows: sheetRows(t, shared) }; })
+          .filter(function(x){ return x.rows.length; });
+        // No rows at all was not understood: say so, rather than showing an
+        // empty preview as if the file were empty.
+        if(!read.length) throw new Error("no rows");
+        var pick = (read.length > 1 && read.filter(function(x){ return hasIds(x.rows); })[0]) || read[0];
+        if(sheets.length > 1) pick.rows.sheetName = pick.name;
+        return pick.rows;
       });
     });
   }
@@ -1351,7 +1400,13 @@
         "</div>" +
       "</div>";
     document.body.appendChild(importWrap);
-    importWrap.addEventListener("click", function(e){ if(e.target === importWrap) closeImport(true); });
+    /* A press on the backdrop, not a click: a selection dragged out of the
+       paste box and let go outside is a click on the backdrop too, and lost
+       the roster. The press's own focus move is stopped so it goes back to
+       the Import button. */
+    importWrap.addEventListener("mousedown", function(e){
+      if(e.target === importWrap){ e.preventDefault(); closeImport(true); }
+    });
     document.getElementById("riCancel").addEventListener("click", function(){ closeImport(true); });
     // aria-modal means focus stays in the dialog: Tab wraps at either end.
     importWrap.addEventListener("keydown", function(e){
@@ -1373,7 +1428,8 @@
     newBox.addEventListener("input", renderImportPreview);
 
     var paste = document.getElementById("riPaste");
-    paste.addEventListener("input", function(){ readImport(paste.value); });
+    // Typed over, the box is no longer the sheet it was read from.
+    paste.addEventListener("input", function(){ importSheet = ""; readImport(paste.value); });
 
     var drop = document.getElementById("riDrop");
     var file = document.getElementById("riFile");
@@ -1381,16 +1437,16 @@
       if(!f) return;
       var note = document.getElementById("riNote");
       if(note) note.textContent = "";
-      function show(text){ paste.value = text; readImport(paste.value); }
+      function show(text, sheet){ importSheet = sheet || ""; paste.value = text; readImport(paste.value); }
       function fail(){
         if(note) note.textContent = "That file couldn't be read. Save it as CSV, or paste the roster.";
       }
       if(/\.xlsx$/i.test(f.name)){
-        // A workbook is a zip. Its first sheet becomes tab-separated text
+        // A workbook is a zip. One of its sheets becomes tab-separated text
         // and goes through the same reader as a pasted roster.
         var xr = new FileReader();
         xr.onload = function(){
-          xlsxToRows(xr.result).then(function(rows){ show(GameCore.tableToText(rows)); }, fail);
+          xlsxToRows(xr.result).then(function(rows){ show(GameCore.tableToText(rows), rows.sheetName); }, fail);
         };
         xr.onerror = fail;
         xr.readAsArrayBuffer(f);
@@ -1408,6 +1464,8 @@
       fr.readAsArrayBuffer(f);
     }
     file.addEventListener("change", function(){ takeFile(file.files && file.files[0]); });
+    // Picking the same file again, fixed, must count as a change.
+    file.addEventListener("click", function(){ file.value = ""; });
     ["dragenter","dragover"].forEach(function(ev){
       drop.addEventListener(ev, function(e){ e.preventDefault(); drop.classList.add("over"); });
     });
@@ -1529,6 +1587,13 @@
       note.className = "saveNote err"; note.textContent = "Name the new class first.";
       return;
     }
+    /* Matching by period reuses a class of the name (importTargets); "a new
+       class" must not make a second. One made by an earlier press here, whose
+       rows then failed to write, is reused: the menu doesn't hold it yet. */
+    if(ch.choice === "+new" && !importMade[ch.newName.trim()] && haveClassCalled(ch.newName)){
+      note.className = "saveNote err"; note.textContent = TWIN_CLASS + " Pick it in the list above.";
+      return;
+    }
     note.className = "saveNote";
     note.textContent = "Importing…";
     // A second press while the first is still writing would make the new
@@ -1537,7 +1602,7 @@
     importBusy = true;
     document.getElementById("riGo").disabled = true;
 
-    writeImport(p.rows, ch.choice, ch.newName).then(function(skip){
+    writeImport(p.rows, ch.choice, ch.newName, false, importMade).then(function(skip){
       importBusy = false;
       closeImport();
       function land(text, err){
@@ -1846,7 +1911,7 @@
     });
     var out = [{ value: "", label: "All" }];
     allClasses().forEach(function(c){
-      if(counts[c]) out.push({ value: c, label: className(c), title: className(c) + " \u00b7 " + counts[c] });
+      if(counts[c]) out.push({ value: c, label: shownName(c), title: shownName(c) + " \u00b7 " + counts[c] });
     });
     if(loose) out.push({ value: NO_CLASS, label: "No class (" + loose + ")" });
     return out;
@@ -1871,10 +1936,14 @@
     if(!seg) return;
     seg.hidden = !FILTERED[view] || !students.length;
     var cur = classFilter();
+    // A redraw replaces the chips: a keyboard press would drop focus to the page.
+    var held = seg.contains(document.activeElement) ? document.activeElement.getAttribute("data-filter") : null;
     seg.innerHTML = filterSegments(students).map(function(o){
       return '<button type="button" data-filter="' + esc(o.value) + '" aria-pressed="' + (o.value === cur) + '"' +
         (o.title ? ' title="' + esc(o.title) + '"' : "") + ">" + esc(o.label) + "</button>";
     }).join("");
+    var again = held === null ? null : seg.querySelector('[data-filter="' + cssq(held) + '"]');
+    if(again) again.focus();
   }
 
   function bindChrome(){
@@ -1892,24 +1961,56 @@
     $("tPreview").addEventListener("click", togglePreviewPop);
   }
 
+  // What is being edited, one string per place, to tell what changed while a refresh ran.
+  function editMarks(){
+    return [0, 1].map(function(k){
+      var d = drafts[k], ui = seqUIs[k];
+      return JSON.stringify([d && d.uid, d && draftShape(d), ui.changing, ui.waysIds, ui.adding, ui.addKey, ui.addIds, ui.addTouched]);
+    }).concat(JSON.stringify(gameDraft && [gameDraft.uid, gameDraft.ids]));
+  }
+  /* The new data has landed. Edits made while it was read are kept; what the
+     teacher was asked about and agreed to lose goes. */
+  function keepLaterEdits(was){
+    var now = editMarks();
+    [0, 1].forEach(function(k){
+      var d = drafts[k];
+      if(d && now[k] !== was[k] && (draftDirty(d) || panelUnsaved(k))) return;
+      var naming = seqUIs[k];
+      drafts[k] = null; seqUIs[k] = seqUIFresh();
+      seqUIs[k].naming = naming.naming; seqUIs[k].name = naming.name;
+    });
+    if(!(now[2] !== was[2] && ticksDirty())) gameDraft = null;
+  }
+  // A roster-only student who has signed in since has a page under their account now.
+  function followSignIn(){
+    if(!detailUid || !isPending(detailUid) || studentByUid(detailUid)) return;
+    var from = detailUid, em = emailOfPending(from);
+    var now = everyone.filter(function(s){ return low(s.email) === em; })[0];
+    if(!now) return;
+    [0, 1].forEach(function(k){ if(drafts[k] && drafts[k].uid === from) drafts[k].uid = now.uid; });
+    if(gameDraft && gameDraft.uid === from) gameDraft.uid = now.uid;
+    if(lastDetailUid === from) lastDetailUid = now.uid;
+    detailUid = now.uid;
+  }
   /* Refresh: the same loadAll() the page booted with, then the current
      view drawn again — no page reload, so the open student, the filter
      and the Manage section all hold. Unsaved edits to a student's lists
      would be thrown away, so it asks first. */
   function refresh(){
-    // Ask now, drop the draft only once the new data has arrived: a refresh
-    // that fails (the alert below) must not cost anyone their edits.
+    // Not while a save is on the wire: the read could miss it and show the page as it was.
+    if(refreshing || seqSaving || (gameDraft && gameDraft.sending)) return;
+    // Ask now, drop only once the new data has arrived: a refresh that fails
+    // (the alert below) must not cost anyone their edits.
     if(!confirmLeaveDraft("Refresh")) return;
-    var btn = $("tRefresh");
-    if(btn){ btn.disabled = true; btn.textContent = "Refreshing\u2026"; }
+    var was = editMarks();
+    refreshing = true; syncBusy();
     loadAll().then(function(){
-      dropDraft();
+      keepLaterEdits(was);
+      followSignIn();
       render();
     }, function(){
       window.alert("Couldn't reach the database. Check the network and try again.");
-    }).then(function(){
-      if(btn){ btn.disabled = false; btn.textContent = "Refresh"; }
-    });
+    }).then(function(){ refreshing = false; syncBusy(); }, function(err){ refreshing = false; syncBusy(); throw err; });
   }
 
   /* ---------------- student view ----------------
@@ -1918,9 +2019,12 @@
      a teacher and writes nothing while it does. Defaults to the student
      whose page is open. */
   var previewPop = null;
-  function closePreviewPop(){
+  // `restore` (Escape) puts focus back on the button the box came from.
+  function closePreviewPop(restore){
+    var had = !!previewPop;
     if(previewPop && previewPop.parentNode) previewPop.parentNode.removeChild(previewPop);
     previewPop = null;
+    if(had && restore && $("tPreview")) $("tPreview").focus();
   }
   function previewHref(uid){ return "index.html?preview=" + encodeURIComponent(uid); }
   function togglePreviewPop(){
@@ -2459,12 +2563,13 @@
   var SECTION_NAME = ["Red Words", "Other lists"];
   // "red" for a step of red lists, else "other" — the same test as Adaptive's reader.
   function stepKind(ids){ return Adaptive.isRedId(ids && ids[0]) ? "red" : "other"; }
-  function seqUIFresh(){ return { adding: false, addKey: "", addIds: [], changing: -1, naming: false }; }
+  function seqUIFresh(){ return { adding: false, addKey: "", addIds: [], addTouched: false, changing: -1, waysIds: null, naming: false, name: "" }; }
   // Which little panel is open in each editor: add a list / change the ways of one / name it.
   var seqUIs = [seqUIFresh(), seqUIFresh()];
   function resetSeqUI(){ seqUIs = [seqUIFresh(), seqUIFresh()]; }
   var detailTab = "lists";    // lists | data | notes
   var lastDetailUid = null;
+  var openTab = null;         // the tab the next student page opens on, when it isn't Word lists
 
   function cloneSteps(steps){ return steps.map(function(s){ return { ids: s.ids.slice() }; }); }
   function draftShape(d){ return JSON.stringify({ steps: d.steps, bar: d.bar, at: d.at, hold: d.hold }); }
@@ -2841,12 +2946,23 @@
     if(!gameDraft || gameDraft.uid !== uid) return;
     gameDraft.sending = false;
     if(!ticksDirty()) gameDraft = null;
+    syncBusy();
   }
+
+  /* Ticks in an open panel that its own button (Done, Add to the end) has
+     not applied yet. They count as unsaved, and Save applies them first. */
+  function panelUnsaved(k){
+    var ui = seqUIs[k], d = drafts[k];
+    if(!d) return false;
+    if(ui.changing >= 0 && ui.waysIds && d.steps[ui.changing] && !sameIds(ui.waysIds, d.steps[ui.changing].ids)) return true;
+    return ui.adding && ui.addTouched && ui.addIds.length > 0;
+  }
+  function panelDirty(){ return panelUnsaved(0) || panelUnsaved(1); }
 
   // ---- leaving with unsaved edits ----
   // Ask, if there are edits that would be lost. Does not drop anything.
   function confirmLeaveDraft(what){
-    if(!seqDirty() && !ticksDirty()) return true;
+    if(!seqDirty() && !panelDirty() && !ticksDirty()) return true;
     var s = studentByUid(draftUid() || gameDraft.uid);
     return window.confirm("Changes to " + (s ? stuName(s) + "’s" : "this student’s") +
                           " word lists haven’t been saved yet. " + what + " and lose them?");
@@ -2867,7 +2983,7 @@
     return true;
   }
   window.addEventListener("beforeunload", function(e){
-    if(seqDirty() || ticksDirty() || noteUnsaved()){ e.preventDefault(); e.returnValue = ""; }
+    if(seqDirty() || panelDirty() || ticksDirty() || noteUnsaved()){ e.preventDefault(); e.returnValue = ""; }
   });
 
   // ---- the editor ----
@@ -2891,10 +3007,12 @@
     // In the teaching order: the order the student will meet them in.
     return '<div class="seqWays" role="group" aria-label="Activities for ' + esc(stepTitle(step)) + '">' +
       WordLists.inTeachingOrder(ids).map(function(id){
+        // Ticks changed and not yet Done are drawn as they were left.
+        var ui = seqUIs[which], on = (ui.changing === i && ui.waysIds ? ui.waysIds : step.ids).indexOf(id) !== -1;
         return '<label class="check"><input type="checkbox" data-ways="' + esc(id) + '"' +
-          sayAttrs(id, which, step.ids.indexOf(id) !== -1) + ">" + esc(modeTitleOf(id)) + "</label>";
+          sayAttrs(id, which, on) + ">" + esc(modeTitleOf(id)) + "</label>";
       }).join("") +
-      '<p class="muted tiny seqSayWhy" id="' + sid(which, "seqSayWhy") + '">' + esc(SAY_WHY) + "</p>" +
+      '<p class="muted tiny seqSayWhy" id="' + sid(which, "seqSayWhy") + '">' + esc(sayWhy(ids)) + "</p>" +
       '<div class="rowActions"><button type="button" class="btn sm" data-seq="ways-done" data-i="' + i + '">Done</button>' +
       '<button type="button" class="btn ghost sm" data-seq="ways-cancel" data-i="' + i + '">Cancel</button>' +
       '<span class="saveNote err" id="' + sid(which, "waysNote") + '" role="status"></span></div></div>';
@@ -2990,7 +3108,13 @@
      default, and the teacher can turn it off): the one line that says why
      it matters, tied to the box. */
   var SAY_WHY = "Say it is the one activity that hears the student read. Untick it only if you mean to.";
+  // Nonsense Words' Say it does not listen: the student checks their own reading there.
+  var SAY_SELF = "On this list, Say it does not hear the student. They check their own reading.";
   function isSayId(id){ var l = WordLists.byId(id); return !!(l && l.mode === "say"); }
+  function sayWhy(ids){
+    var l = WordLists.byId(ids.filter(isSayId)[0]);
+    return l && l.config.selfCheck ? SAY_SELF : SAY_WHY;
+  }
   function sayAttrs(id, which, on){ return (on ? " checked" : "") + (isSayId(id) ? ' aria-describedby="' + sid(which, "seqSayWhy") + '"' : ""); }
   function addPanelHtml(d, which, exclude){
     var ui = seqUIs[which];
@@ -3004,6 +3128,7 @@
       var last = d.steps[d.steps.length - 1], lastFam = last && WordLists.byId(last.ids[0]) && WordLists.byId(last.ids[0]).family;
       var next = lastFam ? lists.filter(function(x){ return x.family.key === lastFam; })[0] : null;
       ui.addKey = (next || lists[0]).key; ui.addIds = defaultAddIds(d, ui.addKey);
+      ui.addTouched = false;   // picked by the panel, not the teacher: Save must not add it
     }
     var cur = lists.filter(function(x){ return x.key === ui.addKey; })[0];
     var byFam = {};
@@ -3019,7 +3144,7 @@
         return '<label class="check"><input type="checkbox" data-addway="' + esc(id) + '"' +
           sayAttrs(id, which, ui.addIds.indexOf(id) !== -1) + ">" + esc(modeTitleOf(id)) + "</label>";
       }).join("") + "</div>" +
-      '<p class="muted tiny seqSayWhy" id="' + sid(which, "seqSayWhy") + '">' + esc(SAY_WHY) + "</p>" +
+      '<p class="muted tiny seqSayWhy" id="' + sid(which, "seqSayWhy") + '">' + esc(sayWhy(cur.ids)) + "</p>" +
       '<div class="rowActions"><button type="button" class="btn sm" data-seq="add-go" id="' + sid(which, "seqAddGo") + '"' +
         (ui.addIds.length ? "" : " disabled") + ">Add to the end</button>" +
       '<button type="button" class="btn ghost sm" data-seq="add-cancel">Cancel</button>' +
@@ -3085,7 +3210,7 @@
     var ui = seqUIs[which];
     if(!(ui.naming && saveCanOf(s, d))) return "";
     return '<div class="seqAdd seqNaming"><label class="muted tiny" for="' + sid(which, "seqName") + '">Name it</label>' +
-      '<input class="txt seqNameBox" id="' + sid(which, "seqName") + '" maxlength="' + SAVED_NAME_MAX + '" placeholder="e.g. Red Words, Lists 1 to 10">' +
+      '<input class="txt seqNameBox" id="' + sid(which, "seqName") + '" maxlength="' + SAVED_NAME_MAX + '" placeholder="e.g. Red Words, Lists 1 to 10" value="' + esc(ui.name) + '">' +
       '<div class="rowActions"><button type="button" class="btn sm" data-seq="savedo-go">Save</button>' +
       '<button type="button" class="btn ghost sm" data-seq="savedo-cancel">Cancel</button>' +
       '<span class="saveNote err" id="' + sid(which, "seqSavedNote") + '" role="status"></span></div></div>';
@@ -3160,7 +3285,7 @@
         fold + "</div>";
     }
 
-    var dirty = draftUid() === uid && seqDirty();
+    var dirty = draftUid() === uid && (seqDirty() || panelDirty());
     /* The fold stays while neither section holds anything: opening Add a list
        or changing the percent makes an empty draft, which is no sequence. */
     function bare(x){ return !x || (!x.hasPlan && !x.steps.length); }
@@ -3172,7 +3297,7 @@
         '<span class="seqCount">Changes not saved yet</span>' +
         '<span class="saveNote" id="seqNote"></span>' +
         '<button type="button" class="btn ghost sm" data-seq="discard">Discard</button>' +
-        '<button type="button" class="btn sm" data-seq="save"' + (canSave ? "" : " disabled") + ">Save</button></div>";
+        '<button type="button" class="btn sm" data-seq="save" data-can="' + (canSave ? 1 : 0) + '"' + (canSave ? "" : " disabled") + ">Save</button></div>";
 
     // The list they are on and the ones they finished are tagged in the rows themselves (Now, Finished).
     return '<div class="seqMain">' + main + "</div>";
@@ -3189,6 +3314,7 @@
     // A list has gone into a section and the fold with it (the teacher said yes to losing the ticks).
     if(gameDraft && gameDraft.uid === s.uid && !el.querySelector("#tSaveA")) gameDraft = null;
     bindPickers();
+    syncBusy();
     var sels = focus ? (Array.isArray(focus) ? focus : [focus]) : [], f = null, k;
     for(k=0;k<sels.length && !f;k++){
       var c = el.querySelector(sels[k]);
@@ -3282,6 +3408,19 @@
   }
   var nameBusy = false;    // a saved sequence is being written: a second press must not write a second copy
   var seqSaving = false;   // a write is on the wire: edits wait, so none can be lost under it
+  var refreshing = false;  // Refresh is reading: the buttons that write wait, so a late read can't undo one on screen
+  function setSaving(on){ seqSaving = on; syncBusy(); }
+  // Refresh waits for a save; Save, Stop, Save activities and Read it right wait for a refresh.
+  function syncBusy(){
+    var r = $("tRefresh");
+    if(r){
+      r.disabled = refreshing || seqSaving || !!(gameDraft && gameDraft.sending);
+      r.textContent = refreshing ? "Refreshing\u2026" : "Refresh";
+    }
+    Array.prototype.forEach.call(document.querySelectorAll('#tBody [data-seq="save"], #tBody [data-seq="stop"], #tSaveA, #tBody [data-readok]'), function(b){
+      b.disabled = refreshing || b.getAttribute("data-can") === "0";
+    });
+  }
   /* Save reads the student's documents again first (freshen), so a
      section left alone is written back as it is stored NOW, not as this
      page loaded it. A section the teacher edited whose stored sequence a
@@ -3289,20 +3428,21 @@
      saved, the page says so, and the draft now counts their change as
      seen, so pressing Save again replaces it on purpose (Discard shows it
      instead). */
-  function saveSeq(){
+  // `added` names the lists an open Add panel put in on the way (applyPanels).
+  function saveSeq(added){
     var uid = draftUid(), s = uid ? studentByUid(uid) : null;
-    if(seqSaving || !s || !seqDirty() || !saveBody(uid, Date.now())) return;
+    if(seqSaving || refreshing || !s || !seqDirty() || !saveBody(uid, Date.now())) return;
     var mine = drafts.slice();
     var note = $("seqNote");
     if(note){ note.className = "saveNote"; note.textContent = "Saving…"; }
-    seqSaving = true;
+    setSaving(true);
     return freshen([s]).then(function(){
       // Left for another student while it read (and told the edits would go): nothing to save.
-      if(draftUid() !== uid || !seqDirty()){ seqSaving = false; return; }
-      if(rowGone(s)){ seqSaving = false; render(); seqSay(0, "Not saved. " + GONE_TEXT); return; }
+      if(draftUid() !== uid || !seqDirty()){ setSaving(false); return; }
+      if(rowGone(s)){ setSaving(false); render(); seqSay(0, "Not saved. " + GONE_TEXT); return; }
       var clash = clashes(uid);
       if(clash.length){
-        seqSaving = false;
+        setSaving(false);
         clash.forEach(function(k){ drafts[k].sig = planSig(uid, k); });
         // An untouched draft is only a copy of what was stored: let the section show what is stored now.
         [0, 1].forEach(function(k){ if(drafts[k] && !draftDirty(drafts[k])) drafts[k] = null; });
@@ -3312,14 +3452,14 @@
         return;
       }
       var data = saveBody(uid, Date.now());
-      if(!data){ seqSaving = false; return; }
+      if(!data){ setSaving(false); return; }
       return commitStudentBody(uid, data).then(function(){
-        seqSaving = false;
+        setSaving(false);
         if(drafts[0] === mine[0] && drafts[1] === mine[1]) dropDraft();
         render();
-        if(detailUid === uid) seqSaved("Saved.");
+        if(detailUid === uid) seqSaved("Saved." + (added && added.length ? " Added to the end: " + added.join(", ") + "." : ""));
       });
-    }).then(null, function(){ seqSaving = false; seqFail(uid, 0); });
+    }).then(null, function(){ setSaving(false); seqFail(uid, 0); });
   }
   /* What Stop writes for one section, as data, or null when it has no
      sequence: its field deleted, the other written back as stored, and
@@ -3342,9 +3482,9 @@
   function stopSeq(which){
     which = which ? 1 : 0;
     var uid = detailUid, s = studentByUid(uid), p = s ? positionOf(uid, which) : null;
-    if(!p || seqSaving) return;
+    if(!p || seqSaving || refreshing) return;
     var alone = !positionOf(uid, 1 - which);
-    var unsaved = seqDirty() && draftUid() === uid
+    var unsaved = (seqDirty() || panelDirty()) && draftUid() === uid
       ? "\n\nChanges you haven’t saved to their lists will be lost." : "";
     var name = SECTION_NAME[which], other = SECTION_NAME[1 - which];
     var msg;
@@ -3358,18 +3498,18 @@
     }
     var sig = planSig(uid, which);
     if(!window.confirm(msg + unsaved)) return;
-    seqSaving = true;
+    setSaving(true);
     return freshen([s]).then(function(){
       var here = detailUid === uid;
       /* Not stopped. The page must now show what is stored, not a draft of
          what was, or "check it" checks the old one; the confirm already said
          unsaved changes would go. */
-      if(rowGone(s)){ seqSaving = false; if(draftUid() === uid) dropDraft(); render(); if(here) seqSay(which, "Not stopped. " + GONE_TEXT, true); return; }
+      if(rowGone(s)){ setSaving(false); if(draftUid() === uid) dropDraft(); render(); if(here) seqSay(which, "Not stopped. " + GONE_TEXT, true); return; }
       var changed = [0, 1].filter(function(k){
         return k === which ? planSig(uid, k) !== sig : !positionOf(uid, k) !== alone;
       });
       if(changed.length){
-        seqSaving = false;
+        setSaving(false);
         if(draftUid() === uid) dropDraft();
         render();
         if(here) seqSay(which, "Not stopped. Another teacher changed " + sectionsOf(s, changed) +
@@ -3378,12 +3518,12 @@
       }
       var data = stopBody(uid, Date.now(), which);
       return commitStudentBody(uid, data).then(function(){
-        seqSaving = false;
+        setSaving(false);
         if(!gameDraft || gameDraft.uid === uid) dropDraft();
         render();
         if(detailUid === uid) seqSaved(alone ? "Stopped. Their lists are all at once again." : "Stopped. They have one sequence now.", which);
       });
-    }).then(null, function(){ seqSaving = false; seqFail(uid, which); });
+    }).then(null, function(){ setSaving(false); seqFail(uid, which); });
   }
 
   // ---- what the buttons do ----
@@ -3398,13 +3538,55 @@
     var box = el && el.closest ? el.closest("[data-which]") : null;
     return box && box.getAttribute("data-which") === "1" ? 1 : 0;
   }
+  /* Save first does what an open panel's own button would: Done for the
+     ticks in Assign activities, Add to the end for Add a list. An Add panel
+     opens with a list already picked, so one the teacher never touched (no
+     list picked, no box ticked) is only closed: nobody chose that list. Null
+     when it can't (nothing ticked for Done, or the teacher keeps the unsaved
+     ticks in the fold), with nothing changed. */
+  function applyPanels(uid){
+    var box = $("stuPanel-lists"), todo = [], added = [];
+    for(var k=0;k<2;k++){
+      var ui = seqUIs[k], d = drafts[k];
+      if(!d || d.uid !== uid) continue;
+      if(ui.changing >= 0 && d.steps[ui.changing]){
+        var cbs = box ? box.querySelectorAll('[data-which="' + k + '"] [data-ways]') : [];
+        var ids = cbs.length
+          ? Array.prototype.filter.call(cbs, function(cb){ return cb.checked; }).map(function(cb){ return cb.dataset.ways; })
+          : ui.waysIds || d.steps[ui.changing].ids;
+        if(!ids.length){
+          var wn = $(sid(k, "waysNote")); if(wn) wn.textContent = "Tick at least one activity.";
+          seqSay(k, "Not saved. Tick at least one activity, or press Cancel.");
+          return null;
+        }
+        todo.push({ k: k, i: ui.changing, ids: ids });
+      }
+      if(ui.adding && !ui.addTouched) todo.push({ k: k, shut: true });
+      else if(ui.adding && ui.addKey && ui.addIds.length) todo.push({ k: k, add: ui.addIds.slice() });
+    }
+    if(todo.some(function(t){ return !!t.add; }) && ticksDirty() && !confirmLeaveDraft("Add this list")) return null;
+    todo.forEach(function(t){
+      var d = drafts[t.k], ui = seqUIs[t.k];
+      if(t.ids){ draftWays(d, t.i, t.ids); ui.changing = -1; ui.waysIds = null; return; }
+      if(t.add && draftAdd(d, t.add)) added.push(stepTitle(d.steps[d.steps.length - 1]));
+      ui.adding = false; ui.addKey = ""; ui.addIds = []; ui.addTouched = false;
+    });
+    return { changed: todo.length > 0, added: added };
+  }
   function seqAct(act, el){
     var uid = detailUid, s = studentByUid(uid);
     if(!s || seqSaving) return;
+    if(act === "save"){
+      if(refreshing) return;
+      var did = applyPanels(uid);
+      if(!did) return;
+      if(did.changed) repaintLists('[data-seq="save"]', 0);
+      return saveSeq(did.added);
+    }
     var which = whichOf(el), ui = seqUIs[which];
     // Discard throws away every edit in both sections at one click: ask
     // first, and a no leaves the editor exactly as it was.
-    if(act === "discard" && seqDirty() &&
+    if(act === "discard" && (seqDirty() || panelDirty()) &&
        !window.confirm("Throw away your changes to " + stuName(s) + "’s word lists?")) return;
     // These put lists into a section, which takes the games fold away with any unsaved ticks in it.
     var takesFold = { "inorder": "Put these in order", "give-red": "Give Red Words", "add-go": "Add this list",
@@ -3452,7 +3634,7 @@
         focus = [F('[data-seq="remove"][data-i="' + i + '"]'), F('[data-seq="remove"][data-i="' + (i - 1) + '"]'),
                  F('[data-seq="moveon"]'), F('[data-seq="add-open"]'), '[data-seq="save"]'];
         break;
-      case "ways": ui.changing = i; ensureDraft(uid, which); focus = F('[data-ways]'); break;
+      case "ways": ui.changing = i; ui.waysIds = null; ensureDraft(uid, which); focus = F('[data-ways]'); break;
       case "ways-cancel": ui.changing = -1; focus = F('[data-seq="ways"][data-i="' + i + '"]'); break;
       case "ways-done":
         d = ensureDraft(uid, which);
@@ -3474,11 +3656,11 @@
         d = ensureDraft(uid, which); draftGoBack(d, i);
         focus = [F('[data-seq="moveon"]'), '[data-seq="save"]'];
         break;
-      case "add-open": ui.adding = !ui.adding; ui.addKey = ""; ensureDraft(uid, which); focus = ui.adding ? "#" + sid(which, "seqAddList") : null; break;
+      case "add-open": ui.adding = !ui.adding; ui.addKey = ""; ui.addTouched = false; ensureDraft(uid, which); focus = ui.adding ? "#" + sid(which, "seqAddList") : null; break;
       case "add-cancel": ui.adding = false; focus = F('[data-seq="add-open"]'); break;
       case "add-go":
         d = ensureDraft(uid, which);
-        if(draftAdd(d, ui.addIds)){ ui.adding = false; ui.addKey = ""; ui.addIds = []; }
+        if(draftAdd(d, ui.addIds)){ ui.adding = false; ui.addKey = ""; ui.addIds = []; ui.addTouched = false; }
         focus = F('[data-seq="add-open"]');
         break;
       case "ready-go":
@@ -3501,7 +3683,7 @@
         if(takesBar) d.bar = rm.bar;
         break;
       case "savedo-open": ui.naming = !ui.naming; ensureDraft(uid, which); focus = ui.naming ? "#" + sid(which, "seqName") : null; break;
-      case "savedo-cancel": ui.naming = false; focus = F('[data-seq="savedo-open"]'); break;
+      case "savedo-cancel": ui.naming = false; ui.name = ""; focus = F('[data-seq="savedo-open"]'); break;
       case "savedo-go":
         var nmEl = $(sid(which, "seqName")), nm = nmEl ? nmEl.value.trim() : "", sn = $(sid(which, "seqSavedNote"));
         if(nameBusy) return;
@@ -3514,7 +3696,7 @@
           // The teacher may have moved to another student while it saved:
           // the write stands, but this page is not theirs to repaint.
           if(detailUid !== uid) return;
-          ui.naming = false;
+          ui.naming = false; ui.name = "";
           repaintLists(F('[data-seq="savedo-open"]'), which);
           var flash = $(sid(which, "seqFlash"));
           if(flash){ flash.className = "saveNote ok"; flash.textContent = "Saved “" + nm + "” for " + className(r.classId) + "."; }
@@ -3541,7 +3723,6 @@
       case "discard":
         dropDraft();
         break;
-      case "save": return saveSeq();
       case "stop": return stopSeq(which);
       default: return;
     }
@@ -3558,6 +3739,15 @@
         ? "Nothing added: " + (label ? "“" + label + "”" : "it") + (which ? " has no other lists." : " has no Red Words lists.")
         : "Nothing added: every list in it is already in this sequence.";
     }
+  }
+
+  // The Save bar also answers for ticks still waiting in an open panel.
+  function showUnsaved(){
+    var bar = $("seqSave");
+    if(!bar) return;
+    var dirty = draftUid() === detailUid && (seqDirty() || panelDirty()), save = bar.querySelector('[data-seq="save"]');
+    bar.hidden = !dirty;
+    if(dirty && save){ save.setAttribute("data-can", "1"); save.disabled = refreshing; }
   }
 
   /* One delegated handler for the whole tab, bound once to #tBody (whose
@@ -3586,15 +3776,27 @@
       var which = whichOf(t), ui = seqUIs[which];
       if(t.matches(".seqAddSel")){
         var d = ensureDraft(detailUid, which);
-        ui.addKey = t.value; ui.addIds = defaultAddIds(d, t.value);
+        ui.addKey = t.value; ui.addIds = defaultAddIds(d, t.value); ui.addTouched = true;
         repaintLists("#" + sid(which, "seqAddList"), which);
       } else if(t.matches("[data-addway]")){
         var box = t.closest("[data-which]") || document;
         ui.addIds = Array.prototype.filter.call(box.querySelectorAll("[data-addway]"), function(cb){ return cb.checked; })
           .map(function(cb){ return cb.dataset.addway; });
+        ui.addTouched = true;
         var go = $(sid(which, "seqAddGo")); if(go) go.disabled = !ui.addIds.length;
         var hint = $(sid(which, "seqAddHint")); if(hint) hint.hidden = !!ui.addIds.length;
+        showUnsaved();
+      } else if(t.matches("[data-ways]")){
+        var wbox = t.closest("[data-which]") || document;
+        ui.waysIds = Array.prototype.filter.call(wbox.querySelectorAll("[data-ways]"), function(cb){ return cb.checked; })
+          .map(function(cb){ return cb.dataset.ways; });
+        showUnsaved();
       }
+    });
+    // A name half typed stays typed through the editor's redraws.
+    root.addEventListener("input", function(e){
+      var t = e.target;
+      if(t && t.classList && t.classList.contains("seqNameBox")) seqUIs[whichOf(t)].name = t.value;
     });
   }
 
@@ -3658,12 +3860,12 @@
      document back. */
   function markRead(key, on){
     var uid = detailUid, s = studentByUid(uid);
-    if(!s || s.pending || seqSaving) return;
+    if(!s || s.pending || seqSaving || refreshing) return;
     var note = $("tReadNote");
     if(note){ note.className = "saveNote"; note.textContent = "Saving…"; }
-    seqSaving = true;
+    setSaving(true);
     function done(failed){
-      seqSaving = false;
+      setSaving(false);
       // An untouched draft is a copy of where the student was before this.
       [0, 1].forEach(function(k){ if(drafts[k] && !draftDirty(drafts[k])) drafts[k] = null; });
       render();
@@ -3724,7 +3926,7 @@
     var opened = lastDetailUid !== detailUid;
     var fromList = !!(opened && document.activeElement && document.activeElement.closest && document.activeElement.closest(".stuList"));
     if(opened){
-      lastDetailUid = detailUid; detailTab = "lists"; resetSeqUI();
+      lastDetailUid = detailUid; detailTab = openTab || "lists"; openTab = null; resetSeqUI();
       for(var dk=0;dk<2;dk++) if(drafts[dk] && drafts[dk].uid !== detailUid) drafts[dk] = null;
       if(gameDraft && gameDraft.uid !== detailUid) gameDraft = null;
     }
@@ -3967,7 +4169,7 @@
     if($("tClass")) $("tClass").addEventListener("change", function(){
       var sel = this, to = sel.value, from = myCls || "";
       if(!to || to === from) return;
-      if(!window.confirm("Move " + (s.name || s.email) + " to " + className(to) + "?")){
+      if(!window.confirm("Move " + (s.name || s.email) + " to " + shownName(to) + "?")){
         sel.value = from;
         return;
       }
@@ -4052,6 +4254,7 @@
     }
     wireTestPanel();
     bindPickers();
+    syncBusy();
   }
 
   function checkedLists(){ return scopeSelection("student"); }
@@ -4244,11 +4447,13 @@
      written back as a new one (rowGone). */
   function goneError(){ var e = new Error("gone"); e.gone = true; return e; }
   function saveStudentAssignment(uid){
+    if(refreshing) return;
     var note = $("tANote");
     var lists = checkedLists();
     var stu = studentByUid(uid);
     // Until it lands, leaving still asks, as it does for a sequence being saved.
     if(gameDraft && gameDraft.uid === uid) gameDraft.sending = true;
+    syncBusy();
 
     /* A student who hasn't signed in yet is edited the same way and
        written somewhere else — their roster row, which store.js reads on
@@ -4590,6 +4795,9 @@
     if(pickSel) pickSel.addEventListener("change", function(){
       var who = low(pickSel.value);
       if(!who || who === me) return;
+      if(!window.confirm("Ask " + teacherName(who) + " to link with you? If they accept, you share the classes you each made.")){
+        pickSel.value = ""; pickSel.focus(); return;
+      }
       pickSel.disabled = true;
       var id = linkId(me, who), t = id.split(" ");
       var data = { teachers: t, from: me, accepted: false, createdAt: Date.now() };
@@ -4654,12 +4862,12 @@
       }).join(" ");
       var addable = approved.filter(function(e){ return c.teachers.indexOf(e) === -1; });
       return '<div class="clsCard">' +
-        '<div class="clsHead"><b>' + esc(c.name || "Untitled class") + "</b>" +
+        '<div class="clsHead"><b>' + esc(shownName(id)) + "</b>" +
           '<span class="muted tiny">' + n + (n === 1 ? " student" : " students") +
             (holdsTest ? " · your test student" : "") + "</span></div>" +
         '<div class="clsTeachers">' + chips + "</div>" +
         (mineToo ? '<div class="rowActions">' +
-          (addable.length ? '<select class="sel" data-co-pick="' + esc(id) + '" aria-label="Add a co-teacher to ' + esc(c.name) + '">' +
+          (addable.length ? '<select class="sel" data-co-pick="' + esc(id) + '" aria-label="Add a co-teacher to ' + esc(shownName(id)) + '">' +
             '<option value="">Add a co-teacher…</option>' + addable.map(function(e){
               return '<option value="' + esc(e) + '">' + esc(teacherName(e)) + "</option>";
             }).join("") + "</select>" : "") +
@@ -4693,7 +4901,7 @@
       "</div>" +
 
       (students.length ? '<div class="panel"><h2>Who’s in which class</h2>' +
-        '<p class="note">Changes save as soon as you pick. Their activities, note and practice go with them.</p>' +
+        '<p class="note">Picking a class asks first, then saves. Their activities, note and practice go with them.</p>' +
         '<div class="tableScroll"><table class="t moveTable"><thead><tr><th>Student</th><th>Class</th><th>Activities</th></tr></thead>' +
         "<tbody>" + moveRows + "</tbody></table></div></div>" : "");
 
@@ -4708,6 +4916,10 @@
       sel.addEventListener("change", function(){
         var s = studentByUid(sel.dataset.classFor);
         if(!s || !sel.value) return;
+        // One stray pick in a long list of menus would move a student.
+        if(!window.confirm("Move " + (s.name || s.email) + " to " + shownName(sel.value) + "?")){
+          sel.value = classIdOf(s); sel.focus(); return;
+        }
         sel.disabled = true;
         moveStudents([s], sel.value).then(function(){ render(); }, function(){ sel.disabled = false; fail(); });
       });
@@ -4716,6 +4928,9 @@
       sel.addEventListener("change", function(){
         var id = sel.dataset.coPick, who = sel.value;
         if(!who) return;
+        if(!window.confirm("Add " + teacherName(who) + " to " + shownName(id) + "? They will see every student in it.")){
+          sel.value = ""; sel.focus(); return;
+        }
         say("Saving…");
         setClassTeachers(id, classes[id].teachers.concat([who])).then(function(){ render(); }, fail);
       });
@@ -4727,7 +4942,7 @@
         var parts = b.getAttribute("data-unco").split("|"), id = parts[0], who = parts[1];
         var left = classes[id].teachers.filter(function(t){ return t !== who; });
         if(!left.length) return;
-        if(!window.confirm("Remove " + teacherName(who) + " from " + className(id) + "?" +
+        if(!window.confirm("Remove " + teacherName(who) + " from " + shownName(id) + "?" +
           (who === me ? "\n\nYou will stop seeing this class and its students." : ""))) return;
         say("Saving…");
         /* Off the class that holds my test student, I could no longer write
@@ -4739,8 +4954,9 @@
         }, fail);
       } else if(b.hasAttribute("data-rename")){
         var rid = b.getAttribute("data-rename");
-        var name = window.prompt("New name for " + className(rid) + ":", classes[rid].name);
+        var name = window.prompt("New name for " + shownName(rid) + ":", classes[rid].name);
         if(name == null || !name.trim()) return;
+        if(haveClassCalled(name, rid)){ say(TWIN_CLASS); return; }
         db.collection("classes").doc(rid).set({ name: name.trim() }, { merge:true }).then(function(){
           classes[rid].name = name.trim(); render();
         }, fail);
@@ -4748,7 +4964,7 @@
         var did = b.getAttribute("data-delclass");
         if(membersOf(did).length || (testStudent && classIdOf(testStudent) === did)) return;
         var nSv = Object.keys(classes[did].sequences || {}).length;
-        if(!window.confirm("Delete the empty class " + className(did) + "?" +
+        if(!window.confirm("Delete the empty class " + shownName(did) + "?" +
           (nSv ? "\n\nIts " + nSv + " saved " + (nSv === 1 ? "sequence goes" : "sequences go") + " with it." : ""))) return;
         /* This page may be hours old, and a class deleted from under a student
            strands them. So load everything again, then look once more. */
@@ -4813,14 +5029,19 @@
     if(!text){ say("Type an ID number first.", true); return; }
 
     var p = GameCore.parseRoster(text);
-    var skipped = [];
+    var skipped = [], away = [], hidden = archivedMap();
     var rows = p.rows.filter(function(r){
-      if(isImported(roster[r.email])){ skipped.push(r.id); return false; }
+      // An archived student stays hidden however often they are added, so say so.
+      var gone = isArchived(everyone.filter(function(s){ return low(s.email) === r.email; })[0] || { email: r.email }, hidden);
+      if(gone) away.push(r.id);
+      if(isImported(roster[r.email])){ if(!gone) skipped.push(r.id); return false; }
       return true;
     });
     var bad = p.errors.map(function(e){ return e.message; });
+    var archivedText = away.length ? "Archived (bring back under Manage → Archived): " + away.join(", ") : "";
     if(!rows.length){
-      say(bad.length ? bad.join(" · ") : "Already on the roster: " + skipped.join(", "), true);
+      var why = bad.length ? bad : skipped.length ? ["Already on the roster: " + skipped.join(", ")] : [];
+      say(why.concat(archivedText || []).join(" · "), true);
       return;
     }
 
@@ -4830,6 +5051,7 @@
       var added = rows.length - taken.length;
       var head = added ? "Added " + added + (added === 1 ? " student" : " students") : "Nobody added";
       var rest = (skipped.length ? " · already on the roster: " + skipped.join(", ") : "") +
+        (archivedText ? " · " + archivedText : "") +
         (bad.length ? " · left out: " + bad.join("; ") : "") +
         (taken.length ? " · " + skippedText(taken) : "");
       function land(text, err){
@@ -4853,8 +5075,7 @@
     var note = $("tClassNote");
     if(!v){ note.className = "saveNote err"; note.textContent = "Type a name first."; return; }
     // Mine only: the admin may have a "Period 3" beside another teacher's.
-    var clash = allClasses().filter(teachesClass).filter(function(id){ return low(className(id)) === low(v); })[0];
-    if(clash){ note.className = "saveNote"; note.textContent = "You already have a class called that."; return; }
+    if(haveClassCalled(v)){ note.className = "saveNote"; note.textContent = TWIN_CLASS; return; }
     note.className = "saveNote"; note.textContent = "Saving…";
     createClass(v).then(function(){ render(); }, function(){
       note.className = "saveNote err"; note.textContent = "Didn't save.";
@@ -5277,7 +5498,12 @@
       "</div></div>" +
       testPanelHtml();
 
-    function open(tr){ detailUid = tr.dataset.uid; render(); }
+    function open(tr){
+      detailUid = tr.dataset.uid;
+      // "Stuck on Say it … listen to them read": the words and Read it right are on All practice data.
+      openTab = tr.querySelector('.stFlag[data-rule="stuck-say"]') ? "data" : null;
+      render();
+    }
     Array.prototype.forEach.call(document.querySelectorAll("#tBody tr.clickable"), function(tr){
       tr.addEventListener("click", function(e){
         // A tick is not a way in.
@@ -5748,7 +5974,7 @@
     sel.focus();
   }
   document.addEventListener("keydown", function(e){
-    if(e.key === "Escape"){ closeGive(true); closeImport(true); closePreviewPop(); }
+    if(e.key === "Escape"){ closeGive(true); closeImport(true); closePreviewPop(true); }
   });
 
   /* One batch for every student: local state moves first (the page redraws
@@ -6091,20 +6317,23 @@
     var jobs = cols.map(function(c){ return docs(mine(c)); });
     jobs.push(docs(mine("classes")));
     jobs.push(docs(db.collection("teachers")).catch(ifRefused({})));
+    // Who is linked with whom decides who sees a class, so it is part of everything about the classes.
+    jobs.push(docs(mine("links")).catch(ifRefused({})));
     if(admin) jobs.push(one(db.collection("config").doc("class")).catch(ifRefused({})));
     return Promise.all(jobs).then(function(r){
       var out = {};
       cols.forEach(function(c, i){ out[c] = r[i]; });
       out.classes = r[4];
       out.teachers = r[5];
-      if(admin) out.config = r[6];
+      out.links = r[6];
+      if(admin) out.config = r[7];
       return out;
     });
   }
   function renderBackupSection(into){
     into.innerHTML = '<div class="panel"><h2>Backup</h2>' +
       '<p class="note">One file of everything ' + (admin ? "in the database — every class" : "about your classes") +
-      ": the roster, every student\u2019s practice record, their activities, the notes and the classes. " +
+      ": the roster, every student\u2019s practice record, their activities, the notes, the classes and co-teacher links. " +
       "Keep it somewhere safe. It is for keeping; the site has no way to load one back.</p>" +
       '<div class="rowActions"><button class="btn sm" id="mBackup">\u2b07 Download backup</button>' +
       '<span class="saveNote" id="mBackupNote"></span></div></div>';
@@ -6387,15 +6616,15 @@
       draftIndex: draftIndex, draftMove: draftMove, draftRemove: draftRemove, draftWays: draftWays,
       draftAdd: draftAdd, draftBar: draftBar, draftMoveOn: draftMoveOn, draftGoBack: draftGoBack,
       draftReplaceLater: draftReplaceLater, addsAny: addsAny, stepsFromIds: stepsFromIds, readyMadeSteps: readyMadeSteps,
-      defaultAddIds: defaultAddIds, waysEditorHtml: waysEditorHtml, SAY_WHY: SAY_WHY,
+      defaultAddIds: defaultAddIds, waysEditorHtml: waysEditorHtml, SAY_WHY: SAY_WHY, SAY_SELF: SAY_SELF,
       READY_MADE: READY_MADE, planBody: planBody, stopBody: stopBody, wayLine: wayLine, stuLine: stuLine,
       stepTitle: stepTitle, stepWays: stepWays, openText: openText, givePlan: givePlan, seqPanelHtml: seqPanelHtml, seqDirty: seqDirty,
       leaveDraftOk: leaveDraftOk, ticksDirty: ticksDirty, hardestRows: hardestRows,
       renderDetail: renderDetail, seqAct: seqAct, commitStudentBody: commitStudentBody,
-      switchView: switchView, render: render, refresh: refresh,
+      switchView: switchView, render: render, refresh: refresh, togglePreviewPop: togglePreviewPop,
       getDraft: function(k){ return drafts[k ? 1 : 0]; },
       getDraft2: function(){ return drafts[1]; },
-      reset: function(){ noteDrafts = {}; noteSaving = {}; noteFailed = {}; noteClash = {}; noteBase = {}; noteWrote = {}; drafts = [null, null]; gameDraft = null; seqSaving = false; resetSeqUI(); detailTab = "lists"; lastDetailUid = null; detailUid = null; view = "roster"; picked = {}; closeGive(); svEditing = null; nameBusy = false; },
+      reset: function(){ noteDrafts = {}; noteSaving = {}; noteFailed = {}; noteClash = {}; noteBase = {}; noteWrote = {}; drafts = [null, null]; gameDraft = null; seqSaving = false; refreshing = false; resetSeqUI(); detailTab = "lists"; lastDetailUid = null; openTab = null; detailUid = null; view = "roster"; picked = {}; closeGive(); svEditing = null; nameBusy = false; },
       open: function(uid){ view = "roster"; detailUid = uid; },
       setDb: function(d){ db = d; }
     }
