@@ -1283,10 +1283,11 @@ and that is the rule box (`RED_SPELL_RULE`). Two things are red-only:
 
 - every red word a listener could spell another way is said with a
   sentence — each member of `RED_HOMOPHONES` and each key of
-  `RED_SOUNDALIKES`. The map is `RED_SPELL_SENTENCES`: `RED_SENTENCES` plus
-  a sentence for each sound-alike that had none. The cards and Match it
-  keep `RED_SENTENCES` unchanged. `tests.html` fails on a sound-alike key
-  without one.
+  `RED_SOUNDALIKES`, and *Mr.* and *Mrs.* (heard alone, "mister" is most
+  naturally spelled *mister*). The map is `RED_SPELL_SENTENCES`:
+  `RED_SENTENCES` plus a sentence for each of those that had none. The cards
+  and Match it keep `RED_SENTENCES` unchanged. `tests.html` fails on a
+  sound-alike key, *Mr.* or *Mrs.* without one.
 - the reveal adds the word with its heart letters in red (`partsLine`),
   as on the card back. The cards' front-first rule doesn't apply: the
   student hasn't seen the word until the reveal.

@@ -4066,12 +4066,16 @@
     eq("every RED_SOUNDALIKES key has a spelling sentence", noSent.length, 0, noSent.join(","));
     var homNoSent = [].concat.apply([], RED_HOMOPHONES).filter(function(w){ return !rsent[w]; });
     eq("every RED_HOMOPHONES word has a spelling sentence", homNoSent.length, 0, homNoSent.join(","));
+    // Heard alone, "mister" is most naturally spelled mister.
+    eq("Mr. and Mrs. have a spelling sentence",
+       ["Mr.","Mrs."].filter(function(w){ return !rsent[w]; }).join(","), "");
+    // A key is looked up as the list writes the word, capital and period too.
     var redWords = {};
-    RED_LISTS.forEach(function(l){ l.forEach(function(e){ redWords[W.plain(e).toLowerCase()] = true; }); });
+    RED_LISTS.forEach(function(l){ l.forEach(function(e){ redWords[W.plain(e)] = true; }); });
     var strays = Object.keys(rsent).filter(function(k){ return !redWords[k]; });
     eq("every spelling sentence is for a word on a red list", strays.length, 0, strays.join(","));
     var twice = Object.keys(rsent).filter(function(k){
-      return (rsent[k].toLowerCase().match(new RegExp("(^|[^a-z'])" + k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![a-z'])", "g")) || []).length !== 1;
+      return (rsent[k].toLowerCase().match(new RegExp("(^|[^a-z'])" + k.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![a-z'])", "g")) || []).length !== 1;
     });
     eq("each spelling sentence uses its word exactly once", twice.length, 0, twice.join(","));
     eq("the cards and Match it keep the sentences they had",
@@ -11635,6 +11639,14 @@
       t.eq("Skip takes it away", empty(t), "true|");
     });
 
+    if(window.speechSynthesis) engineTest("spell Mr. and Mrs.", window.SpellGame,
+      { words: ["Mr.","Mrs."], sentences: window.WordLists.byId("red-2-spell").config.sentences }, function(t){
+      t.eq("Mr. is said with its sentence", t.said.join("|"), "Mr.|Mr. Lopez teaches math.|Mr.");
+      t.said.length = 0;
+      type(t, "Mr");
+      t.tick(5000);
+      t.eq("so is Mrs.", t.said.join("|"), "Mrs.|Mrs. Chen coaches the team.|Mrs.");
+    });
     if(window.speechSynthesis) engineTest("spell meaning", window.SpellGame,
       { words: ["cat","dog","pig"], meanings: { cat: "a pet that purrs", dog: "my dog barks" } }, function(t){
       t.eq("none before a try", empty(t), "true|");

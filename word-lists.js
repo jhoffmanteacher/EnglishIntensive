@@ -295,7 +295,7 @@ var RED_SENTENCES = {
   "resumé":  "She emailed her resumé for the job.",
   "resume":  "We will resume the game after lunch.",
   "does":    "How much does it cost?",
-  "live":    "Fish live in water.",
+  "live":    "My cousins live in Texas.",
   "minute":  "The bus leaves in a minute.",
   "wind":    "The wind blew my hat off."
 };
@@ -305,17 +305,19 @@ var RED_SENTENCES = {
    RED_HOMOPHONES and every key of RED_SOUNDALIKES. A student who hears
    "would" alone could fairly type "wood"; "Would you like a snack?" leaves
    only one spelling. RED_SENTENCES already covers the homophones; these
-   cover the sound-alikes that had none. Each is short and plain, uses the
+   cover the sound-alikes that had none, and Mr. and Mrs., which are heard
+   as whole words but spelled short. Each is short and plain, uses the
    word once, and fits only the list spelling. Spelling only: the cards
-   and Match it keep RED_SENTENCES as they were. tests.html checks that
-   every sound-alike key has one. */
+   and Match it keep RED_SENTENCES as they were. A key is the word exactly
+   as the list has it, capital and period included. tests.html checks that
+   every sound-alike key, Mr. and Mrs. have one. */
 var RED_SPELL_SENTENCES = (function(){
   var out = {}, k;
   for(k in RED_SENTENCES) out[k] = RED_SENTENCES[k];
   var more = {
     "would":    "Would you like a snack?",
     "do":       "Do you like pizza?",
-    "into":     "The cat ran into the house.",
+    "into":     "He put the phone into his pocket.",
     "whose":    "Whose phone is this?",
     "here":     "Come over here and sit down.",
     "some":     "Can I have some chips?",
@@ -338,9 +340,9 @@ var RED_SPELL_SENTENCES = (function(){
     "almost":   "The bus is almost full.",
     "always":   "She always eats breakfast.",
     "though":   "It was cold, though the sun was out.",
-    "build":    "We will build a fort out of boxes.",
-    "carrot":   "The rabbit ate a carrot.",
-    "roll":     "Roll the ball across the floor.",
+    "build":    "They plan to build a new gym.",
+    "carrot":   "She cut up a carrot for the salad.",
+    "roll":     "Roll down the car window.",
     "sew":      "She can sew a button on a shirt.",
     "shoe":     "My left shoe is untied.",
     "heart":    "The heart pumps blood.",
@@ -355,7 +357,10 @@ var RED_SPELL_SENTENCES = (function(){
     "eye":      "Dust got in my eye.",
     "mall":     "We met at the mall.",
     "air":      "The air smelled like rain.",
-    "know":     "I know her name."
+    "know":     "I know her name.",
+    /* Heard alone, "mister" is most naturally spelled mister. */
+    "Mr.":      "Mr. Lopez teaches math.",
+    "Mrs.":     "Mrs. Chen coaches the team."
   };
   for(k in more) out[k] = more[k];
   return out;
