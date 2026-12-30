@@ -5612,6 +5612,24 @@
     eq("…and a row per student in the filter", body.querySelectorAll("tr.clickable").length, 4);
     eq("…with no period box of its own any more", !!body.querySelector("#tStepsPeriod"), false);
 
+    // ---- keyboard focus stays where the press was ----
+    (function(){
+      var seg = document.createElement("div"); seg.id = "tFilter"; document.body.appendChild(seg);
+      var open = document.createElement("button"); open.id = "tPreview"; document.body.appendChild(open);
+      var sub = document.createElement("p"); sub.id = "tSub"; document.body.appendChild(sub);
+      T.feed(aClass()); T.render();
+      var chip = seg.querySelector('[data-filter="c5"]');
+      chip.focus(); T.render();
+      eq("the class chip pressed keeps the focus through the redraw",
+         document.activeElement && document.activeElement.getAttribute("data-filter"), "c5");
+      open.focus(); T.togglePreviewPop();
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      eq("Escape closes Student view and puts focus back on its button",
+         !!document.querySelector(".tPrevPop") + " " + (document.activeElement === open), "false true");
+      seg.remove(); open.remove(); sub.remove();
+      T.feed(aClass()); T.renderRoster();
+    })();
+
     // ---- the Classes view and Manage draw ----
     var cc = aClass({ me: "jhoffman@seq.org", admin: true,
       teachers: [{ email: "b@seq.org", name: "Ms. B" }] });

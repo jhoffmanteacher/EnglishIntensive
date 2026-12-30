@@ -1919,10 +1919,14 @@
     if(!seg) return;
     seg.hidden = !FILTERED[view] || !students.length;
     var cur = classFilter();
+    // A redraw replaces the chips: a keyboard press would drop focus to the page.
+    var held = seg.contains(document.activeElement) ? document.activeElement.getAttribute("data-filter") : null;
     seg.innerHTML = filterSegments(students).map(function(o){
       return '<button type="button" data-filter="' + esc(o.value) + '" aria-pressed="' + (o.value === cur) + '"' +
         (o.title ? ' title="' + esc(o.title) + '"' : "") + ">" + esc(o.label) + "</button>";
     }).join("");
+    var again = held === null ? null : seg.querySelector('[data-filter="' + cssq(held) + '"]');
+    if(again) again.focus();
   }
 
   function bindChrome(){
@@ -1940,10 +1944,6 @@
     $("tPreview").addEventListener("click", togglePreviewPop);
   }
 
-  /* Refresh: the same loadAll() the page booted with, then the current
-     view drawn again — no page reload, so the open student, the filter
-     and the Manage section all hold. Unsaved edits to a student's lists
-     would be thrown away, so it asks first. */
   // What is being edited, one string per place, to tell what changed while a refresh ran.
   function editMarks(){
     return [0, 1].map(function(k){
@@ -1975,6 +1975,10 @@
     if(lastDetailUid === from) lastDetailUid = now.uid;
     detailUid = now.uid;
   }
+  /* Refresh: the same loadAll() the page booted with, then the current
+     view drawn again — no page reload, so the open student, the filter
+     and the Manage section all hold. Unsaved edits to a student's lists
+     would be thrown away, so it asks first. */
   function refresh(){
     // Not while a save is on the wire: the read could miss it and show the page as it was.
     if(refreshing || seqSaving || (gameDraft && gameDraft.sending)) return;
@@ -1998,9 +2002,12 @@
      a teacher and writes nothing while it does. Defaults to the student
      whose page is open. */
   var previewPop = null;
-  function closePreviewPop(){
+  // `restore` (Escape) puts focus back on the button the box came from.
+  function closePreviewPop(restore){
+    var had = !!previewPop;
     if(previewPop && previewPop.parentNode) previewPop.parentNode.removeChild(previewPop);
     previewPop = null;
+    if(had && restore && $("tPreview")) $("tPreview").focus();
   }
   function previewHref(uid){ return "index.html?preview=" + encodeURIComponent(uid); }
   function togglePreviewPop(){
@@ -5945,7 +5952,7 @@
     sel.focus();
   }
   document.addEventListener("keydown", function(e){
-    if(e.key === "Escape"){ closeGive(true); closeImport(true); closePreviewPop(); }
+    if(e.key === "Escape"){ closeGive(true); closeImport(true); closePreviewPop(true); }
   });
 
   /* One batch for every student: local state moves first (the page redraws
@@ -6589,7 +6596,7 @@
       stepTitle: stepTitle, stepWays: stepWays, openText: openText, givePlan: givePlan, seqPanelHtml: seqPanelHtml, seqDirty: seqDirty,
       leaveDraftOk: leaveDraftOk, ticksDirty: ticksDirty, hardestRows: hardestRows,
       renderDetail: renderDetail, seqAct: seqAct, commitStudentBody: commitStudentBody,
-      switchView: switchView, render: render, refresh: refresh,
+      switchView: switchView, render: render, refresh: refresh, togglePreviewPop: togglePreviewPop,
       getDraft: function(k){ return drafts[k ? 1 : 0]; },
       getDraft2: function(){ return drafts[1]; },
       reset: function(){ noteDrafts = {}; noteSaving = {}; noteFailed = {}; noteClash = {}; noteBase = {}; noteWrote = {}; drafts = [null, null]; gameDraft = null; seqSaving = false; refreshing = false; resetSeqUI(); detailTab = "lists"; lastDetailUid = null; detailUid = null; view = "roster"; picked = {}; closeGive(); svEditing = null; nameBusy = false; },

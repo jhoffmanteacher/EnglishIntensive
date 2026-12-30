@@ -3408,7 +3408,9 @@ teacher can tell at a glance which side of the site they are on.
   since stays open, under their account.
 - **Student view** opens a small chooser (defaulting to the student whose
   page is open), then `index.html?preview=<uid | roster:email>` in a new
-  tab — see *Previewing a student* below.
+  tab — see *Previewing a student* below. **Esc** closes it and puts focus
+  back on the button, and a class chip keeps focus through the redraw its own
+  press causes.
 
 **A dropped network must not look like an empty class.** With the database out
 of reach, the SDK's plain `.get()` on a collection or query does not fail: it
