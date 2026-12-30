@@ -1363,7 +1363,13 @@
         "</div>" +
       "</div>";
     document.body.appendChild(importWrap);
-    importWrap.addEventListener("click", function(e){ if(e.target === importWrap) closeImport(true); });
+    /* A press on the backdrop, not a click: a selection dragged out of the
+       paste box and let go outside is a click on the backdrop too, and lost
+       the roster. The press's own focus move is stopped so it goes back to
+       the Import button. */
+    importWrap.addEventListener("mousedown", function(e){
+      if(e.target === importWrap){ e.preventDefault(); closeImport(true); }
+    });
     document.getElementById("riCancel").addEventListener("click", function(){ closeImport(true); });
     // aria-modal means focus stays in the dialog: Tab wraps at either end.
     importWrap.addEventListener("keydown", function(e){

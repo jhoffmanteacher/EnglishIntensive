@@ -8312,6 +8312,12 @@
       T.openImport();
       document.getElementById("riCancel").click();
       eq("Cancel closes it and gives focus back too", !!document.querySelector(".riBox") + "/" + (document.activeElement === opener), "false/true");
+      T.openImport();
+      var back = document.querySelector(".abModal");
+      back.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      eq("a selection let go on the backdrop (a click there) doesn't close it", !!document.querySelector(".riBox"), true);
+      back.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+      eq("…a press on the backdrop does, and focus goes back", !!document.querySelector(".riBox") + "/" + (document.activeElement === opener), "false/true");
       document.body.removeChild(opener);
     });
     guardAsync("pressing Import twice writes once, and a failed import turns the button back on", function(){
