@@ -12967,6 +12967,57 @@
     });
   })();
 
+  /* ══════════════════════════════════════════════════════════════════
+     The roster read: a refusal (the rules for it not published) is "no row";
+     anything else is a failed load, or a student set up before they signed
+     in is told they have no activities.
+     ══════════════════════════════════════════════════════════════════ */
+  (function(){
+    window.__afterTests = window.__afterTests || [];
+    window.__afterTests.push(function(){
+      var I = window.EIStore._internals, S = window.EIStore, A = window.EIAuth, realDb = A.db;
+      var ROW = { lists: ["red-1-say"] }, roster;
+      function refused(code){ var e = new Error(code); e.code = code; return Promise.reject(e); }
+      function snap(d){ return { exists: !!d, data: function(){ return d; } }; }
+      A.db = function(){ return Promise.resolve({ collection: function(c){ return { doc: function(){ return {
+        get: function(){
+          if(c === "roster") return roster();
+          return Promise.resolve(snap(c === "students" ? { email: "500001@seq.org" } : null));
+        },
+        set: function(){ return Promise.resolve(); } }; } }; } }); };
+      function signIn(r){
+        I._feed({}); roster = r;
+        return I.load({ uid: "roster-uid", email: "500001@seq.org" }).then(function(){ return S.failed() + "/" + S.myLists().join(","); });
+      }
+      function preview(r){
+        I._feed({}); roster = r;
+        return I.loadPreview("some-uid").then(function(){ return String(S.preview().failed); });
+      }
+      return signIn(function(){ return Promise.resolve(snap(ROW)); }).then(function(got){
+        eq("lists on the roster row alone are the student's", got, "false/red-1-say");
+        return signIn(function(){ return refused("permission-denied"); });
+      }).then(function(got){
+        eq("a refused roster read is no row", got, "false/");
+        return signIn(function(){ return refused("unavailable"); });
+      }).then(function(got){
+        eq("a dropped roster read is a failed load, not an empty one", got, "true/");
+        eq("…and nothing is waiting to be written", JSON.stringify(Object.keys(I.payload().words || {})) + " " + S.unsaved(), "[] true");
+        return preview(function(){ return refused("permission-denied"); });
+      }).then(function(got){
+        eq("a preview treats a refused roster read as no row", got, "false");
+        return preview(function(){ return refused("unavailable"); });
+      }).then(function(got){
+        eq("…and says it couldn't load when the read drops", got, "true");
+      }).then(null, function(e){
+        results.push({ pass:false, desc: "the roster read — threw", detail: String(e && e.stack || e) });
+      }).then(function(){
+        A.db = realDb;
+        I._feed({});
+        localStorage.removeItem("eiStats:roster-uid");
+      });
+    });
+  })();
+
   // ---- render ----
   function renderResults(){
   var rows = document.getElementById("rows");

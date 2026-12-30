@@ -91,7 +91,8 @@
         load finishes and at the end, holds in EIStore.allStats() only keys of its own student's doc or answers.
      C3 sign out finishes. Within 10 s of virtual time after Sign out is clicked, location.reload() was called and
         the device's auth user was null when it was — in every network state.
-     C4 rule 1. A page whose first read failed issues no write at all.
+     C4 rule 1. A page whose first read failed issues no write at all. So does one where only the roster read
+        dropped: any read that fails (a refusal of the roster's aside) is a failed load.
      C5 the high-water mark. For a student with a plan, the stored seq.at (and seq2.at) for the same `of` never goes
         down, and a page that loads with a mark stored is at or past it in that plan and still offers every list of
         every step before it (EIStore.myLists()).
@@ -461,6 +462,9 @@ class Page {
       op.res = res; op.rej = rej;
       if (op.kind === "set" && this.refuseNext) { op.refuse = this.refuseNext; this.refuseNext = null; }
       if (op.kind === "set") { this.writes.push(op); this.c.writes.push(op); w.log(`${this.name} write ${op.path} issued (${this.dev.net}) ${JSON.stringify(Object.keys(op.body))}`); }
+      // One read dropped on an otherwise working network (failRead: the start of its path).
+      if (op.kind === "get" && this.failRead && op.path.startsWith(this.failRead))
+        return void w.at(w.now + 5, () => { w.log(`${this.name} read ${op.path} → unavailable (dropped)`); rej({ code: "unavailable", message: "client is offline" }); }, this);
       // Handed to the SDK and never out of the browser: never lands, never settles.
       if (op.kind === "set" && this.dropWrites) { op.state = "lost-closed"; w.log(`${this.name} write ${op.path} NEVER SENT`); }
       else if (this.dev.net === "ok") this.send(op);
@@ -627,11 +631,11 @@ class Case {
     const w = this.w;
     tick().then(() => { if (p.dead) return; p.kill(); if (kind !== "close") w.at(w.now + 300, () => { if (!p.tab.page || p.tab.page === p) this.boot(p.tab); }); });
   }
-  async reload(p) {
+  async reload(p, o = {}) {
     p.events.push({ t: this.w.now, kind: "reload" }); this.w.log(`${p.name} the student reloads the tab`);
     this.unload(p, "reload");
     await this.w.until(() => p.tab.page !== p, 5000);
-    const q = p.tab.page; await this.waitReady(q); return q;
+    const q = p.tab.page; q.failRead = o.failRead; await this.waitReady(q); return q;   // set before its load reads
   }
   signOut(p) {
     const t0 = this.w.now; p.events.push({ t: t0, kind: "signout" });
@@ -854,6 +858,10 @@ const FAMILY = {
     await c.w.advance(4000);
     const p3 = await c.reload(p2);
     await c.practise(p3, r.int(2, 6));
+    await c.w.advance(4000);
+    // Only the roster read drops: a failed load too, or a student whose lists are on that row is told they have none.
+    const p4 = await c.reload(p3, { failRead: "roster/" });
+    if (!(p4.ready && p4.ready.failed)) c.fail("C4", `${p4.name} loaded with the roster read dropped`, "a failed load", JSON.stringify(p4.ready));
     await c.w.advance(4000);
   },
   // One student, two tabs on one device, different words in each.

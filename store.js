@@ -439,9 +439,9 @@ window.EIStore = (function(){
         seqs = marksOf(d);
         preview.name = (assignment && assignment.test === true) ? "Test student" : (d.name || d.email || "this student");
         var em = String(d.email || "").toLowerCase();
-        return em ? db.collection("roster").doc(em).get().then(function(r){
-          rosterRow = r.exists ? r.data() : null;
-        }).catch(function(){}) : null;
+        return em ? db.collection("roster").doc(em).get().catch(noRowIfRefused).then(function(r){
+          rosterRow = r && r.exists ? r.data() : null;
+        }) : null;
       });
     }).catch(function(){
       preview.failed = true;
@@ -453,6 +453,16 @@ window.EIStore = (function(){
   }
 
   /* ── loading ─────────────────────────────────────────────────────── */
+  /* The roster is the one optional read. A refusal is the rules for it not
+     being published (firestore.rules) and must look exactly like "not imported
+     yet". Anything else (offline, blocked) is a failed load: a student set up
+     before they ever signed in has their lists on that row only, and was told
+     they had none. */
+  function noRowIfRefused(e){
+    if(e && e.code === "permission-denied") return null;
+    throw e;
+  }
+
   function load(u){
     uid = u.uid; user = u;
     var pv = previewParam(location.search);
@@ -468,21 +478,18 @@ window.EIStore = (function(){
     return EIAuth.db().then(function(db){
       if(!db){ loadFailed = true; readyResolve({ offline:true }); return readyPromise; }
       var mine = db.collection("students").doc(uid);
-      /* The student's own document and their assignment are the reads
-         whose failure is a failure. A missing assignment DOCUMENT comes
-         back as exists:false, not as an error, so a rejection here is a
-         real one (offline, blocked) — swallowing it would show a student
-         "no games yet" for what is really a dead network. The roster is
-         the optional one: a student with no roster row is a student
-         nobody has imported, and effectiveLists has an answer for that.
-         The roster read in particular fails outright until the rules for
-         it are published — see firestore.rules — and that must look
-         exactly like "not imported yet", never like a broken account. */
+      /* All three reads fail the load when they fail. A missing DOCUMENT comes
+         back as exists:false, not as an error, so a rejection is a real one
+         (offline, blocked) — swallowing it would show a student "no games yet"
+         for what is really a dead network. A student with no roster row is a
+         student nobody has imported, and effectiveLists has an answer for that;
+         the one rejection of the roster read that means the same is a refusal
+         (noRowIfRefused), which it gets until the rules for it are published. */
       var email = String((u && u.email) || "").toLowerCase();
       return Promise.all([
         mine.get(),
         db.collection("assignments").doc(uid).get(),
-        email ? db.collection("roster").doc(email).get().catch(function(){ return null; })
+        email ? db.collection("roster").doc(email).get().catch(noRowIfRefused)
               : Promise.resolve(null)
       ]).then(function(snaps){
         var d = snaps[0] && snaps[0].exists ? snaps[0].data() : null;
@@ -990,6 +997,8 @@ window.EIStore = (function(){
       // Firestore. Reads the module's live state, so a test drives it
       // through the same recordHeard() a game calls.
       payload: payload,
+      load: load,
+      loadPreview: loadPreview,
       parseMirror: parseMirror,
       mergeUnsent: mergeUnsent,
       afterLoad: afterLoad,

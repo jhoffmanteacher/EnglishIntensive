@@ -1547,7 +1547,8 @@ stored documents with its own ledger of what each virtual student did:
   page's `EIStore.allStats()` only its own student's keys.
 - **C3 Sign out finishes** — within 10 s, offline or not, with the user
   signed out before the reload.
-- **C4 rule 1** — a page whose first read failed writes nothing.
+- **C4 rule 1** — a page whose first read failed (a dropped roster read too)
+  writes nothing.
 - **C5 the high-water mark** — `seq.at` (and `seq2.at`) never go down, and a
   reloaded page is at or past the mark and still offers every earlier list.
 - **C7 sign-out leaves nothing, or keeps what is unsaved** — before Sign out
@@ -3210,7 +3211,11 @@ rules in that file matter before touching it:
   network, offline Chromebook) every local map is empty, which is
   indistinguishable from a brand-new student. Writing then would overwrite
   a term of practice with nothing, so a failed load latches and holds back
-  every write until a reload succeeds.
+  every write until a reload succeeds. All three reads count: the student's
+  document, their assignment and their roster row (a student set up before
+  they first signed in has their lists on that row only). The one exception is
+  a roster read the rules refuse (`permission-denied`, rules not yet
+  published), which means "no row" and nothing else.
 - **Writes are debounced and must be flushed before sign-out.** A save
   goes 1.2 s after the last answer, but never more than 5 s after the first
   unsent one: a student clicking through Match it or the cards faster than
