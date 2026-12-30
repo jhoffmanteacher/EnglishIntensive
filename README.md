@@ -3400,7 +3400,12 @@ teacher can tell at a glance which side of the site they are on.
 - **Refresh** re-runs `loadAll()` and draws the current view again with no
   page reload, so the open student, the filter and the Manage section all
   hold. With unsaved board edits it asks first, exactly as leaving the
-  board does.
+  board does, and drops only those: an edit made while the new data was
+  being read is kept (`keepLaterEdits`). While it reads, **Save**, **Stop**,
+  **Save activities** and **Read it right** wait, and while one of those is
+  being written Refresh waits (`syncBusy`): a read that started before a write
+  would put the page back as it was. A roster-only student who has signed in
+  since stays open, under their account.
 - **Student view** opens a small chooser (defaulting to the student whose
   page is open), then `index.html?preview=<uid | roster:email>` in a new
   tab — see *Previewing a student* below.
@@ -4235,7 +4240,10 @@ after an edit stays in the section it happened in. One Save bar serves both.
 function — `draftMove`, `draftRemove`, `draftWays`, `draftAdd`, `draftBar`,
 `draftMoveOn`, `draftGoBack`, `draftReplaceLater` — pinned in `tests.html`). A bar
 at the bottom says *"Changes not saved yet"* with **Discard** and **Save**.
-Discard asks first (both sections go at one click), and a no leaves the
+Save first does what an open panel's own button would (`applyPanels`): **Done**
+for the ticks in *Assign activities*, **Add to the end** for *Add a list*, and
+the line after it names a list added that way. Ticks not yet Done count as
+unsaved, so the bar shows and leaving asks. Discard asks first (both sections go at one click), and a no leaves the
 editor as it was.
 Save is one merge-write of both fields, `lists`, the time and the class stamp,
 to `assignments/{uid}` or to `roster/{email}` for a student who has not signed
@@ -4264,7 +4272,7 @@ exactly as stored, so editing one never resets the other's mark (or its
 *Moved to a new list* news). With no edit there is no Save bar and nothing is written. `lists` is
 the current step's ids of each. Switching student, going back to the list, the class
 filter, Refresh, a sidebar item and closing the page all ask first when there is
-a draft.
+a draft or an open panel with unsaved ticks.
 
 **Where "Now" comes from.** `positionOf(uid, which)` in `teacher.js` is
 `Adaptive.planPosition` on the student's own stats and `seq` (or `seq2`) —
@@ -4390,7 +4398,8 @@ signed in is written to their roster row.
 ### Saved sequences
 
 A teacher can keep a sequence for a class and use it again. On a student's page,
-**Save this sequence** asks for a name (inline, not a pop-up) and stores what is
+**Save this sequence** asks for a name (inline, not a pop-up; what is typed
+survives the editor's redraws) and stores what is
 on the screen — every step, and the percent — on the **class document** (each
 section has its own button and saves only that section's sequence; a saved
 sequence is always **one** sequence):

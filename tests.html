@@ -8327,6 +8327,61 @@
         eq("…and does not conjure a Save bar with nothing to save", body.querySelector("#seqSave").hidden, true);
       });
     });
+    guardAsync("Save first applies an open Assign activities panel, as Done would", function(){
+      feed(fixture()); var db = fakeDb(); T.setDb(db);
+      T.open("u1"); T.renderDetail();
+      body.querySelector('.seqRow.later [data-seq="ways"]').click();
+      eq("an open panel with nothing changed is nothing to save", body.querySelector("#seqSave").hidden, true);
+      body.querySelector('[data-ways="red-3-cards"]').click();
+      eq("ticks not yet Done show the Save bar", body.querySelector("#seqSave").hidden, false);
+      asked = []; answer = false;
+      body.querySelector('[data-stu="u2"]').click();
+      eq("…and switching student asks about them", asked.length + " " + !!body.querySelector('[data-ways="red-3-cards"]'), "1 true");
+      eq("…with the tick still there", body.querySelector('[data-ways="red-3-cards"]').checked, true);
+      answer = true;
+      var p = T.seqAct("save");
+      return Promise.resolve(p).then(function(){
+        var d = db.log[0] && db.log[0].data;
+        eq("Save writes what Done would have", d && d.plan && d.plan.steps[2].ids.join(","), "red-3-cards,red-3-say");
+        eq("…and says Saved.", body.querySelector("#seqFlash").textContent, "Saved.");
+        T.reset(); feed(fixture()); db = fakeDb(); T.setDb(db); T.open("u1"); T.renderDetail();
+        body.querySelector('.seqRow.later [data-seq="ways"]').click();
+        body.querySelector('[data-ways="red-3-say"]').click();
+        return T.seqAct("save");
+      }).then(function(){
+        eq("with nothing ticked, Save writes nothing and says why, like Done",
+           db.log.length + " | " + body.querySelector("#waysNote").textContent + " | " + !!body.querySelector("[data-ways]"),
+           "0 | Tick at least one activity. | true");
+      });
+    });
+    guardAsync("Save first applies an open Add a list panel, and Refresh waits for the save", function(){
+      feed(fixture()); var db = fakeDb(); T.setDb(db);
+      var btn = document.createElement("button"); btn.id = "tRefresh"; document.body.appendChild(btn);
+      T.open("u1"); T.renderDetail();
+      body.querySelector('[data-seq="add-open"]').click();
+      body.querySelector('[data-seq="bar-"]').click();
+      var p = T.seqAct("save");
+      eq("Refresh is off while a save runs", btn.disabled, true);
+      return p.then(function(){
+        var d = db.log[0] && db.log[0].data;
+        eq("the list in the open panel is saved too", d && d.plan && d.plan.steps.length, 4);
+        eq("…and the line says what was added", body.querySelector("#seqFlash").textContent, "Saved. Added to the end: Red Words · List 4.");
+        eq("…with Refresh back on", btn.disabled, false);
+        btn.remove();
+      });
+    });
+    guardAsync("a name typed under Save this sequence survives the editor's redraws", function(){
+      feed(fixture()); T.setDb(fakeDb());
+      T.open("u1"); T.renderDetail();
+      body.querySelector('[data-seq="savedo-open"]').click();
+      var box = body.querySelector("#seqName");
+      box.value = "Blends first"; box.dispatchEvent(new Event("input", { bubbles: true }));
+      body.querySelector('[data-seq="bar-"]').click();
+      eq("another button keeps the name box and the name", (body.querySelector("#seqName") || {}).value, "Blends first");
+      body.querySelector('[data-seq="savedo-cancel"]').click();
+      body.querySelector('[data-seq="savedo-open"]').click();
+      eq("…Cancel forgets it", body.querySelector("#seqName").value, "");
+    });
     function ticks(n){ var p = Promise.resolve(); for(var i=0;i<n;i++) p = p.then(function(){}); return p; }
 
     /* ---- the Import roster dialog: keyboard, double press, an .xlsx with prefixed tags ---- */
@@ -10343,6 +10398,38 @@
         eq("maintain: the self-heal write landed", !!db.data.roster["u1@seq.org"], true);
         eq("maintain: …its reload dropped, the dashboard still loads", o, "loaded");
         eq("…with what the first read found", T.studentUids().indexOf("u1") !== -1, true);
+      });
+    });
+    guardA("Refresh keeps what is edited while it reads", function(){
+      var btn = document.createElement("button"); btn.id = "tRefresh"; chrome.appendChild(btn);
+      var db = netScene(null, { students: [kid("u1", "Ana Ruiz")] });
+      T.open("u1"); T.renderDetail();
+      T.refresh();
+      eq("Refresh is off while it reads", btn.disabled, true);
+      body.querySelector('[data-seq="give-red"]').click();
+      eq("…and Save waits for it", body.querySelector('[data-seq="save"]').disabled, true);
+      T.seqAct("save");
+      return wait().then(function(){
+        eq("…nothing is written while it reads", !!(db.data.assignments || {}).u1, false);
+        eq("the lists given while it read are still there", !!T.getDraft() && T.getDraft().steps.length > 0, true);
+        eq("…with Save and Refresh on again",
+           body.querySelector('[data-seq="save"]').disabled + " " + btn.disabled, "false false");
+        T.refresh();
+        return wait();
+      }).then(function(){
+        eq("an edit made before Refresh, which the teacher agreed to lose, goes", T.getDraft(), null);
+      });
+    });
+    guardA("Refresh stays on a roster-only student who has signed in since", function(){
+      netScene(null, { students: [], roster: { "7@seq.org": { email: "7@seq.org", name: "Seven", classId: "c3", teachers: [ME] } } });
+      var d = netData();
+      d.students.u7 = { email: "7@seq.org", name: "Seven Signed", classId: "c3", teachers: [ME] };
+      useDb(netDb(d));
+      T.open("roster:7@seq.org"); T.renderDetail();
+      T.refresh();
+      return wait().then(function(){
+        eq("their page is still up, now under their account", /Seven Signed/.test((body.querySelector("#stuHead") || {}).textContent || ""), true);
+        eq("…not the list of students", !!body.querySelector("#tQuickId"), false);
       });
     });
     guardA("sharing with a linked co-teacher: written, but its reload failed", function(){

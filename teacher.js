@@ -1944,20 +1944,52 @@
      view drawn again — no page reload, so the open student, the filter
      and the Manage section all hold. Unsaved edits to a student's lists
      would be thrown away, so it asks first. */
+  // What is being edited, one string per place, to tell what changed while a refresh ran.
+  function editMarks(){
+    return [0, 1].map(function(k){
+      var d = drafts[k], ui = seqUIs[k];
+      return JSON.stringify([d && d.uid, d && draftShape(d), ui.changing, ui.waysIds, ui.adding, ui.addKey, ui.addIds, ui.addTouched]);
+    }).concat(JSON.stringify(gameDraft && [gameDraft.uid, gameDraft.ids]));
+  }
+  /* The new data has landed. Edits made while it was read are kept; what the
+     teacher was asked about and agreed to lose goes. */
+  function keepLaterEdits(was){
+    var now = editMarks();
+    [0, 1].forEach(function(k){
+      var d = drafts[k];
+      if(d && now[k] !== was[k] && (draftDirty(d) || panelUnsaved(k))) return;
+      var naming = seqUIs[k];
+      drafts[k] = null; seqUIs[k] = seqUIFresh();
+      seqUIs[k].naming = naming.naming; seqUIs[k].name = naming.name;
+    });
+    if(!(now[2] !== was[2] && ticksDirty())) gameDraft = null;
+  }
+  // A roster-only student who has signed in since has a page under their account now.
+  function followSignIn(){
+    if(!detailUid || !isPending(detailUid) || studentByUid(detailUid)) return;
+    var from = detailUid, em = emailOfPending(from);
+    var now = everyone.filter(function(s){ return low(s.email) === em; })[0];
+    if(!now) return;
+    [0, 1].forEach(function(k){ if(drafts[k] && drafts[k].uid === from) drafts[k].uid = now.uid; });
+    if(gameDraft && gameDraft.uid === from) gameDraft.uid = now.uid;
+    if(lastDetailUid === from) lastDetailUid = now.uid;
+    detailUid = now.uid;
+  }
   function refresh(){
-    // Ask now, drop the draft only once the new data has arrived: a refresh
-    // that fails (the alert below) must not cost anyone their edits.
+    // Not while a save is on the wire: the read could miss it and show the page as it was.
+    if(refreshing || seqSaving || (gameDraft && gameDraft.sending)) return;
+    // Ask now, drop only once the new data has arrived: a refresh that fails
+    // (the alert below) must not cost anyone their edits.
     if(!confirmLeaveDraft("Refresh")) return;
-    var btn = $("tRefresh");
-    if(btn){ btn.disabled = true; btn.textContent = "Refreshing\u2026"; }
+    var was = editMarks();
+    refreshing = true; syncBusy();
     loadAll().then(function(){
-      dropDraft();
+      keepLaterEdits(was);
+      followSignIn();
       render();
     }, function(){
       window.alert("Couldn't reach the database. Check the network and try again.");
-    }).then(function(){
-      if(btn){ btn.disabled = false; btn.textContent = "Refresh"; }
-    });
+    }).then(function(){ refreshing = false; syncBusy(); }, function(err){ refreshing = false; syncBusy(); throw err; });
   }
 
   /* ---------------- student view ----------------
@@ -2507,7 +2539,7 @@
   var SECTION_NAME = ["Red Words", "Other lists"];
   // "red" for a step of red lists, else "other" — the same test as Adaptive's reader.
   function stepKind(ids){ return Adaptive.isRedId(ids && ids[0]) ? "red" : "other"; }
-  function seqUIFresh(){ return { adding: false, addKey: "", addIds: [], changing: -1, naming: false }; }
+  function seqUIFresh(){ return { adding: false, addKey: "", addIds: [], addTouched: false, changing: -1, waysIds: null, naming: false, name: "" }; }
   // Which little panel is open in each editor: add a list / change the ways of one / name it.
   var seqUIs = [seqUIFresh(), seqUIFresh()];
   function resetSeqUI(){ seqUIs = [seqUIFresh(), seqUIFresh()]; }
@@ -2889,12 +2921,23 @@
     if(!gameDraft || gameDraft.uid !== uid) return;
     gameDraft.sending = false;
     if(!ticksDirty()) gameDraft = null;
+    syncBusy();
   }
+
+  /* Ticks in an open panel that its own button (Done, Add to the end) has
+     not applied yet. They count as unsaved, and Save applies them first. */
+  function panelUnsaved(k){
+    var ui = seqUIs[k], d = drafts[k];
+    if(!d) return false;
+    if(ui.changing >= 0 && ui.waysIds && d.steps[ui.changing] && !sameIds(ui.waysIds, d.steps[ui.changing].ids)) return true;
+    return ui.adding && ui.addTouched && ui.addIds.length > 0;
+  }
+  function panelDirty(){ return panelUnsaved(0) || panelUnsaved(1); }
 
   // ---- leaving with unsaved edits ----
   // Ask, if there are edits that would be lost. Does not drop anything.
   function confirmLeaveDraft(what){
-    if(!seqDirty() && !ticksDirty()) return true;
+    if(!seqDirty() && !panelDirty() && !ticksDirty()) return true;
     var s = studentByUid(draftUid() || gameDraft.uid);
     return window.confirm("Changes to " + (s ? stuName(s) + "’s" : "this student’s") +
                           " word lists haven’t been saved yet. " + what + " and lose them?");
@@ -2915,7 +2958,7 @@
     return true;
   }
   window.addEventListener("beforeunload", function(e){
-    if(seqDirty() || ticksDirty() || noteUnsaved()){ e.preventDefault(); e.returnValue = ""; }
+    if(seqDirty() || panelDirty() || ticksDirty() || noteUnsaved()){ e.preventDefault(); e.returnValue = ""; }
   });
 
   // ---- the editor ----
@@ -2939,8 +2982,10 @@
     // In the teaching order: the order the student will meet them in.
     return '<div class="seqWays" role="group" aria-label="Activities for ' + esc(stepTitle(step)) + '">' +
       WordLists.inTeachingOrder(ids).map(function(id){
+        // Ticks changed and not yet Done are drawn as they were left.
+        var ui = seqUIs[which], on = (ui.changing === i && ui.waysIds ? ui.waysIds : step.ids).indexOf(id) !== -1;
         return '<label class="check"><input type="checkbox" data-ways="' + esc(id) + '"' +
-          sayAttrs(id, which, step.ids.indexOf(id) !== -1) + ">" + esc(modeTitleOf(id)) + "</label>";
+          sayAttrs(id, which, on) + ">" + esc(modeTitleOf(id)) + "</label>";
       }).join("") +
       '<p class="muted tiny seqSayWhy" id="' + sid(which, "seqSayWhy") + '">' + esc(sayWhy(ids)) + "</p>" +
       '<div class="rowActions"><button type="button" class="btn sm" data-seq="ways-done" data-i="' + i + '">Done</button>' +
@@ -3139,7 +3184,7 @@
     var ui = seqUIs[which];
     if(!(ui.naming && saveCanOf(s, d))) return "";
     return '<div class="seqAdd seqNaming"><label class="muted tiny" for="' + sid(which, "seqName") + '">Name it</label>' +
-      '<input class="txt seqNameBox" id="' + sid(which, "seqName") + '" maxlength="' + SAVED_NAME_MAX + '" placeholder="e.g. Red Words, Lists 1 to 10">' +
+      '<input class="txt seqNameBox" id="' + sid(which, "seqName") + '" maxlength="' + SAVED_NAME_MAX + '" placeholder="e.g. Red Words, Lists 1 to 10" value="' + esc(ui.name) + '">' +
       '<div class="rowActions"><button type="button" class="btn sm" data-seq="savedo-go">Save</button>' +
       '<button type="button" class="btn ghost sm" data-seq="savedo-cancel">Cancel</button>' +
       '<span class="saveNote err" id="' + sid(which, "seqSavedNote") + '" role="status"></span></div></div>';
@@ -3214,7 +3259,7 @@
         fold + "</div>";
     }
 
-    var dirty = draftUid() === uid && seqDirty();
+    var dirty = draftUid() === uid && (seqDirty() || panelDirty());
     /* The fold stays while neither section holds anything: opening Add a list
        or changing the percent makes an empty draft, which is no sequence. */
     function bare(x){ return !x || (!x.hasPlan && !x.steps.length); }
@@ -3226,7 +3271,7 @@
         '<span class="seqCount">Changes not saved yet</span>' +
         '<span class="saveNote" id="seqNote"></span>' +
         '<button type="button" class="btn ghost sm" data-seq="discard">Discard</button>' +
-        '<button type="button" class="btn sm" data-seq="save"' + (canSave ? "" : " disabled") + ">Save</button></div>";
+        '<button type="button" class="btn sm" data-seq="save" data-can="' + (canSave ? 1 : 0) + '"' + (canSave ? "" : " disabled") + ">Save</button></div>";
 
     // The list they are on and the ones they finished are tagged in the rows themselves (Now, Finished).
     return '<div class="seqMain">' + main + "</div>";
@@ -3243,6 +3288,7 @@
     // A list has gone into a section and the fold with it (the teacher said yes to losing the ticks).
     if(gameDraft && gameDraft.uid === s.uid && !el.querySelector("#tSaveA")) gameDraft = null;
     bindPickers();
+    syncBusy();
     var sels = focus ? (Array.isArray(focus) ? focus : [focus]) : [], f = null, k;
     for(k=0;k<sels.length && !f;k++){
       var c = el.querySelector(sels[k]);
@@ -3336,6 +3382,19 @@
   }
   var nameBusy = false;    // a saved sequence is being written: a second press must not write a second copy
   var seqSaving = false;   // a write is on the wire: edits wait, so none can be lost under it
+  var refreshing = false;  // Refresh is reading: the buttons that write wait, so a late read can't undo one on screen
+  function setSaving(on){ seqSaving = on; syncBusy(); }
+  // Refresh waits for a save; Save, Stop, Save activities and Read it right wait for a refresh.
+  function syncBusy(){
+    var r = $("tRefresh");
+    if(r){
+      r.disabled = refreshing || seqSaving || !!(gameDraft && gameDraft.sending);
+      r.textContent = refreshing ? "Refreshing\u2026" : "Refresh";
+    }
+    Array.prototype.forEach.call(document.querySelectorAll('#tBody [data-seq="save"], #tBody [data-seq="stop"], #tSaveA, #tBody [data-readok]'), function(b){
+      b.disabled = refreshing || b.getAttribute("data-can") === "0";
+    });
+  }
   /* Save reads the student's documents again first (freshen), so a
      section left alone is written back as it is stored NOW, not as this
      page loaded it. A section the teacher edited whose stored sequence a
@@ -3343,20 +3402,21 @@
      saved, the page says so, and the draft now counts their change as
      seen, so pressing Save again replaces it on purpose (Discard shows it
      instead). */
-  function saveSeq(){
+  // `added` names the lists an open Add panel put in on the way (applyPanels).
+  function saveSeq(added){
     var uid = draftUid(), s = uid ? studentByUid(uid) : null;
-    if(seqSaving || !s || !seqDirty() || !saveBody(uid, Date.now())) return;
+    if(seqSaving || refreshing || !s || !seqDirty() || !saveBody(uid, Date.now())) return;
     var mine = drafts.slice();
     var note = $("seqNote");
     if(note){ note.className = "saveNote"; note.textContent = "Saving…"; }
-    seqSaving = true;
+    setSaving(true);
     return freshen([s]).then(function(){
       // Left for another student while it read (and told the edits would go): nothing to save.
-      if(draftUid() !== uid || !seqDirty()){ seqSaving = false; return; }
-      if(rowGone(s)){ seqSaving = false; render(); seqSay(0, "Not saved. " + GONE_TEXT); return; }
+      if(draftUid() !== uid || !seqDirty()){ setSaving(false); return; }
+      if(rowGone(s)){ setSaving(false); render(); seqSay(0, "Not saved. " + GONE_TEXT); return; }
       var clash = clashes(uid);
       if(clash.length){
-        seqSaving = false;
+        setSaving(false);
         clash.forEach(function(k){ drafts[k].sig = planSig(uid, k); });
         // An untouched draft is only a copy of what was stored: let the section show what is stored now.
         [0, 1].forEach(function(k){ if(drafts[k] && !draftDirty(drafts[k])) drafts[k] = null; });
@@ -3366,14 +3426,14 @@
         return;
       }
       var data = saveBody(uid, Date.now());
-      if(!data){ seqSaving = false; return; }
+      if(!data){ setSaving(false); return; }
       return commitStudentBody(uid, data).then(function(){
-        seqSaving = false;
+        setSaving(false);
         if(drafts[0] === mine[0] && drafts[1] === mine[1]) dropDraft();
         render();
-        if(detailUid === uid) seqSaved("Saved.");
+        if(detailUid === uid) seqSaved("Saved." + (added && added.length ? " Added to the end: " + added.join(", ") + "." : ""));
       });
-    }).then(null, function(){ seqSaving = false; seqFail(uid, 0); });
+    }).then(null, function(){ setSaving(false); seqFail(uid, 0); });
   }
   /* What Stop writes for one section, as data, or null when it has no
      sequence: its field deleted, the other written back as stored, and
@@ -3396,9 +3456,9 @@
   function stopSeq(which){
     which = which ? 1 : 0;
     var uid = detailUid, s = studentByUid(uid), p = s ? positionOf(uid, which) : null;
-    if(!p || seqSaving) return;
+    if(!p || seqSaving || refreshing) return;
     var alone = !positionOf(uid, 1 - which);
-    var unsaved = seqDirty() && draftUid() === uid
+    var unsaved = (seqDirty() || panelDirty()) && draftUid() === uid
       ? "\n\nChanges you haven’t saved to their lists will be lost." : "";
     var name = SECTION_NAME[which], other = SECTION_NAME[1 - which];
     var msg;
@@ -3412,18 +3472,18 @@
     }
     var sig = planSig(uid, which);
     if(!window.confirm(msg + unsaved)) return;
-    seqSaving = true;
+    setSaving(true);
     return freshen([s]).then(function(){
       var here = detailUid === uid;
       /* Not stopped. The page must now show what is stored, not a draft of
          what was, or "check it" checks the old one; the confirm already said
          unsaved changes would go. */
-      if(rowGone(s)){ seqSaving = false; if(draftUid() === uid) dropDraft(); render(); if(here) seqSay(which, "Not stopped. " + GONE_TEXT, true); return; }
+      if(rowGone(s)){ setSaving(false); if(draftUid() === uid) dropDraft(); render(); if(here) seqSay(which, "Not stopped. " + GONE_TEXT, true); return; }
       var changed = [0, 1].filter(function(k){
         return k === which ? planSig(uid, k) !== sig : !positionOf(uid, k) !== alone;
       });
       if(changed.length){
-        seqSaving = false;
+        setSaving(false);
         if(draftUid() === uid) dropDraft();
         render();
         if(here) seqSay(which, "Not stopped. Another teacher changed " + sectionsOf(s, changed) +
@@ -3432,12 +3492,12 @@
       }
       var data = stopBody(uid, Date.now(), which);
       return commitStudentBody(uid, data).then(function(){
-        seqSaving = false;
+        setSaving(false);
         if(!gameDraft || gameDraft.uid === uid) dropDraft();
         render();
         if(detailUid === uid) seqSaved(alone ? "Stopped. Their lists are all at once again." : "Stopped. They have one sequence now.", which);
       });
-    }).then(null, function(){ seqSaving = false; seqFail(uid, which); });
+    }).then(null, function(){ setSaving(false); seqFail(uid, which); });
   }
 
   // ---- what the buttons do ----
@@ -3452,13 +3512,52 @@
     var box = el && el.closest ? el.closest("[data-which]") : null;
     return box && box.getAttribute("data-which") === "1" ? 1 : 0;
   }
+  /* Save first does what an open panel's own button would: Done for the
+     ticks in Assign activities, Add to the end for Add a list. Null when it
+     can't (nothing ticked for Done, or the teacher keeps the unsaved ticks in
+     the fold), with nothing changed. */
+  function applyPanels(uid){
+    var box = $("stuPanel-lists"), todo = [], added = [];
+    for(var k=0;k<2;k++){
+      var ui = seqUIs[k], d = drafts[k];
+      if(!d || d.uid !== uid) continue;
+      if(ui.changing >= 0 && d.steps[ui.changing]){
+        var cbs = box ? box.querySelectorAll('[data-which="' + k + '"] [data-ways]') : [];
+        var ids = cbs.length
+          ? Array.prototype.filter.call(cbs, function(cb){ return cb.checked; }).map(function(cb){ return cb.dataset.ways; })
+          : ui.waysIds || d.steps[ui.changing].ids;
+        if(!ids.length){
+          var wn = $(sid(k, "waysNote")); if(wn) wn.textContent = "Tick at least one activity.";
+          seqSay(k, "Not saved. Tick at least one activity, or press Cancel.");
+          return null;
+        }
+        todo.push({ k: k, i: ui.changing, ids: ids });
+      }
+      if(ui.adding && ui.addKey && ui.addIds.length) todo.push({ k: k, add: ui.addIds.slice() });
+    }
+    if(todo.some(function(t){ return !!t.add; }) && ticksDirty() && !confirmLeaveDraft("Add this list")) return null;
+    todo.forEach(function(t){
+      var d = drafts[t.k], ui = seqUIs[t.k];
+      if(!t.add){ draftWays(d, t.i, t.ids); ui.changing = -1; ui.waysIds = null; return; }
+      if(draftAdd(d, t.add)) added.push(stepTitle(d.steps[d.steps.length - 1]));
+      ui.adding = false; ui.addKey = ""; ui.addIds = []; ui.addTouched = false;
+    });
+    return { changed: todo.length > 0, added: added };
+  }
   function seqAct(act, el){
     var uid = detailUid, s = studentByUid(uid);
     if(!s || seqSaving) return;
+    if(act === "save"){
+      if(refreshing) return;
+      var did = applyPanels(uid);
+      if(!did) return;
+      if(did.changed) repaintLists('[data-seq="save"]', 0);
+      return saveSeq(did.added);
+    }
     var which = whichOf(el), ui = seqUIs[which];
     // Discard throws away every edit in both sections at one click: ask
     // first, and a no leaves the editor exactly as it was.
-    if(act === "discard" && seqDirty() &&
+    if(act === "discard" && (seqDirty() || panelDirty()) &&
        !window.confirm("Throw away your changes to " + stuName(s) + "’s word lists?")) return;
     // These put lists into a section, which takes the games fold away with any unsaved ticks in it.
     var takesFold = { "inorder": "Put these in order", "give-red": "Give Red Words", "add-go": "Add this list",
@@ -3506,7 +3605,7 @@
         focus = [F('[data-seq="remove"][data-i="' + i + '"]'), F('[data-seq="remove"][data-i="' + (i - 1) + '"]'),
                  F('[data-seq="moveon"]'), F('[data-seq="add-open"]'), '[data-seq="save"]'];
         break;
-      case "ways": ui.changing = i; ensureDraft(uid, which); focus = F('[data-ways]'); break;
+      case "ways": ui.changing = i; ui.waysIds = null; ensureDraft(uid, which); focus = F('[data-ways]'); break;
       case "ways-cancel": ui.changing = -1; focus = F('[data-seq="ways"][data-i="' + i + '"]'); break;
       case "ways-done":
         d = ensureDraft(uid, which);
@@ -3528,11 +3627,11 @@
         d = ensureDraft(uid, which); draftGoBack(d, i);
         focus = [F('[data-seq="moveon"]'), '[data-seq="save"]'];
         break;
-      case "add-open": ui.adding = !ui.adding; ui.addKey = ""; ensureDraft(uid, which); focus = ui.adding ? "#" + sid(which, "seqAddList") : null; break;
+      case "add-open": ui.adding = !ui.adding; ui.addKey = ""; ui.addTouched = false; ensureDraft(uid, which); focus = ui.adding ? "#" + sid(which, "seqAddList") : null; break;
       case "add-cancel": ui.adding = false; focus = F('[data-seq="add-open"]'); break;
       case "add-go":
         d = ensureDraft(uid, which);
-        if(draftAdd(d, ui.addIds)){ ui.adding = false; ui.addKey = ""; ui.addIds = []; }
+        if(draftAdd(d, ui.addIds)){ ui.adding = false; ui.addKey = ""; ui.addIds = []; ui.addTouched = false; }
         focus = F('[data-seq="add-open"]');
         break;
       case "ready-go":
@@ -3555,7 +3654,7 @@
         if(takesBar) d.bar = rm.bar;
         break;
       case "savedo-open": ui.naming = !ui.naming; ensureDraft(uid, which); focus = ui.naming ? "#" + sid(which, "seqName") : null; break;
-      case "savedo-cancel": ui.naming = false; focus = F('[data-seq="savedo-open"]'); break;
+      case "savedo-cancel": ui.naming = false; ui.name = ""; focus = F('[data-seq="savedo-open"]'); break;
       case "savedo-go":
         var nmEl = $(sid(which, "seqName")), nm = nmEl ? nmEl.value.trim() : "", sn = $(sid(which, "seqSavedNote"));
         if(nameBusy) return;
@@ -3568,7 +3667,7 @@
           // The teacher may have moved to another student while it saved:
           // the write stands, but this page is not theirs to repaint.
           if(detailUid !== uid) return;
-          ui.naming = false;
+          ui.naming = false; ui.name = "";
           repaintLists(F('[data-seq="savedo-open"]'), which);
           var flash = $(sid(which, "seqFlash"));
           if(flash){ flash.className = "saveNote ok"; flash.textContent = "Saved “" + nm + "” for " + className(r.classId) + "."; }
@@ -3595,7 +3694,6 @@
       case "discard":
         dropDraft();
         break;
-      case "save": return saveSeq();
       case "stop": return stopSeq(which);
       default: return;
     }
@@ -3612,6 +3710,15 @@
         ? "Nothing added: " + (label ? "“" + label + "”" : "it") + (which ? " has no other lists." : " has no Red Words lists.")
         : "Nothing added: every list in it is already in this sequence.";
     }
+  }
+
+  // The Save bar also answers for ticks still waiting in an open panel.
+  function showUnsaved(){
+    var bar = $("seqSave");
+    if(!bar) return;
+    var dirty = draftUid() === detailUid && (seqDirty() || panelDirty()), save = bar.querySelector('[data-seq="save"]');
+    bar.hidden = !dirty;
+    if(dirty && save){ save.setAttribute("data-can", "1"); save.disabled = refreshing; }
   }
 
   /* One delegated handler for the whole tab, bound once to #tBody (whose
@@ -3640,15 +3747,27 @@
       var which = whichOf(t), ui = seqUIs[which];
       if(t.matches(".seqAddSel")){
         var d = ensureDraft(detailUid, which);
-        ui.addKey = t.value; ui.addIds = defaultAddIds(d, t.value);
+        ui.addKey = t.value; ui.addIds = defaultAddIds(d, t.value); ui.addTouched = true;
         repaintLists("#" + sid(which, "seqAddList"), which);
       } else if(t.matches("[data-addway]")){
         var box = t.closest("[data-which]") || document;
         ui.addIds = Array.prototype.filter.call(box.querySelectorAll("[data-addway]"), function(cb){ return cb.checked; })
           .map(function(cb){ return cb.dataset.addway; });
+        ui.addTouched = true;
         var go = $(sid(which, "seqAddGo")); if(go) go.disabled = !ui.addIds.length;
         var hint = $(sid(which, "seqAddHint")); if(hint) hint.hidden = !!ui.addIds.length;
+        showUnsaved();
+      } else if(t.matches("[data-ways]")){
+        var wbox = t.closest("[data-which]") || document;
+        ui.waysIds = Array.prototype.filter.call(wbox.querySelectorAll("[data-ways]"), function(cb){ return cb.checked; })
+          .map(function(cb){ return cb.dataset.ways; });
+        showUnsaved();
       }
+    });
+    // A name half typed stays typed through the editor's redraws.
+    root.addEventListener("input", function(e){
+      var t = e.target;
+      if(t && t.classList && t.classList.contains("seqNameBox")) seqUIs[whichOf(t)].name = t.value;
     });
   }
 
@@ -3712,12 +3831,12 @@
      document back. */
   function markRead(key, on){
     var uid = detailUid, s = studentByUid(uid);
-    if(!s || s.pending || seqSaving) return;
+    if(!s || s.pending || seqSaving || refreshing) return;
     var note = $("tReadNote");
     if(note){ note.className = "saveNote"; note.textContent = "Saving…"; }
-    seqSaving = true;
+    setSaving(true);
     function done(failed){
-      seqSaving = false;
+      setSaving(false);
       // An untouched draft is a copy of where the student was before this.
       [0, 1].forEach(function(k){ if(drafts[k] && !draftDirty(drafts[k])) drafts[k] = null; });
       render();
@@ -4106,6 +4225,7 @@
     }
     wireTestPanel();
     bindPickers();
+    syncBusy();
   }
 
   function checkedLists(){ return scopeSelection("student"); }
@@ -4298,11 +4418,13 @@
      written back as a new one (rowGone). */
   function goneError(){ var e = new Error("gone"); e.gone = true; return e; }
   function saveStudentAssignment(uid){
+    if(refreshing) return;
     var note = $("tANote");
     var lists = checkedLists();
     var stu = studentByUid(uid);
     // Until it lands, leaving still asks, as it does for a sequence being saved.
     if(gameDraft && gameDraft.uid === uid) gameDraft.sending = true;
+    syncBusy();
 
     /* A student who hasn't signed in yet is edited the same way and
        written somewhere else — their roster row, which store.js reads on
@@ -6460,7 +6582,7 @@
       switchView: switchView, render: render, refresh: refresh,
       getDraft: function(k){ return drafts[k ? 1 : 0]; },
       getDraft2: function(){ return drafts[1]; },
-      reset: function(){ noteDrafts = {}; noteSaving = {}; noteFailed = {}; noteClash = {}; noteBase = {}; noteWrote = {}; drafts = [null, null]; gameDraft = null; seqSaving = false; resetSeqUI(); detailTab = "lists"; lastDetailUid = null; detailUid = null; view = "roster"; picked = {}; closeGive(); svEditing = null; nameBusy = false; },
+      reset: function(){ noteDrafts = {}; noteSaving = {}; noteFailed = {}; noteClash = {}; noteBase = {}; noteWrote = {}; drafts = [null, null]; gameDraft = null; seqSaving = false; refreshing = false; resetSeqUI(); detailTab = "lists"; lastDetailUid = null; detailUid = null; view = "roster"; picked = {}; closeGive(); svEditing = null; nameBusy = false; },
       open: function(uid){ view = "roster"; detailUid = uid; },
       setDb: function(d){ db = d; }
     }
