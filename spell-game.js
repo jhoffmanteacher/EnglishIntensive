@@ -229,6 +229,7 @@ window.SpellGame = (function(){
       <div class="popup" id="popup"></div>
       <div class="hint" id="uiHint">Type the word you hear</div>
       <div class="word typed" id="uiWord"><span class="ghost">${Core.icon("volume-2", "ei-icon-solo")}</span></div>
+      <div class="meaning" id="uiMeaning" hidden></div>
       <form class="spellform" id="spellForm" autocomplete="off">
         <!-- One of these two is used, never both: cfg.boxes swaps the
              single box for a row of sound boxes. The <form> and its
@@ -302,6 +303,7 @@ window.SpellGame = (function(){
     // Optional word -> context sentence map for the spelling-bee read.
     // Words without an entry just get the plain word — no error, less help.
     var SENTENCES = cfg.sentences || {};
+    var MEANINGS = cfg.meanings || null;
 
     /* Outcome reporting — identical contract to blend-game.js, so one
        scheduler can drive both engines. Reported once per word, at the
@@ -354,6 +356,18 @@ window.SpellGame = (function(){
     }catch(e){}
 
     var $ = function(id){ return document.getElementById(id); };
+
+    /* The button on the meaning line (only there once the word is showing)
+       reads it, then hands typing back to the box they were in. */
+    var lastField = null;
+    $("spellForm").addEventListener("focusin", function(e){
+      if(e.target.tagName === "INPUT") lastField = e.target;
+    });
+    Core.wireMeaning($("uiMeaning"), function(text){
+      say(text, NORMAL_RATE);
+      if(lastField && lastField.isConnected && !lastField.disabled) lastField.focus();
+      else focusInput();
+    });
 
     /* ---------------- audio blips ---------------- */
     var snd = Core.sounds();
@@ -579,6 +593,7 @@ window.SpellGame = (function(){
         wireBoxes(queue[idx]);
       }
       $("uiWord").innerHTML = '<span class="ghost">' + Core.icon("volume-2", "ei-icon-solo") + '</span>';
+      Core.showMeaning($("uiMeaning"), null, "");
       $("uiHint").textContent = "Type the word you hear";
       $("uiScore").textContent = score;
       $("uiStreak").textContent = streak;
@@ -761,6 +776,9 @@ window.SpellGame = (function(){
       $("uiHint").textContent = "The word was";
       $("uiWord").innerHTML = parts.join("");
       Core.markWordCase($("uiWord"), target);
+      // What it means, under the word. Its own element: checkCopy() rewrites
+      // uiMsg, and this stays while they copy.
+      Core.showMeaning($("uiMeaning"), MEANINGS, target);
       var typed = normalizeAnswer(typedRaw);
       // Nothing gets gilded when every correct letter is present in order and
       // the only error was an extra letter ("coinn") — pointing at gold

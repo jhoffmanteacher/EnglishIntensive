@@ -107,13 +107,13 @@ window.CardGame = (function(){
 
   /* The target word inside its sentence, bold, with the rest muted. A
      word-boundary match so "one" doesn't light up inside "money", and
-     case-insensitive so a sentence-initial "The" still matches "the". */
+     case-insensitive so a sentence-initial "The" still matches "the"
+     (Core.wordPattern). */
   function contextMarkup(sentence, word){
     var text = String(sentence == null ? "" : sentence);
     var w = String(word == null ? "" : word);
     if(!w) return escapeHtmlLocal(text);
-    var re = new RegExp("(^|[^A-Za-z'])(" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")(?![A-Za-z'])", "i");
-    var m = re.exec(text);
+    var m = Core.wordPattern(w).exec(text);
     if(!m) return escapeHtmlLocal(text);
     var at = m.index + m[1].length;
     return '<span class="ctxrest">' + escapeHtmlLocal(text.slice(0, at)) + "</span>" +
@@ -240,6 +240,14 @@ window.CardGame = (function(){
      stays on through the turn, so the edge doesn't vanish halfway. */
   .flip.rated-no .flipface.back,
   .flip.held .flipface.front{border-color:var(--bad);box-shadow:0 0 0 4px rgba(255,107,107,.16),0 24px 60px rgba(0,0,0,.45)}
+
+  /* With a meaning under the word the back can be taller than the front, so
+     both faces share one grid cell and the card is as tall as the taller
+     one. Only then: an absolute back takes the front's height. */
+  .flipinner.hasmeaning{display:grid}
+  .flipinner.hasmeaning .flipface,
+  .flipinner.hasmeaning .flipface.back{grid-area:1/1;position:relative;inset:auto;min-width:0}
+  .flipinner.hasmeaning .flipface.front{display:flex;flex-direction:column;justify-content:center}
 
   /* The word is the whole interface — as big as the card allows, and the
      same size on both faces so nothing shifts through the turn. */
@@ -401,6 +409,7 @@ window.CardGame = (function(){
           <div class="flipface back" id="flipBack" aria-hidden="true">
             <div class="hint">The word is</div>
             <div class="word" id="uiWordBack"></div>
+            <div class="meaning" id="uiMeaning" hidden></div>
             <div class="facehint" id="uiBackHint">Did you read it right?</div>
             <div class="fastpill" id="uiFast" hidden>${Core.icon("zap")}fast</div>
             <div class="heardline" id="uiHeard" hidden></div>
@@ -641,6 +650,8 @@ window.CardGame = (function(){
     // See `irregular` on the red family in word-lists.js.
     var IRREGULAR = !!cfg.irregular;
     var SENTENCES = cfg.sentences || null;
+    var MEANINGS = cfg.meanings || null;
+    var meaningReading = false;   // the last thing said was the meaning
     /* Split it: the same deck and the same scoring, but the card asks
        where the word comes apart instead of whether it was read. The
        rating is automatic here — there is a right answer — so the two
@@ -713,6 +724,7 @@ window.CardGame = (function(){
 
     Core.wireTaps($("uiWordBack"), function(){ return tapList; }, function(piece, i, el){
       if(!phAudio) return;
+      hushMeaning();
       var at = idx, w = tapWord, tapped = cardNo;
       // The piece, then the whole word — the part on its own is only
       // useful next to the thing it is part of.
@@ -729,6 +741,12 @@ window.CardGame = (function(){
           if(playing() && flipped && idx === at && queue[idx] === w) say(w, SLOW_RATE);
         }, 200);
       });
+    });
+
+    Core.wireMeaning($("uiMeaning"), function(text){
+      if(!flipped) return;
+      say(text, NORMAL_RATE);
+      meaningReading = true;
     });
 
     /* Outcome reporting — the same optional contract as the other three
@@ -776,6 +794,7 @@ window.CardGame = (function(){
        is why say() lives here. */
     function say(text, rate){
       if(!window.speechSynthesis) return;
+      meaningReading = false;
       try{
         // Cancel first: a student hammering "Hear it again" should hear the
         // newest read immediately, not a queue of stacked-up ones.
@@ -787,6 +806,12 @@ window.CardGame = (function(){
         if(v) u.voice = v;
         window.speechSynthesis.speak(u);
       }catch(e){}
+    }
+
+    // The meaning must not talk over what comes after its card.
+    function hushMeaning(){
+      if(meaningReading && window.speechSynthesis){ try{ window.speechSynthesis.cancel(); }catch(e){} }
+      meaningReading = false;
     }
 
     // The word reads specifically, as opposed to the directions: these are
@@ -843,6 +868,9 @@ window.CardGame = (function(){
       $("flipCard").className = "flip" + (flipped ? " flipped" : "") + (waiting ? " rated-no" : "") +
         (holdTimer ? " held" : "");
       $("flipBack").setAttribute("aria-hidden", flipped ? "false" : "true");
+      // Invisible while face down: that also keeps its button from Tab and
+      // from a screen reader, which the turned-away face alone does not.
+      $("uiMeaning").style.visibility = flipped ? "" : "hidden";
       if(SPLIT){
         // No self-rating: the split is either right or it isn't, so the
         // only button is the one that checks it.
@@ -929,6 +957,12 @@ window.CardGame = (function(){
       // the word came apart once they've already had their go at it.
       var chunks = Object.prototype.hasOwnProperty.call(CHUNKS, w) ? CHUNKS[w] : null;
       var heart = heartOf(w);
+      /* What it means, under the word on the back. Filled now, so the card
+         doesn't grow as it turns; renderFace() keeps it invisible until the
+         flip. Not in the speed round (about pace) or Split it (moves on by a
+         timer). */
+      $("flipInner").classList.toggle("hasmeaning",
+        Core.showMeaning($("uiMeaning"), speedRound || SPLIT ? null : MEANINGS, w));
       /* With the clips available the back of the card is pressable: each
          syllable, or each sound on a one-syllable word, plays itself and
          then the whole word. A student who has been told a word twice and
@@ -1034,6 +1068,7 @@ window.CardGame = (function(){
     }
 
     function next(){
+      hushMeaning();
       idx++;
       if(idx >= queue.length){ finish(); return; }
       render();
@@ -1204,6 +1239,7 @@ window.CardGame = (function(){
     function rate(gotIt){
       if(busy || !flipped) return;
       busy = true;
+      hushMeaning();
       var word = queue[idx];
       // Only a "Got it" carries a time. adaptive.js ignores the clock on a
       // wrong answer anyway; not sending it keeps that decision in one place.

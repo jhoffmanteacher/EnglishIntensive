@@ -69,6 +69,7 @@
 <script>window.EI_REQUIRE_AUTH = false;</script>
 <script src="adaptive.js"></script>
 <script src="word-lists.js"></script>
+<script src="meanings.js"></script>
 <!-- phoneme-check.js is pure (no DOM, no model), so it is tested here. -->
 <script src="phoneme-check.js"></script>
 <script src="auth.js"></script>
@@ -11514,6 +11515,155 @@
         t.eq("…and no timer carries into the next round", t.text("#uiCount").split("/")[0], "1");
       }finally{ delete window.speechSynthesis.speaking; }
     });
+
+    /* ---- what a word means: only after the try (README "Word meanings") ----
+       Stand-in meanings, so these don't move when the wording does. "Seen" is
+       the line showing: not hidden, not the invisible one on a face-down card. */
+    var MEANS = { cat: "a pet that purrs", dog: "my dog barks", pig: "a farm animal", sun: "the star we see" };
+    function seen(t){
+      var el = t.q("#uiMeaning");
+      return !el.hidden && el.style.visibility !== "hidden" ? el.textContent : "";
+    }
+    function empty(t){ var el = t.q("#uiMeaning"); return el.hidden + "|" + el.innerHTML; }
+    function hear(t){ t.click("#uiMeaning .meanbtn"); }
+    function takesFocus(t){
+      var b = t.q("#uiMeaning").querySelector(".meanbtn");
+      if(b) b.focus();
+      return !!b && document.activeElement === b;
+    }
+
+    if(window.speechSynthesis) engineTest("cards meaning", window.CardGame,
+      { words: ["cat","dog","pig","sun","bed","hat"], meanings: MEANS }, function(t){
+      t.eq("face down: nothing to see", seen(t), "");
+      t.eq("…and nothing to Tab to", takesFocus(t), false);
+      t.tick(600); t.said.length = 0;
+      t.click("#btnFlip");
+      t.eq("flipped: the meaning, with no label", seen(t), "a pet that purrs");
+      t.eq("…directly under the word", t.q("#uiWordBack").nextElementSibling.id, "uiMeaning");
+      t.eq("nothing reads it by itself", t.said.join("|"), "cat");
+      hear(t);
+      t.eq("its button reads it", t.said.join("|"), "cat|a pet that purrs");
+      t.eq("…and neither flips nor rates", t.q("#flipCard").className + " " + t.log(), "flip flipped ");
+      t.eq("the button takes the focus now", takesFocus(t), true);
+      t.key("h");
+      t.eq("H still says the word from there", t.said[t.said.length - 1], "cat");
+      var cancels = t.cancels;
+      t.key("2");
+      t.eq("2 rates from there too", t.log(), "cat-");
+      t.eq("the meaning stays through Not yet", seen(t), "a pet that purrs");
+      t.tick(60000);
+      t.eq("…for as long as the card waits", seen(t), "a pet that purrs");
+      t.click("#btnNext");
+      t.eq("the next card is face down again, nothing to see or Tab to", seen(t) + "|" + takesFocus(t), "|false");
+
+      t.click("#btnFlip"); hear(t);
+      cancels = t.cancels;
+      t.key("1");
+      t.eq("Got it stops a meaning being read, at once", t.cancels, cancels + 1);
+      t.tick(900);
+
+      t.click("#btnFlip"); t.click("#btnGot");
+      hear(t);
+      cancels = t.cancels;
+      t.tick(900);
+      t.eq("one started after Got it stops when the card goes", t.cancels, cancels + 1);
+
+      t.click("#btnFlip"); hear(t);
+      cancels = t.cancels;
+      t.click("#btnSkip");
+      t.eq("…and Skip stops it", t.cancels, cancels + 1);
+
+      t.click("#btnFlip");
+      t.eq("a word with no meaning shows nothing", empty(t), "true|");
+      cancels = t.cancels;
+      t.click("#btnGot");
+      t.eq("with no meaning being read, Got it cancels nothing", t.cancels, cancels);
+    });
+    engineTest("cards, no meanings", window.CardGame, { words: ["cat","dog"] }, function(t){
+      t.click("#btnFlip");
+      t.eq("nothing on the back", empty(t), "true|");
+      t.eq("…and the card is laid out as before", t.q("#flipInner").className, "flipinner");
+    });
+    var MEANS8 = {};
+    EIGHT.forEach(function(w){ MEANS8[w] = "a short meaning"; });
+    engineTest("cards meaning, speed round", window.CardGame,
+      { words: EIGHT, mastered: EIGHT, meanings: MEANS8, noStart: true }, function(t){
+      t.click("#btnSpeed"); t.click("#btnFlip");
+      t.eq("no meaning in the speed round", empty(t), "true|");
+      t.click("#btnQuit"); t.click("#btnAgain"); t.click("#btnFlip");
+      t.eq("…and it is back in an ordinary round", seen(t), "a short meaning");
+    });
+    engineTest("split it meaning", window.CardGame,
+      { words: ["nap·kin"], split: true, meanings: { napkin: "you wipe your mouth with it" } }, function(t){
+      t.eq("none before the check", empty(t), "true|");
+      t.click("#btnFlip");
+      t.eq("…or after it: Split it moves on by a timer", empty(t), "true|");
+    });
+
+    if(window.speechSynthesis) engineTest("match meaning", window.MatchGame,
+      { words: WORDS, meanings: { cat: "a pet that purrs", cot: "a small bed", cut: "a cut on my hand" } }, function(t){
+      function tiles(){ return Array.prototype.slice.call(t.q("#uiTiles").querySelectorAll(".tile")); }
+      function tileOf(w){ return tiles().filter(function(b){ return b.dataset.word === w; })[0]; }
+      var wrong = tiles().filter(function(b){ return b.dataset.word !== "cat"; });
+      t.eq("none before a try", empty(t), "true|");
+      wrong[0].click();
+      t.eq("none after the first miss", empty(t), "true|");
+      wrong[1].click();
+      t.eq("after the second miss, with the gold word", seen(t), "a pet that purrs");
+      t.said.length = 0;
+      hear(t);             // inside the half second before the slow re-say
+      t.tick(600);
+      t.eq("its button reads it, and the waiting re-say doesn't cut in", t.said.join("|"), "a pet that purrs");
+      t.eq("…and nothing moves or is reported", t.text("#uiCount") + " " + t.log(), "1/7 cat-");
+      tileOf("cat").click();
+      t.tick(800);
+      t.eq("gone on the next word", empty(t), "true|");
+      tileOf("cot").click();
+      t.eq("none for a word found first try", empty(t), "true|");
+      t.tick(1000);
+      tiles().filter(function(b){ return b.dataset.word !== "cut"; }).slice(0, 2).forEach(function(b){ b.click(); });
+      t.eq("an example has its word in bold", t.q("#uiMeaning b").textContent + "|" + seen(t), "cut|a cut on my hand");
+      t.click("#btnSkip");
+      t.eq("Skip takes it away", empty(t), "true|");
+    });
+
+    if(window.speechSynthesis) engineTest("spell meaning", window.SpellGame,
+      { words: ["cat","dog","pig"], meanings: { cat: "a pet that purrs", dog: "my dog barks" } }, function(t){
+      t.eq("none before a try", empty(t), "true|");
+      type(t, "zz");
+      t.eq("none after the first miss", empty(t), "true|");
+      type(t, "zz");
+      t.eq("after the second miss, with the word showing", seen(t), "a pet that purrs");
+      t.eq("…directly under it", t.q("#uiWord").nextElementSibling.id, "uiMeaning");
+      type(t, "cot");
+      t.eq("it stays while they copy", seen(t) + " / " + t.text("#uiMsg"), "a pet that purrs / Not quite. Look at the word and type it.");
+      t.said.length = 0;
+      t.q("#uiInput").value = "c";
+      takesFocus(t);
+      hear(t);
+      t.eq("its button reads it", t.said.join("|"), "a pet that purrs");
+      t.eq("…and typing goes on in the box, as it was", (document.activeElement === t.q("#uiInput")) + " " + t.q("#uiInput").value, "true c");
+      type(t, "cat");
+      t.tick(900);
+      t.eq("gone on the next word", empty(t), "true|");
+      missTwice(t);
+      t.click("#btnSkip");
+      t.eq("Skip takes it away", empty(t), "true|");
+      missTwice(t);
+      t.eq("a word with no meaning shows nothing", empty(t), "true|");
+    });
+    if(window.speechSynthesis) engineTest("spell meaning, sound boxes", window.SpellGame,
+      { words: ["coin"], boxes: true, meanings: { coin: "round metal money" } }, function(t){
+      function miss(){ t.q("#sbox0").value = "z"; t.click("#btnCheck"); }
+      miss(); miss();
+      t.eq("the meaning is there with boxes too", seen(t), "round metal money");
+      t.q("#sbox0").value = "c";
+      t.q("#sbox1").value = "o";
+      t.q("#sbox1").focus();
+      takesFocus(t);
+      hear(t);
+      t.eq("the focus goes back to the box they were in, not the first empty one", document.activeElement.id, "sbox1");
+    });
   })();
 
   /* ══════════════════════════════════════════════════════════════════
@@ -11927,6 +12077,95 @@
         localStorage.removeItem(MIRROR2);
       });
     }));
+  })();
+
+  /* ══════════════════════════════════════════════════════════════════
+     meanings.js and the line the engines draw from it (README "Word
+     meanings"): every real word has one, nonsense words get none.
+     ══════════════════════════════════════════════════════════════════ */
+  (function(){
+    var C = window.GameCore, W = window.WordLists, M = window.WORD_MEANINGS;
+    var keys = Object.keys(M), real = {};
+    W.all.forEach(function(l){
+      if(l.config.selfCheck || l.config.speak === false) return;
+      W.wordsOf(l.id).forEach(function(w){ real[w] = true; });
+    });
+    eq("meanings: every word on every list but Nonsense Words has one",
+       Object.keys(real).filter(function(w){ return !C.meaningOf(M, w); }).join(" "), "");
+    eq("meanings: no entry without a word on such a list", keys.filter(function(w){ return !real[w]; }).join(" "), "");
+    eq("meanings: each is non-empty, trimmed, no angle brackets, 12 words at most", keys.filter(function(w){
+      var t = M[w];
+      return typeof t !== "string" || !t || t !== t.trim() || /[<>]/.test(t) || t.split(/\s+/).length > 12;
+    }).join(" "), "");
+    // Read as text: a word written twice would silently keep only the second.
+    var req = new XMLHttpRequest();
+    req.open("GET", "meanings.js", false);
+    req.send();
+    eq("meanings: no word is written twice", (req.responseText.match(/^  "[^"]+":/gm) || []).length, keys.length);
+    eq("meanings: a word with no entry has none, Object's own names too",
+       C.meaningOf(M, "zzz") + C.meaningOf(M, "constructor") + C.meaningOf(null, "of") + C.meaningOf(undefined, "of"), "");
+
+    function drawn(text, word){
+      var d = document.createElement("div");
+      d.innerHTML = C.meaningMarkup(text, word);
+      return d;
+    }
+    function bold(text, word){
+      return Array.prototype.map.call(drawn(text, word).querySelectorAll(".meantext b"), function(b){ return b.textContent; }).join();
+    }
+    eq("meaning line: an example has its word in bold", bold("a cup of water", "of"), "of");
+    eq("meaning line: …in any case", bold("Would you like a snack?", "would"), "Would");
+    eq("meaning line: …every time it is there", bold("No, no and no.", "no"), "No,no,no");
+    eq("meaning line: Mr. with its period, aren't with its apostrophe",
+       bold("Ask Mr. Lee.", "Mr.") + " " + bold("They aren't here.", "aren't"), "Mr. aren't");
+    eq("meaning line: never inside a longer word",
+       [bold("I have money.", "one"), bold("Turn it off.", "of"), bold("Mrs. Lee", "Mr."), bold("They aren't here.", "are")].join(""), "");
+    var odd = drawn('<img src=x> & "of"', "of");
+    eq("meaning line: the text is escaped", odd.querySelectorAll("img").length + " " + odd.querySelector(".meantext").textContent, '0 <img src=x> & "of"');
+
+    if(window.speechSynthesis){
+      var b = drawn("a cup of water", "of").querySelector("button");
+      eq("meaning line: an icon-only button that says what it does",
+         [b.type, b.getAttribute("aria-label"), b.textContent, !!b.querySelector("svg")].join("|"), "button|Hear what it means||true");
+      var was = Object.getOwnPropertyDescriptor(window, "speechSynthesis");
+      Object.defineProperty(window, "speechSynthesis", { configurable: true, value: undefined });
+      try{
+        eq("meaning line: no button where the browser can't talk", drawn("a cup of water", "of").querySelectorAll("button").length, 0);
+      }finally{
+        if(was) Object.defineProperty(window, "speechSynthesis", was);
+        else delete window.speechSynthesis;
+      }
+    }
+
+    // practice.js hands the map to the engine, never for the made-up words.
+    window.__afterTests = window.__afterTests || [];
+    window.__afterTests.push(function(){
+      var S = window.EIStore, I = S._internals, P = window.EIPractice, A = window.EIAuth;
+      var REAL = ["red-1-cards", "red-1-match", "oi-oy-spell", "multi-1-cards"];
+      var MADE = W.all.filter(function(l){ return l.family === "nonsense"; }).map(function(l){ return l.id; });
+      var ENGINES = ["BlendGame", "SpellGame", "CardGame", "MatchGame", "FluencyGame", "BlendItGame"];
+      var realReady = S.ready, realAuth = A.ready, realUnlock = A.unlock, starts = {}, got = {};
+      function restore(){
+        S.ready = realReady; A.ready = realAuth; A.unlock = realUnlock;
+        ENGINES.forEach(function(e){ window[e].start = starts[e]; });
+        localStorage.removeItem("eiStats:test"); I._feed({});
+      }
+      S.ready = function(){ I._feed({ assignment: { lists: REAL.concat(MADE) }, stats: {} }); return Promise.resolve(); };
+      A.ready = function(){ return Promise.resolve(null); };
+      A.unlock = function(){};
+      ENGINES.forEach(function(e){ starts[e] = window[e].start; window[e].start = function(c){ got[c.listId] = c; }; });
+      REAL.concat(MADE).forEach(function(id){ P.play(id); });
+      var p = Promise.resolve(), i; for(i=0;i<50;i++) p = p.then(function(){});
+      return p.then(function(){
+        eq("meanings: play() started every list asked for", REAL.concat(MADE).filter(function(id){ return !got[id]; }).join(" "), "");
+        eq("meanings: a list of real words is handed the map",
+           REAL.filter(function(id){ return !got[id] || got[id].meanings !== M; }).join(" "), "");
+        eq("meanings: …with words from another list covered by the same map",
+           got["red-1-cards"].words.every(function(e){ return !!C.meaningOf(got["red-1-cards"].meanings, W.plain(e)); }), true);
+        eq("meanings: Nonsense Words is handed none, in any mode",
+           MADE.length + " " + MADE.filter(function(id){ return !got[id] || "meanings" in got[id]; }).join(" "), "4 ");
+      }).then(restore, function(e){ restore(); results.push({ pass:false, desc: "meanings through play() — threw", detail: String(e && e.stack || e) }); });
+    });
   })();
 
   // ---- render ----
