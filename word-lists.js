@@ -342,7 +342,7 @@ var RED_SPELL_SENTENCES = (function(){
     "though":   "It was cold, though the sun was out.",
     "build":    "They plan to build a new gym.",
     "carrot":   "She cut up a carrot for the salad.",
-    "roll":     "Roll down the car window.",
+    "roll":     "Don't let the ball roll into the street.",
     "sew":      "She can sew a button on a shirt.",
     "shoe":     "My left shoe is untied.",
     "heart":    "The heart pumps blood.",
