@@ -40,7 +40,7 @@
       note: "Recognition on this computer instead of Google's server. Chrome's notes say ChromeOS does not have it yet; if this computer can't, the page says so." },
     { key: "biased-phrases", label: "BIASED — boost the word on screen (phrases)", phrases: true,
       needs: function(){ return !!Phrase; },
-      note: "BIASED. Tells the recogniser to expect the word on screen. It will hear that word whether or not it was read, so these takes measure how much boosting forgives — never a setting for the games." }
+      note: "BIASED. Tells the recogniser to expect the word on screen. It will hear that word whether or not it was read, so these takes measure how much boosting forgives — never a setting for the activities." }
   ];
 
   var state = null;   // the recording in progress

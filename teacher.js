@@ -2201,7 +2201,7 @@
      to remember to leave it out. studentByUid() finds it, which is all the
      student's page, the sequence editor and the notes need.
 
-     "Play as" opens index.html?as=test (see store.js): the teacher's tab
+     "Practice as" opens index.html?as=test (see store.js): the teacher's tab
      then sees only what the test student was given, and what they play
      is saved to that same record. Reset clears the practice; Remove clears
      it and the flag.
@@ -2352,7 +2352,7 @@
     if(!testStudent){
       return '<div class="panel testPanel"><h2>Test student</h2>' +
         '<p class="note">Try the site the way a student does, without touching a real class. ' +
-        "It is your own account, set up as a student: give it lists or a sequence, play as it, " +
+        "It is your own account, set up as a student: give it lists or a sequence, practice as it, " +
         "and watch this dashboard follow along. It is never counted in a class.</p>" +
         '<div class="rowActions"><button type="button" class="btn sm" id="tTestAdd">Add a test student</button>' +
         '<span class="saveNote" id="tTestNote" role="status" aria-live="polite"></span></div></div>';
@@ -2361,7 +2361,7 @@
       '<p class="note">' + esc(stuLine(testStudent)) + ". Your own account, set up as a student, " +
       "so it is never counted in a class.</p>" +
       '<div class="rowActions"><button type="button" class="btn sm" id="tTestOpen">Open their page</button>' +
-      '<button type="button" class="btn ghost sm" id="tTestPlay">Play as test student</button>' +
+      '<button type="button" class="btn ghost sm" id="tTestPlay">Practice as test student</button>' +
       '<span class="saveNote" id="tTestNote" role="status" aria-live="polite"></span></div></div>';
   }
 
@@ -2369,9 +2369,9 @@
   function testStripHtml(){
     return '<div class="panel testPanel"><p class="note"><b>This is your test student.</b> ' +
       "It is your own account, set up as a student, so nothing here counts toward a class. " +
-      "Give it lists below, then play as it to see what a student sees. " +
-      "<b>Play as test student</b> saves what you play; <b>Student view</b> only looks.</p>" +
-      '<div class="rowActions"><button type="button" class="btn sm" id="tTestPlay">Play as test student</button>' +
+      "Give it lists below, then practice as it to see what a student sees. " +
+      "<b>Practice as test student</b> saves what you do; <b>Student view</b> only looks.</p>" +
+      '<div class="rowActions"><button type="button" class="btn sm" id="tTestPlay">Practice as test student</button>' +
       '<button type="button" class="btn ghost sm" id="tTestReset">Reset practice</button>' +
       '<button type="button" class="btn ghost sm" id="tTestRemove">Remove test student</button>' +
       '<span class="saveNote" id="tTestNote" role="status" aria-live="polite"></span></div></div>';
@@ -2808,10 +2808,10 @@
     return parts.join(" · ");
   }
 
-  // ---- ticks in "Change these games" ----
+  // ---- ticks in "Change these activities" ----
   /* The ticks a teacher has changed and not saved, so that a redraw (after
      Read it right, say) puts them back and leaving asks first: { uid, ids
-     (ticked), boxes (every id the picker drew), sending (Save games is on
+     (ticked), boxes (every id the picker drew), sending (Save activities is on
      the wire) }, or null. Only one student's page can be ticked at a time.
      There is no such draft beside a sequence draft: the fold is only there
      while neither section has a list. */
@@ -2836,7 +2836,7 @@
     var note = $("tANote");
     if(note){ note.className = "saveNote"; note.textContent = gameDraft ? "Not saved yet." : ""; }
   }
-  // Save games has landed or failed: what was sent is saved now, or is still to save.
+  // Save activities has landed or failed: what was sent is saved now, or is still to save.
   function ticksSettled(uid){
     if(!gameDraft || gameDraft.uid !== uid) return;
     gameDraft.sending = false;
@@ -3015,7 +3015,7 @@
     }).join("");
     return '<div class="seqAdd"><label class="muted tiny" for="' + sid(which, "seqAddList") + '">List</label>' +
       '<select class="sel seqAddSel" id="' + sid(which, "seqAddList") + '">' + opts + "</select>" +
-      '<div class="seqWays" role="group" aria-label="Ways of playing">' + WordLists.inTeachingOrder(cur.ids).map(function(id){
+      '<div class="seqWays" role="group" aria-label="Activities">' + WordLists.inTeachingOrder(cur.ids).map(function(id){
         return '<label class="check"><input type="checkbox" data-addway="' + esc(id) + '"' +
           sayAttrs(id, which, ui.addIds.indexOf(id) !== -1) + ">" + esc(modeTitleOf(id)) + "</label>";
       }).join("") + "</div>" +
@@ -3024,7 +3024,7 @@
         (ui.addIds.length ? "" : " disabled") + ">Add to the end</button>" +
       '<button type="button" class="btn ghost sm" data-seq="add-cancel">Cancel</button>' +
       '<span class="muted tiny" id="' + sid(which, "seqAddHint") + '"' + (ui.addIds.length ? " hidden" : "") +
-        ">Tick at least one way of playing.</span></div></div>";
+        ">Tick at least one activity.</span></div></div>";
   }
 
   /* Another student's sequence of the same kind to copy from — their Red
@@ -3141,12 +3141,12 @@
     var name = esc(stuName(s)) + "’s word lists";
     // Ticks not saved yet are drawn as they were left, with the fold open.
     var ticks = gameDraft && gameDraft.uid === uid && ticksDirty() ? gameDraft : null;
-    var fold = '<details class="seqFold"' + (ticks ? " open" : "") + '><summary>Change these games</summary>' +
+    var fold = '<details class="seqFold"' + (ticks ? " open" : "") + '><summary>Change these activities</summary>' +
       '<p class="note">This student sees exactly what is ticked here, and nothing else. ' +
-      "Each list can be played several ways — tick each way they should get it.</p>" +
+      "Each list has several activities — tick each one they should get.</p>" +
       pickerHtml("student", ticks ? ticks.ids : eff.ids, eff.ids) +
       '<div class="rowActions stickyActions">' +
-        '<button class="btn sm" id="tSaveA">Save games</button>' +
+        '<button class="btn sm" id="tSaveA">Save activities</button>' +
         '<span class="saveNote" id="tANote">' + (ticks ? "Not saved yet." : "") + "</span></div></details>";
 
     // A student with games and no order: say so, and offer to put them in order.
@@ -3154,7 +3154,7 @@
       var n = eff.ids.length;
       return '<div class="panel"><h2 id="seqHead" tabindex="-1">' + name + "</h2>" +
         '<p class="saveNote ok" id="seqFlash" role="status" aria-live="polite"></p>' +
-        '<p class="seqNoOrder"><b>' + (n === 1 ? "This 1 game" : "These " + n + " games") + ", all at once, in no order</b></p>" +
+        '<p class="seqNoOrder"><b>' + (n === 1 ? "This 1 activity" : "These " + n + " activities") + ", all at once, in no order</b></p>" +
         '<p class="note">' + esc(WordLists.describeAssignment(eff.ids)) + "</p>" +
         '<div class="rowActions"><button type="button" class="btn sm" data-seq="inorder">Put these in order</button></div>' +
         fold + "</div>";
@@ -3459,7 +3459,7 @@
         var ticked = Array.prototype.filter.call(editor.querySelectorAll("[data-ways]"), function(cb){ return cb.checked; })
           .map(function(cb){ return cb.dataset.ways; });
         if(!ticked.length){
-          var wn = $(sid(which, "waysNote")); if(wn) wn.textContent = "Tick at least one way of playing.";
+          var wn = $(sid(which, "waysNote")); if(wn) wn.textContent = "Tick at least one activity.";
           return;
         }
         draftWays(d, i, ticked); ui.changing = -1;
@@ -3567,7 +3567,7 @@
     if(!root || root._eiSeqBound) return;
     root._eiSeqBound = true;
     root.addEventListener("click", function(e){
-      /* Save games, in the games fold. Heard here, not bound on the button:
+      /* Save activities, in the games fold. Heard here, not bound on the button:
          the panel is drawn by renderDetail and again by repaintLists. */
       if(e.target.closest && e.target.closest("#tSaveA")){ saveStudentAssignment(detailUid); return; }
       var b = e.target.closest ? e.target.closest("[data-seq]") : null;
@@ -3840,7 +3840,7 @@
          removed, and removing it is its own button, above. */
       (s.test ? "" : '<div class="panel"><h2>Class</h2>' +
         '<p class="note">' + (myCls ? "Taught by " + esc(classes[myCls].teachers.map(teacherName).join(", ")) + ". " : "") +
-        "Moving them takes their games, note and practice with them; teachers who aren’t on the new class stop seeing them.</p>" +
+        "Moving them takes their activities, note and practice with them; teachers who aren’t on the new class stop seeing them.</p>" +
         '<div class="rowActions"><label class="muted tiny" for="tClass">Class</label>' +
         '<select class="sel" id="tClass">' + classOptions(myCls, clsList, myCls ? "" : "— no class —") + "</select>" +
         '<span class="saveNote" id="tClassMoveNote"></span></div>' +
@@ -4693,8 +4693,8 @@
       "</div>" +
 
       (students.length ? '<div class="panel"><h2>Who’s in which class</h2>' +
-        '<p class="note">Changes save as soon as you pick. Their games, note and practice go with them.</p>' +
-        '<div class="tableScroll"><table class="t moveTable"><thead><tr><th>Student</th><th>Class</th><th>Games</th></tr></thead>' +
+        '<p class="note">Changes save as soon as you pick. Their activities, note and practice go with them.</p>' +
+        '<div class="tableScroll"><table class="t moveTable"><thead><tr><th>Student</th><th>Class</th><th>Activities</th></tr></thead>' +
         "<tbody>" + moveRows + "</tbody></table></div></div>" : "");
 
     function say(t, err){
@@ -5615,7 +5615,7 @@
         "<h2>" + esc(f.title) + ' <span class="wlCount">' +
           (nums.length > 1 ? wlCount(nums.length, "list") + " \u00b7 " : "") + wlCount(total, "word") + "</span></h2>" +
         (f.description ? '<p class="note">' + esc(f.description) + "</p>" : "") +
-        (ways ? '<div class="wlModes" aria-label="Ways to play">' + ways + "</div>" : "") +
+        (ways ? '<div class="wlModes" aria-label="Activities">' + ways + "</div>" : "") +
         blocks + "</section>";
     }).join("");
     var jumps = fams.map(function(f){
@@ -5781,7 +5781,7 @@
     var out = [];
     if(c.red) out.push(of(c.red, "already has", "already have") + " a Red Words sequence. This replaces " + (c.red === 1 ? "it." : "them."));
     if(c.other) out.push(of(c.other, "already has", "already have") + " an Other lists sequence. This replaces " + (c.other === 1 ? "it." : "them."));
-    if(c.games) out.push(of(c.games, "has", "have") + " games in no order. This replaces them.");
+    if(c.games) out.push(of(c.games, "has", "have") + " activities in no order. This replaces them.");
     // The kind it does not hold: kept as it is.
     [["Red Words lists", "Red Words", c.keptRed], ["other lists", "Other lists", c.keptOther]].forEach(function(w){
       if(w[2]) out.push("It has no " + w[0] + ": " + w[2] + " of them " + (w[2] === 1 ? "keeps their " : "keep their ") + w[1] + " sequence as it is.");
@@ -6104,7 +6104,7 @@
   function renderBackupSection(into){
     into.innerHTML = '<div class="panel"><h2>Backup</h2>' +
       '<p class="note">One file of everything ' + (admin ? "in the database — every class" : "about your classes") +
-      ": the roster, every student\u2019s practice record, their games, the notes and the classes. " +
+      ": the roster, every student\u2019s practice record, their activities, the notes and the classes. " +
       "Keep it somewhere safe. It is for keeping; the site has no way to load one back.</p>" +
       '<div class="rowActions"><button class="btn sm" id="mBackup">\u2b07 Download backup</button>' +
       '<span class="saveNote" id="mBackupNote"></span></div></div>';

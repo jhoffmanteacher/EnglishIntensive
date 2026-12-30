@@ -356,7 +356,7 @@ window.CardGame = (function(){
       <div class="decks" id="deckPicker"></div>` : ""}
       ${window.GameCore.readingViewButton()}
       <div class="row" style="margin-top:26px">
-        <button class="btn" id="btnStart">Start game</button>
+        <button class="btn" id="btnStart">Start</button>
         <button class="btn ghost" id="btnShuffle">Shuffle: <span id="shufLbl">On</span></button>
         <button class="btn ghost" id="btnListen" style="display:none">${Core.icon("mic")}Listen: <span id="lisLbl">Off</span></button>
         <button class="btn ghost" id="btnComeback" style="display:none">${Core.icon("repeat")}Words you missed (<span id="cbCount">0</span>)</button>
@@ -406,7 +406,7 @@ window.CardGame = (function(){
       <button class="btn ghost" id="btnHear" type="button" style="display:none">${Core.icon("volume-2")}Hear it again</button>
       <button class="btn ghost" id="btnSelf" type="button" style="display:none">${Core.icon("mic")}Hear yourself</button>
       <button class="btn ghost" id="btnSkip" type="button">Skip ▸</button>
-      <button class="btn ghost" id="btnQuit" type="button">End game</button>
+      <button class="btn ghost" id="btnQuit" type="button">End practice</button>
     </div>
   </section>
 
@@ -426,8 +426,8 @@ window.CardGame = (function(){
         <div class="grid" id="uiMissed"></div>
       </div>
       <div class="row" style="margin-top:26px">
-        <button class="btn" id="btnAgain">Play again</button>
-        <a class="btn ghost" id="btnHomeEnd" href="index.html">Back to my games</a>
+        <button class="btn" id="btnAgain">Practice again</button>
+        <a class="btn ghost" id="btnHomeEnd" href="index.html">Back to my activities</a>
         <button class="btn ghost" id="btnRetryMissed">Practice missed words</button>
         <button class="btn ghost" id="btnPick">Pick another list</button>
       </div>
@@ -1487,7 +1487,7 @@ window.CardGame = (function(){
       queue = queue.slice(0, busy ? idx + 1 : idx);
       finish();
     });
-    // With a scheduler attached, "Play again" asks it for a fresh set;
+    // With a scheduler attached, "Practice again" asks it for a fresh set;
     // a queued comeback/missed list still takes precedence via playPending.
     $("btnAgain").addEventListener("click", function(){
       var list = null;

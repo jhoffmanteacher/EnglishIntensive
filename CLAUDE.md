@@ -26,6 +26,10 @@ student copy stays age-respectful: no grade labels, no elementary-coded
 imagery, no "Big Words". Student directions use short sentences and plain
 words; they must not be a decoding challenge themselves.
 
+Visible or spoken text says "activity" or "practice", never "game" or "play"
+(playing a sound is fine). File names, ids and code keep `game`: links and
+saved data depend on them.
+
 Before touching any part of the site, read its section in `README.md`.
 
 ## README.md and overview.html

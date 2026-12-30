@@ -139,7 +139,7 @@ export async function quickAdd(c, backend, id, classId) {
   await c.wait(`!!document.querySelector('#tBody tr.clickable[data-uid="roster:${id}@seq.org"]')`, "the new row in the table");
 }
 
-/* Tick exactly these games on the open student's page and press Save games. */
+/* Tick exactly these games on the open student's page and press Save activities. */
 export async function giveGames(c, lists) {
   await tab(c, "lists");
   await c.wait(`!!document.querySelector("#tBody #tSaveA")`, "the game picker");
