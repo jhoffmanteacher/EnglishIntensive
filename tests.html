@@ -377,6 +377,39 @@
     JSON.stringify(dg("theyt","they'd",D_NONE).span), "[5,6]");
   eq("diagnose: ...which is the d", "they'd".slice(5,6), "d");
 
+  // An added ending: the word was read, so its vowel and blend are not blamed.
+  [["make","makes","s",D_NONE],["game","games","s",D_NONE],["hope","hoped","d",D_NONE],["late","later","r",D_NONE],
+   ["hope","hoping","ing",D_NONE],["cost","costs","s",D_END],["tent","tents","s",D_END],["link","linked","ed",D_END],
+   ["risk","risks","s",D_END],["sand","sandy","y",D_END],["hop","hopping","ing",D_NONE],["sun","sunny","y",D_NONE],
+   ["fish","fishes","es",D_NONE],["plan","plans","s",D_START]].forEach(function(e){
+    var d = dg(e[1], e[0], e[3]);
+    eq("diagnose: " + e[0] + " heard " + e[1] + " is an added ending",
+       d.kind + " / " + d.message, "extra / You added an ending: " + e[2]);
+  });
+  eq("diagnose: ...marking the word's last sound", JSON.stringify(dg("makes","make",D_NONE).span), "[2,4]");
+  eq("diagnose: a short word without the doubled letter is another word, not an ending (hoping for hop)",
+     /ending/.test(dg("hoping","hop",D_NONE).message), false);
+  eq("diagnose: ...nor is grind grin with a d", /ending/.test(dg("grind","grin",D_START).message), false);
+  eq("diagnose: the longer word on the card is not an added ending (make for makes)",
+     /ending/.test(dg("make","makes",D_NONE).message), false);
+  eq("diagnose: any other extra sound keeps its own words", dg("kraab","crab",D_START).message, "That's one sound too many");
+
+  // A common irregular word heard: its sounds can't be compared, so no part is blamed.
+  [["grape","great"],["day","they"],["ride","died"],["when","one"],["boat","both"],["luck","love"],["bike","buy"]].forEach(function(e){
+    var d = dg(e[1], e[0], D_NONE);
+    eq("diagnose: " + e[0] + " heard " + e[1] + " names no part",
+       d.kind + " / " + d.message, "other / Read it slowly, left to right");
+  });
+  eq("diagnose: ...but the blend being practised is still named first", dg("they","sled",D_START).kind, "blend");
+  eq("diagnose: ...and so is a missing target sound", dg("they","coin",D_OY).kind, "sound");
+  // `typed` (Spell it's boxes): the two rules about reading out loud are off.
+  [["far","fear","vowel / Check the vowel: ar","other / Read it slowly, left to right"],
+   ["boy","boys","extra / That's one sound too many","extra / You added an ending: s"]].forEach(function(e){
+    function said(typed){ var d = dg(e[1], e[0], { atStart:true, blendLength:0, typed:typed }); return d.kind + " / " + d.message; }
+    eq("diagnose: " + e[1] + " typed for " + e[0] + " is judged as spelling", said(true), e[2]);
+    eq("diagnose: ...the same pair heard by a mic", said(false), e[3]);
+  });
+
   // ---- Regular accepts sound-alikes, Challenge does not ----
   eq("crab <- krab, Regular", match("krab","crab",1,START), true);
   eq("crab <- krab, Challenge", match("krab","crab",0,START), false);
@@ -2731,6 +2764,9 @@
       eq("inside a longer phrase (\"I heard\") it does not count", phrase.join(","), "");
       eq("an accepted spelling reads only its own word", other.join(","), "");
       eq("a filler in front is still that sound-alike", say(listWith("say", "herd"), "um heard", "herd"), true);
+      // Chrome writes the name for glen, so a right read was a miss (a recorded take).
+      eq("\"Glenn\" is a right read of glen, in Say it and in the cards' Listen",
+         say(listWith("say", "glen"), "Glenn", "glen") && J4("Glenn", "glen", null, false, PA), true);
 
       // Minimal pairs stay misses, at the level these lists play.
       [["hard","herd"],["plan","plane"],["wet","wait"],["rod","road"],["bred","bled"],["wish","which"],
@@ -11074,6 +11110,7 @@
       var realSet = window.setTimeout, realClear = window.clearTimeout, realPhonemes = C.phonemeAudio, realWords = C.wordAudio;
       var realAdd = document.addEventListener, listeners = [];
       var synth = window.speechSynthesis, stored = {};
+      var realNow = Date.now, realEvery = window.setInterval, realStop = window.clearInterval, born = realNow();
       Object.keys(localStorage).forEach(function(k){ stored[k] = localStorage.getItem(k); });
       var t = { said: [], cancels: 0, results: [], finished: null };
       var mount = document.createElement("div");
@@ -11082,6 +11119,13 @@
       window.setTimeout = function(fn, ms){ queue.push({ id: ++ids, at: clock + (ms || 0), fn: fn }); return ids; };
       window.clearTimeout = function(id){ queue = queue.filter(function(x){ return x.id !== id; }); };
       window.performance.now = function(){ return 1000 + clock; };
+      // For a test that listens: a mic hold is timed by Date.now, so it
+      // follows the fake clock, and the mic's poll never runs on its own.
+      if(cfg.fakeDate){
+        Date.now = function(){ return born + clock; };
+        window.setInterval = function(){ return 0; };
+        window.clearInterval = function(){};
+      }
       // No clips: and the real loader must not be asked first by this.
       // (A test that wants clips hands a stand-in in cfg.phonemes.)
       C.phonemeAudio = function(){ return cfg.phonemes || Promise.resolve(null); };
@@ -11127,7 +11171,9 @@
         localStorage.setItem("spellShuffle", "0");
         localStorage.setItem("matchShuffle", "0");
         localStorage.setItem("cardShuffle", "0");
-        localStorage.setItem("cardListen", "0");
+        localStorage.setItem("cardListen", cfg.listen ? "1" : "0");
+        // Anything else this test needs stored; put back with the rest.
+        if(cfg.before) cfg.before();
         cfg.mount = "engineTest";
         cfg.title = "test";
         cfg.listId = "test-fix-miss";
@@ -11141,6 +11187,9 @@
       }finally{
         window.setTimeout = realSet;
         window.clearTimeout = realClear;
+        Date.now = realNow;
+        window.setInterval = realEvery;
+        window.clearInterval = realStop;
         delete window.performance.now;
         C.phonemeAudio = realPhonemes;
         C.wordAudio = realWords;
@@ -11155,7 +11204,8 @@
 
     // ---- Spell it: copy the word ----
     function type(t, value){ t.q("#uiInput").value = value; t.click("#btnCheck"); }
-    function missTwice(t){ type(t, "zz"); type(t, "zz"); }
+    // Two different answers: the same one twice at once is a double press.
+    function missTwice(t){ type(t, "zz"); type(t, "zy"); }
 
     engineTest("spell copy", window.SpellGame, { words: ["cat","dog","pig","sun"] }, function(t){
       var input = t.q("#uiInput");
@@ -11224,7 +11274,7 @@
     engineTest("spell copy, sound boxes", window.SpellGame, { words: ["coin","boy"], boxes: true }, function(t){
       function boxes(){ return Array.prototype.slice.call(t.q("#uiBoxes").querySelectorAll(".sbox")); }
       function fill(v){ boxes().forEach(function(b, i){ b.value = v[i] || ""; }); t.click("#btnCheck"); }
-      fill(["c","o","n"]); fill(["c","o","n"]);
+      fill(["c","o","n"]); fill(["c","o","m"]);
       t.eq("every box is empty, open and uncoloured", boxes().map(function(b){ return b.value + ":" + b.disabled + ":" + b.className; }).join(" "),
         ":false:sbox :false:sbox :false:sbox");
       t.eq("…the first has the focus", document.activeElement === boxes()[0], true);
@@ -11236,6 +11286,109 @@
       t.eq("a right copy", t.text("#uiMsg"), "Good. That's the word.");
       t.tick(900);
       t.eq("then the next word, reported once", t.text("#uiCount") + " " + t.log(), "2/2 coin-");
+    });
+
+    /* Enter in a sound box. The document's own Enter handler caught it,
+       checked the word and then moved the cursor off the red box, so the
+       correction typed next went nowhere (30 Dec review). */
+    engineTest("spell boxes after a miss", window.SpellGame, { words: ["luck","goal","coin"], boxes: true }, function(t){
+      function box(i){ return t.q("#sbox" + i); }
+      function on(){ return document.activeElement.id; }
+      function typeBox(i, v){ box(i).value = v; box(i).dispatchEvent(new Event("input", { bubbles: true })); }
+      function fill(a){ a.forEach(function(v, i){ box(i).value = v; }); t.click("#btnCheck"); }
+      typeBox(0, "l");
+      t.eq("a first try moves on a box, as before", on(), "sbox1");
+      typeBox(1, "u"); box(2).value = "xx"; box(2).focus();
+      var e = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+      box(2).dispatchEvent(e);
+      t.eq("Enter in a sound box is left to the form", e.defaultPrevented + " " + t.text("#uiMsg").split(" ")[0], "false One");
+      t.q("#spellForm").requestSubmit();      // what the browser does next
+      t.eq("…so the focus is on the red box, and stays there", on(), "sbox2");
+      typeBox(2, "ck"); t.click("#btnCheck");
+      t.eq("…and the correction is checked", t.log() + " " + t.text("#uiMsg").split("!")[0], "luck- Correct");
+      t.tick(1100);
+
+      fill(["c","oa","d"]);                    // g and l wrong, oa right
+      t.eq("two red boxes: the first has the focus", on(), "sbox0");
+      typeBox(0, "g");
+      t.eq("typing it goes past the green box", on(), "sbox2");
+      t.eq("…with what was there selected", box(2).selectionStart + "-" + box(2).selectionEnd, "0-1");
+      typeBox(2, "l");
+      t.eq("no box left to fix: the cursor stays", on(), "sbox2");
+      t.click("#btnCheck");
+      t.tick(1100);
+
+      fill(["k","oi","n"]);
+      typeBox(0, "c");
+      t.eq("only the first box red: it doesn't land in a full green one", on(), "sbox0");
+    });
+
+    // The box hint judges typing: moth typed "both" is a wrong letter, not a word to read slowly.
+    engineTest("spell box hint", window.SpellGame, { words: ["moth"], boxes: true }, function(t){
+      ["b","o","th"].forEach(function(v, i){ t.q("#sbox" + i).value = v; });
+      t.click("#btnCheck"); t.tick(700); t.click("#btnCheck");
+      t.eq("names the wrong sound", (t.q("#uiMsg").querySelector(".dxmsg") || {}).textContent, "Listen to the m sound");
+    });
+
+    /* One press, one try. A double press on Enter or Check, and a held
+       Enter, sent the same answer twice and showed the word to a student
+       who never got a second try. */
+    engineTest("spell double press", window.SpellGame, { words: ["cat","dog","pig"] }, function(t){
+      var input = t.q("#uiInput");
+      type(t, "zz"); type(t, "zz");
+      t.eq("the same answer twice at once is one try", t.log() + "|" + t.text("#uiMsg"), "|Not quite — listen again.");
+      t.q("#btnCheck").focus();               // a double click lands there
+      t.click("#btnCheck");
+      t.eq("…and the focus goes back to the answer", document.activeElement === input, true);
+      t.tick(699); type(t, "zz");
+      t.eq("still one try after 699 ms", t.log(), "");
+      t.tick(1); type(t, "zz");
+      t.eq("after 700 ms it is a second try", t.log(), "cat-");
+      type(t, "cat"); t.tick(900);
+
+      type(t, "zz"); type(t, "zy");
+      t.eq("a different answer counts at once", t.log(), "cat- dog-");
+      type(t, "dog"); t.tick(900);
+
+      input.value = "zz";
+      var e = new KeyboardEvent("keydown", { key: "Enter", repeat: true, bubbles: true, cancelable: true });
+      input.dispatchEvent(e);
+      t.eq("a held Enter never submits from the box", e.defaultPrevented, true);
+      document.activeElement.blur();
+      t.key("Enter", true);
+      t.eq("…nor from anywhere else", t.text("#uiMsg") + "|" + t.log(), "Listen, then type it.|cat- dog-");
+      t.key("Enter");
+      t.eq("a fresh press still checks", t.text("#uiMsg"), "Not quite — listen again.");
+    });
+
+    /* "Mr." is heard "mister". Typing that means the word was heard right:
+       no try used, nothing reported. The list's own config says which. */
+    var RED_SPELL = window.WordLists.byId("red-2-spell").config;
+    engineTest("spell mister and missus", window.SpellGame, { words: ["Mr.","Mrs."], longForms: RED_SPELL.longForms }, function(t){
+      var input = t.q("#uiInput"), SHORT = "That's the word. Now type the short way to write it.";
+      function state(){ return t.text("#uiMsg") + " | " + t.log(); }
+      type(t, "mister");
+      t.eq("mister is not a miss", state(), SHORT + " | ");
+      t.eq("…and is left selected to type over",
+        (document.activeElement === input) + " " + input.selectionStart + "-" + input.selectionEnd, "true 0-6");
+      type(t, "Mister"); type(t, "mister");
+      type(t, "mr");
+      t.eq("…so the short way is still a first try", t.log(), "Mr.+");
+      t.tick(1100);
+      ["missus", "Misses", "missis "].forEach(function(v){
+        type(t, v);
+        t.eq(v + " is not a miss either", state(), SHORT + " | Mr.+");
+      });
+      type(t, "mister");
+      t.eq("mister is no long way to write Mrs.", t.text("#uiMsg"), "Not quite — listen again.");
+      type(t, "misses");
+      t.eq("a long form after a miss uses no second try", state(), SHORT + " | Mr.+");
+      type(t, "zz");
+      t.eq("…so the next wrong one is the second miss", t.log(), "Mr.+ Mrs.-");
+      type(t, "missus");
+      t.eq("and while copying it says the same", t.text("#uiMsg"), SHORT);
+      type(t, "Mrs.");
+      t.eq("the short way finishes the copy", t.text("#uiMsg"), "Good. That's the word.");
     });
 
     // ---- Match it: click the gold word ----
@@ -11333,6 +11486,111 @@
       t.eq("…and waits again on a miss", t.shown("#btnNext"), true);
     });
 
+    // ---- Split it: nothing marked, and no timer after the turn ----
+    engineTest("split it, nothing marked", window.CardGame, { words: ["nap·kin","cat"], split: true }, function(t){
+      function front(){ return t.text("#uiFrontNote"); }
+      var ASK = "Click between the letters first.";
+      t.click("#btnFlip");
+      t.eq("Check with nothing marked asks for a split", front(), ASK);
+      t.eq("…and scores and reports nothing", t.log() + "|" + t.q("#flipCard").className + "|" + t.text("#uiScore"), "|flip|0");
+      t.click('#uiWord [data-gap="3"]');
+      t.eq("the next click on a gap puts the note back", front(), "Then check the split.");
+      t.click('#uiWord [data-gap="3"]');
+      document.activeElement.blur();
+      t.key("Enter");
+      t.eq("taken out again, Enter asks too", front() + " " + t.log(), ASK + " ");
+      t.click('#uiWord [data-gap="3"]');
+      t.click("#btnFlip");
+      t.eq("with the split marked it is checked", t.log(), "napkin+");
+      t.click("#btnNext");
+      t.eq("a double click on Check doesn't pass the answer", t.text("#uiCount"), "1/2");
+      t.tick(600); t.click("#btnNext");
+      t.click("#btnFlip");
+      t.eq("a one-part word's right answer is still no splits", t.log(), "napkin+ cat+");
+    });
+    engineTest("split it waits", window.CardGame, { words: ["nap·kin","fan·tas·tic","pub·lic"], split: true }, function(t){
+      function at(){ return t.text("#uiCount"); }
+      function check(gaps){ gaps.forEach(function(g){ t.click('#uiWord [data-gap="' + g + '"]'); }); t.click("#btnFlip"); }
+      check([3]);
+      t.eq("a right split shows Next", t.shown("#btnNext") + " " + t.text("#btnNext"), "true Next ▸Enter");
+      t.eq("…with the card green", t.q("#flipCard").className, "flip flipped rated-yes");
+      t.key(" "); t.key("Enter");
+      t.eq("a press at once doesn't pass it", at(), "1/3");
+      t.tick(60000);
+      t.eq("no timer moves on", at(), "1/3");
+      t.key("Enter", true);
+      t.eq("a held key doesn't go on", at(), "1/3");
+      t.key("Enter");
+      t.eq("Enter goes on, to a fresh card", at() + " " + t.shown("#btnNext") + " " + t.shown("#btnFlip"), "2/3 false true");
+
+      check([1]);
+      t.eq("no Next while the miss is held", t.shown("#btnNext"), false);
+      t.tick(2000);
+      t.eq("turned: Next, and the red edge", t.shown("#btnNext") + " " + t.q("#flipCard").className, "true flip flipped rated-no held");
+      t.key("Enter");
+      t.eq("a press meant to turn it doesn't move past", at(), "2/3");
+      t.tick(60000);
+      t.eq("no timer after a miss either", at(), "2/3");
+      t.key(" ");
+      t.eq("Space goes on", at(), "3/3");
+
+      check([3]);
+      t.click("#btnQuit");
+      t.eq("End practice while waiting counts the word once",
+        t.finished + " " + t.log(), "2/3 napkin+ fantastic- public+");
+    });
+
+    /* Split it has no Got it or Not yet for the mic to point at, so no
+       Listen: a "Listen: On" left by the cards started the mic there. And on
+       the cards a remembered Listen must still record for Hear yourself,
+       without ever asking a student who never turned it on. */
+    function withMic(cfg, body){
+      var realListen = window.EIListen, realRec = C.selfRecorder;
+      var mic = { listens: 0, recorders: 0, enables: 0, starts: 0, armed: false, ready: null };
+      window.EIListen = { available: function(){ return true; }, start: function(){ mic.listens++; return true; },
+        stop: function(){}, hold: function(){}, clear: function(){}, onTranscript: function(){}, onError: function(){} };
+      C.selfRecorder = function(){
+        mic.recorders++;
+        return {
+          // Answers when the test says so, as getUserMedia does.
+          enable: function(){ mic.enables++; return { then: function(fn){ mic.ready = function(){ mic.armed = true; fn(true); }; } }; },
+          available: function(){ return mic.armed; },
+          start: function(){ mic.starts++; mic.recording = true; },
+          stop: function(){ return { then: function(){} }; },
+          drop: function(){ mic.recording = false; }, release: function(){}, play: function(){}
+        };
+      };
+      try{ engineTest(cfg.name, window.CardGame, cfg, function(t){ body(t, mic); }); }
+      finally{ window.EIListen = realListen; C.selfRecorder = realRec; }
+    }
+    withMic({ name: "split it, Listen left on", words: ["nap·kin"], split: true, listen: true }, function(t, mic){
+      t.eq("Split it offers no Listen", t.shown("#btnListen"), false);
+      t.eq("…and starts no mic and makes no recorder", mic.listens + " " + mic.recorders + " " + mic.enables, "0 0 0");
+      t.eq("…leaving the cards' setting alone", localStorage.getItem("cardListen"), "1");
+    });
+    withMic({ name: "cards, Listen left on", words: ["cat","dog","pig"], listen: true }, function(t, mic){
+      t.eq("a round with Listen on enables the recorder", mic.enables, 1);
+      t.eq("…which records nothing until it is ready", mic.starts, 0);
+      mic.ready();
+      t.eq("…and then records the card that is up", mic.starts, 1);
+      t.click("#btnFlip"); t.click("#btnGot"); t.tick(900);
+      t.eq("the next card is recorded as any card is", mic.starts, 2);
+    });
+    withMic({ name: "cards, recorder ready late", words: ["cat","dog"], listen: true }, function(t, mic){
+      t.click("#btnFlip");
+      mic.ready();
+      t.eq("ready after the flip: that card isn't recorded", mic.starts, 0);
+    });
+    withMic({ name: "cards, ended face down", words: ["cat","dog"], listen: true }, function(t, mic){
+      mic.ready();
+      t.eq("the card up is being recorded", mic.recording, true);
+      t.click("#btnQuit");
+      t.eq("End practice stops the recorder", mic.recording, false);
+    });
+    withMic({ name: "cards, Listen off", words: ["cat","dog"] }, function(t, mic){
+      t.eq("a student who never turned Listen on is asked for nothing", mic.enables + " " + mic.listens, "0 0");
+    });
+
     // ---- the deck is stored mid-round, before any end screen ----
     function stored(kind){
       var C = window.GameCore, s = C.comebackStore(C.comebackKey(kind, "test-fix-miss")).read();
@@ -11364,6 +11622,38 @@
       var second = t.text("#uiWord");
       t.click("#btnSkip");
       t.eq("…and Skip, the first still counted once", stored("blend").split(",").sort().join(), [first + " 1", second + " 1"].sort().join());
+    });
+
+    /* A double click on Skip skipped two words, and the second went on the
+       record as a miss though nobody had seen it. (Blend it's Skip is in
+       tools/boot-check.html: its Start waits for the sounds to load.) */
+    function skipClick(t, n){ t.q("#btnSkip").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: n })); }
+    [["spell", window.SpellGame], ["match", window.MatchGame], ["cards", window.CardGame],
+     ["say", window.BlendGame, { selfCheck: true, speak: false }]].forEach(function(e){
+      var cfg = { words: ["cat","dog","pig","sun","bed","hat"] };
+      for(var k in e[2] || {}) cfg[k] = e[2][k];
+      engineTest(e[0] + " double click on Skip", e[1], cfg, function(t){
+        function now(){ return t.text("#uiCount") + " " + t.results.length; }
+        skipClick(t, 1); skipClick(t, 2); skipClick(t, 3);
+        t.eq("one double click skips one word", now(), "2/6 1");
+        skipClick(t, 1);
+        t.eq("the next single click skips", now(), "3/6 2");
+        t.click("#btnSkip");                  // a key or a script: detail 0
+        t.eq("so does a press of the button by key", now(), "4/6 3");
+        var held = new KeyboardEvent("keydown", { key: "Enter", repeat: true, bubbles: true, cancelable: true });
+        t.q("#btnSkip").dispatchEvent(held);
+        t.eq("a held Enter doesn't press it again", held.defaultPrevented, true);
+      });
+    });
+
+    // End practice before anything was tried: no "0 of 0 words (0%)".
+    [["spell", window.SpellGame], ["match", window.MatchGame], ["cards", window.CardGame]].forEach(function(e){
+      engineTest(e[0] + " ended on the first word", e[1], { words: ["cat","dog","pig"] }, function(t){
+        t.click("#btnQuit");
+        t.eq("no summary line", t.q("#s-end").classList.contains("on") + " |" + t.text("#uiSummary") + "|", "true ||");
+        t.click("#btnAgain"); t.click("#btnSkip"); t.click("#btnQuit");
+        t.eq("a tried word still gets one", / 0 of 1 words/.test(t.text("#uiSummary")), true);
+      });
     });
 
     // ---- Match it: a partner turn counts for the student and nowhere else ----
@@ -11455,6 +11745,36 @@
       t.eq("ending on a missed partner keeps both counts right",
         t.finished + " | " + t.text("#uiSummary"), n + "/" + n + " | You matched " + n + " of " + (n + 1) + " words (" + Math.round(n / (n + 1) * 100) + "%).");
       t.eq("…and stores nothing", stored("match"), "");
+    });
+
+    /* "Words you missed" on a red list: six words that are mostly sound-alikes
+       leave only one of each group to choose from, so three tiles showed. */
+    var ALIKE = [["to","two"],["there","their","they're"],["your","you're"]];
+    var SOUNDS = ["to","two","there","their","they're","your"];
+    engineTest("match sound-alike pile", window.MatchGame,
+      { words: SOUNDS.concat(["you're","cat","dog","pig","sun","hat"]), homophones: ALIKE, noStart: true,
+        before: function(){
+          var C = window.GameCore, pile = {};
+          SOUNDS.forEach(function(w){ pile[w] = { n: 1, t: 1 }; });
+          localStorage.setItem(C.comebackKey("match", "test-fix-miss"), JSON.stringify({ v: 1, words: pile }));
+        } }, function(t){
+      var G = window.MatchGame._internals;
+      t.click("#btnComeback");
+      t.eq("the round is the six missed words", t.text("#uiCount"), "1/6");
+      var short = [], alike = [];
+      for(var i = 0; i < 6; i++){
+        var tiles = Array.prototype.map.call(t.q("#uiTiles").querySelectorAll(".tile"), function(b){ return b.dataset.word; });
+        if(tiles.length !== 6) short.push(tiles.join(" "));
+        var seen = [];
+        tiles.forEach(function(w){
+          var a = G.soundAlikes(w, ALIKE);
+          if(a.some(function(x){ return seen.indexOf(x) !== -1; })) alike.push(tiles.join(" "));
+          seen = seen.concat(a);
+        });
+        t.click("#btnSkip");
+      }
+      t.eq("every word gets six tiles", short.join(" / "), "");
+      t.eq("…never two that sound the same", alike.join(" / "), "");
     });
 
     engineTest("match without pairs", window.MatchGame, { words: PW }, function(t){
@@ -11635,8 +11955,10 @@
     engineTest("split it meaning", window.CardGame,
       { words: ["nap·kin"], split: true, meanings: { napkin: "you wipe your mouth with it" } }, function(t){
       t.eq("none before the check", empty(t), "true|");
+      t.click('#uiWord [data-gap="3"]');
       t.click("#btnFlip");
-      t.eq("…or after it: Split it moves on by a timer", empty(t), "true|");
+      t.eq("…or after it: Split it is about where the word breaks",
+        t.q("#flipCard").classList.contains("flipped") + " " + empty(t), "true true|");
     });
 
     if(window.speechSynthesis) engineTest("match meaning", window.MatchGame,
@@ -11679,7 +12001,7 @@
       t.eq("none before a try", empty(t), "true|");
       type(t, "zz");
       t.eq("none after the first miss", empty(t), "true|");
-      type(t, "zz");
+      type(t, "zy");
       t.eq("after the second miss, with the word showing", seen(t), "a pet that purrs");
       t.eq("…directly under it", t.q("#uiWord").nextElementSibling.id, "uiMeaning");
       type(t, "cot");
@@ -11701,8 +12023,8 @@
     });
     if(window.speechSynthesis) engineTest("spell meaning, sound boxes", window.SpellGame,
       { words: ["coin"], boxes: true, meanings: { coin: "round metal money" } }, function(t){
-      function miss(){ t.q("#sbox0").value = "z"; t.click("#btnCheck"); }
-      miss(); miss();
+      function miss(v){ t.q("#sbox0").value = v; t.click("#btnCheck"); }
+      miss("z"); miss("y");
       t.eq("the meaning is there with boxes too", seen(t), "round metal money");
       t.q("#sbox0").value = "c";
       t.q("#sbox1").value = "o";
@@ -11710,6 +12032,257 @@
       takesFocus(t);
       hear(t);
       t.eq("the focus goes back to the box they were in, not the first empty one", document.activeElement.id, "sbox1");
+    });
+
+    /* ---- Say it and Blend it while they listen ----
+       A stand-in recogniser, recorder and clip player that answer at once,
+       on the harness's fake clock. */
+    function syncThen(v){
+      return { then: function(f){ var r = f(v); return r && r.then ? r : syncThen(r); } };
+    }
+    function clipsStub(count){
+      return { then: function(f){ f({
+        play: function(){ if(count) count.n++; return syncThen(true); },
+        estimate: function(){ return 100; }, cancel: function(){} }); } };
+    }
+    // The recorder as the engine sees it. enable() answers when the test says.
+    function recorderStub(){
+      var r = { armed: false, recording: false, clips: 0, done: null, nothing: false, plays: 0 };
+      r.ready = function(){ r.armed = true; };
+      function now(v){ return { then: function(f){ f(v); } }; }
+      r.api = {
+        enable: function(){ return { then: function(f){ r.ready = function(){ r.armed = true; f(true); }; } }; },
+        available: function(){ return r.armed; },
+        start: function(){ if(r.armed) r.recording = true; },
+        stop: function(){ if(r.recording && !r.nothing) r.clips++; r.recording = false; return now(!r.nothing && r.clips > 0); },
+        drop: function(){ r.recording = false; r.clips = 0; var d = r.done; r.done = null; if(d) d(false); },
+        play: function(){ r.plays++; return { then: function(f){ r.done = f; } }; },
+        release: function(){}
+      };
+      r.end = function(){ var d = r.done; r.done = null; if(d) d(true); };
+      return r;
+    }
+    function micTest(name, engine, cfg, body){
+      var C = window.GameCore, realSR = window.SpeechRecognition, realWK = window.webkitSpeechRecognition;
+      var realRecorder = C.selfRecorder, devices = navigator.mediaDevices, realMedia = devices && devices.getUserMedia;
+      var recs = [], recorder = recorderStub(), hidden = false;
+      // The engines' leave-the-page handlers come off with the test: they
+      // look for screens that are gone by then.
+      var realOn = window.addEventListener, onWindow = [];
+      window.addEventListener = function(type, fn){
+        onWindow.push([type, fn]);
+        return realOn.apply(window, arguments);
+      };
+      function FakeSR(){ this.on = false; this.got = []; recs.push(this); }
+      FakeSR.prototype.start = function(){ this.on = true; };
+      FakeSR.prototype.abort = function(){ this.on = false; };
+      var mic = {
+        recorder: recorder,
+        live: function(){
+          for(var i = recs.length - 1; i >= 0; i--) if(recs[i].on && recs[i].onresult) return recs[i];
+          return null;
+        },
+        hear: function(text){
+          var r = mic.live();
+          if(!r) return false;
+          var res = [{ transcript: text, confidence: 0.9 }];
+          res.isFinal = true;
+          r.got.push(res);
+          r.onresult({ resultIndex: r.got.length - 1, results: r.got });
+          return true;
+        },
+        hide: function(on){ hidden = on; document.dispatchEvent(new Event("visibilitychange")); }
+      };
+      window.SpeechRecognition = window.webkitSpeechRecognition = FakeSR;
+      C.selfRecorder = function(){ return recorder.api; };
+      // The mic check asks for a stream; it is never answered here.
+      if(devices) devices.getUserMedia = function(){ return { then: function(){ return { catch: function(){} }; } }; };
+      Object.defineProperty(document, "hidden", { configurable: true, get: function(){ return hidden; } });
+      cfg.fakeDate = true;
+      try{
+        localStorage.setItem("blendShuffle", "0");
+        localStorage.setItem("blendVoice", "0");
+        engineTest(name, engine, cfg, function(t){
+          if(!cfg.selfCheck){ t.q("#btnPlay").disabled = false; t.click("#btnPlay"); }
+          // Ending the round stops the mic loop, so nothing outlives the test.
+          try{ body(t, mic); }
+          finally{ if(t.q("#s-play").classList.contains("on")) t.click("#btnQuit"); }
+        });
+      }finally{
+        delete document.hidden;
+        window.addEventListener = realOn;
+        onWindow.forEach(function(l){ window.removeEventListener(l[0], l[1]); });
+        if(devices) devices.getUserMedia = realMedia;
+        C.selfRecorder = realRecorder;
+        window.SpeechRecognition = realSR;
+        window.webkitSpeechRecognition = realWK;
+      }
+    }
+    function withWords(id, words){
+      var cfg = {}, from = window.WordLists.byId(id).config;
+      for(var k in from) cfg[k] = from[k];
+      cfg.words = words;
+      return cfg;
+    }
+    // Two wrong reads, to the reveal. 900 ms opens the retry.
+    function missWord(t, mic, wrong){
+      t.tick(500); mic.hear(wrong); t.tick(900); mic.hear(wrong);
+    }
+
+    // The list's own config: the engine used to blame a "blend" it never taught.
+    micTest("say oi/oy hint", window.BlendGame, withWords("oi-oy-read", ["coil","soil","moist","royal","void"]), function(t, mic){
+      [["coil","call","oi"],["soil","sail","oi"],["moist","must","oi"],["royal","real","oy"],["void","vied","oi"]].forEach(function(e){
+        missWord(t, mic, e[1]);
+        t.eq(e[0] + " read as " + e[1], (t.q("#uiMic").querySelector(".dxmsg") || {}).textContent, "The " + e[2] + " sound is the key");
+        t.tick(900);
+        t.click("#btnSkip");
+        t.tick(10000);
+      });
+    });
+
+    micTest("say hear yourself", window.BlendGame, { words: ["crop","flub","clam"] }, function(t, mic){
+      var r = mic.recorder;
+      r.ready();   // the stream arrives after the first word is up
+      t.eq("the first word of a page load is recorded", r.recording, true);
+      t.tick(500); mic.hear("banana");
+      t.eq("a first miss offers the recording", t.shown("#btnSelf"), true);
+      t.tick(900);
+      t.eq("the retry is recorded too", r.recording, true);
+      t.tick(500);
+      t.click("#btnSelf");
+      t.eq("no listening while it plays", !!mic.live(), false);
+      t.eq("…and the status says why", t.text("#uiMicState"), "Mic paused while you listen…");
+      t.tick(9000);
+      t.eq("…however long it runs", !!mic.live(), false);
+      r.end();
+      t.tick(3000);   // the word is read after it, then the mic comes back
+      t.eq("the word is read after the recording", t.said[t.said.length - 1], "crop");
+      t.eq("…and then it listens again", !!mic.live(), true);
+      r.nothing = true;
+      mic.hear("banana");
+      t.eq("a retry that records nothing keeps the button", t.shown("#btnSelf"), true);
+      t.tick(8000);
+      var plays = r.plays;
+      t.click("#btnSelf");
+      t.eq("…and it still plays", r.plays, plays + 1);
+      t.tick(20000);
+      t.eq("a playback that never ends is not waited on for ever", t.q("#btnSelf").disabled, false);
+      t.click("#btnSkip");   // the say-back has moved on by now; this is the next word
+      t.click("#btnQuit");
+      t.click("#btnAgain");
+      t.tick(500); mic.hear("banana");
+      r.nothing = false; t.tick(900); mic.hear("banana"); t.tick(900);
+      t.click("#btnSelf");
+      var said = t.said.length;
+      t.click("#btnSkip");
+      t.eq("a new card stops the recording", t.q("#btnSelf").disabled + " " + r.clips, "false 0");
+      t.eq("…without reading the old word over it", t.said.length, said);
+      t.tick(10000);
+      t.eq("…and listening is back", !!mic.live(), true);
+      t.click("#btnQuit");
+      t.eq("End practice drops the recording", r.recording, false);
+    });
+
+    micTest("say hidden tab", window.BlendGame, { words: ["crop","flub","clam"] }, function(t, mic){
+      t.tick(500);
+      t.eq("listening", !!mic.live(), true);
+      mic.hide(true);
+      t.eq("another tab: not listening", !!mic.live(), false);
+      t.tick(30000);
+      t.eq("…however long", !!mic.live(), false);
+      mic.hide(false);
+      t.tick(500);
+      t.eq("back: listening again", !!mic.live(), true);
+      t.click("#btnMic");
+      mic.hide(true); mic.hide(false); t.tick(1000);
+      t.eq("a mic the student turned off stays off", !!mic.live(), false);
+      t.click("#btnMic");
+      missWord(t, mic, "banana");
+      t.tick(900);
+      mic.hide(true);
+      t.tick(30000);
+      t.eq("the say-back clock stops too", t.text("#uiCount"), "1/3");
+      mic.hide(false);
+      t.tick(9900);
+      t.eq("…and starts again in full", t.text("#uiCount"), "1/3");
+      t.tick(1300);
+      t.eq("…then moves on", t.text("#uiCount"), "2/3");
+    });
+
+    micTest("say say-back clock", window.BlendGame,
+      { words: ["crop","flub","clam"], phonemes: clipsStub() }, function(t, mic){
+      mic.recorder.ready();
+      missWord(t, mic, "banana");
+      t.tick(8000);
+      t.click("#btnHear");
+      t.tick(8000);
+      t.eq("Hear it starts the ten seconds again", t.text("#uiCount"), "1/3");
+      mic.hear("banana");
+      t.tick(8000);
+      t.eq("so does a wrong say-back", t.text("#uiCount"), "1/3");
+      t.click("#uiWord [data-tap]");
+      t.tick(8000);
+      t.eq("so does a tapped sound", t.text("#uiCount"), "1/3");
+      t.click("#btnSelf");
+      t.tick(8000);
+      mic.recorder.end();
+      t.tick(8000);
+      t.eq("so does Hear yourself, from the end of the recording", t.text("#uiCount"), "1/3");
+      t.tick(2000);
+      t.eq("left alone, it still moves on", t.text("#uiMic"), "Let's move on.");
+    });
+
+    micTest("say ending on word 1", window.BlendGame, { words: ["crop","flub"] }, function(t){
+      t.click("#btnQuit");
+      t.eq("is not a mic problem", t.text("#uiTitle") + "|" + t.text("#uiSummary"), "Good practice!|");
+    });
+    micTest("say mic down", window.BlendGame, { words: ["crop","flub"] }, function(t, mic){
+      t.tick(500);
+      mic.live().onerror({ error: "not-allowed" });
+      t.click("#btnSkip");
+      t.click("#btnQuit");
+      t.eq("a word the mic lost still says so", t.text("#uiTitle"), "Mic problem");
+    });
+
+    micTest("blend it listening", window.BlendItGame,
+      { words: ["cat","dog"], phonemes: clipsStub() }, function(t, mic){
+      t.tick(1000);
+      t.eq("listening", !!mic.live(), true);
+      mic.hide(true);
+      t.tick(30000);
+      t.eq("another tab: not listening", !!mic.live(), false);
+      mic.hide(false);
+      t.tick(1000);
+      t.eq("back: listening again", !!mic.live(), true);
+      t.click("#btnQuit");
+      t.eq("ending on word 1 is not a mic problem", t.text("#uiTitle") + "|" + t.text("#uiSummary"), "Good practice!|");
+    });
+
+    // One minute's Skip too: a double click, or a held Space, is one word.
+    micTest("one minute skip", window.FluencyGame, { words: ["cat","dog","pig","sun"] }, function(t){
+      function click(n){ t.q("#btnSkip").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: n })); }
+      click(1); click(2);
+      t.eq("one double click skips one word", t.text("#uiWrong"), "1");
+      if(document.activeElement) document.activeElement.blur();   // Space on the page, not on a button
+      t.key(" "); t.key(" ", true); t.key(" ", true);
+      t.eq("a held Space skips one word", t.text("#uiWrong"), "2");
+      t.click("#btnDone");
+    });
+
+    var plays = { n: 0 };
+    micTest("blend it H", window.BlendItGame,
+      { words: ["vab","rup"], selfCheck: true, speak: false, phonemes: clipsStub(plays) }, function(t){
+      t.eq("after the sounds, Check has the focus", document.activeElement === t.q("#btnCheck"), true);
+      var before = plays.n;
+      t.key("h");
+      t.eq("H plays the sounds again from there", plays.n - before, 1);
+      t.q("#btnHear").focus();
+      t.click("#btnHear");
+      t.eq("after Sounds again the focus is back on Check, so Space checks", document.activeElement === t.q("#btnCheck"), true);
+      before = plays.n;
+      t.q("#btnSkip").focus();
+      t.key("h");
+      t.eq("H works from any button", plays.n - before, 1);
     });
   })();
 
@@ -12212,6 +12785,83 @@
         eq("meanings: Nonsense Words is handed none, in any mode",
            MADE.length + " " + MADE.filter(function(id){ return !got[id] || "meanings" in got[id]; }).join(" "), "4 ");
       }).then(restore, function(e){ restore(); results.push({ pass:false, desc: "meanings through play() — threw", detail: String(e && e.stack || e) }); });
+    });
+  })();
+
+  /* ---- "Hear yourself": the recorder itself (game-core.js) ----
+     The microphone, MediaRecorder and the audio element are stand-ins. */
+  (function(){
+    window.__afterTests = window.__afterTests || [];
+    window.__afterTests.push(function(){
+      var C = window.GameCore, devices = navigator.mediaDevices;
+      var realMR = window.MediaRecorder, realAudio = window.Audio, realMedia = devices && devices.getUserMedia;
+      var realMake = URL.createObjectURL, realRevoke = URL.revokeObjectURL, realNow = Date.now, clock = 0;
+      var made = 0, revoked = 0, sound = "x", recorders = [], audio = null, length = 14;
+      function restore(){
+        window.MediaRecorder = realMR; window.Audio = realAudio; if(devices) devices.getUserMedia = realMedia;
+        URL.createObjectURL = realMake; URL.revokeObjectURL = realRevoke; Date.now = realNow;
+      }
+      window.MediaRecorder = function(){
+        var me = this;
+        recorders.push(me);
+        me.state = "inactive";
+        me.start = function(){ me.state = "recording"; };
+        me.stop = function(){
+          me.state = "inactive";
+          var data = new Blob([sound]);
+          setTimeout(function(){ if(me.ondataavailable) me.ondataavailable({ data: data }); if(me.onstop) me.onstop(); }, 0);
+        };
+      };
+      window.Audio = function(){
+        var me = audio = this;
+        me.paused = true; me.currentTime = 0;
+        me.play = function(){ me.paused = false; me.currentTime = 0; me.duration = length; if(me.onloadedmetadata) me.onloadedmetadata(); return Promise.resolve(); };
+        me.pause = function(){ me.paused = true; };
+      };
+      if(devices) devices.getUserMedia = function(){ return Promise.resolve({ getTracks: function(){ return []; } }); };
+      URL.createObjectURL = function(){ return "blob:" + (++made); };
+      URL.revokeObjectURL = function(){ revoked++; };
+      Date.now = function(){ return clock; };
+      var r = C.selfRecorder(), ended = [];
+      if(!r){ restore(); return; }
+      return r.enable().then(function(){
+        r.start(); clock += 14000;
+        return r.stop();
+      }).then(function(ok){
+        eq("recorder: a recording with sound in it can be played", ok + " " + made, "true 1");
+        r.start(); sound = "";
+        return r.stop();
+      }).then(function(ok){
+        eq("recorder: one with nothing in it leaves the one before", ok + " " + made + " " + revoked, "true 1 0");
+        sound = "x"; r.start();
+        eq("recorder: a new recording does not take the finished one away", r.has(), true);
+        return r.stop();
+      }).then(function(ok){
+        eq("recorder: a newer recording replaces it", ok + " " + made + " " + revoked, "true 2 1");
+        r.play().then(function(v){ ended.push(v); });
+        eq("recorder: only the last six seconds are played", audio.currentTime, 8);
+        audio.onended();
+        length = Infinity;
+        r.start(); clock += 10000;
+        return r.stop();
+      }).then(function(){
+        r.play().then(function(v){ ended.push(v); });
+        eq("recorder: …timed by the clock where the browser gives no length", audio.currentTime, 4);
+        r.drop();
+        eq("recorder: drop() stops a clip that is playing", audio.paused + " " + r.has(), "true false");
+        r.start();
+        var late = r.stop();
+        r.drop();
+        return late;
+      }).then(function(ok){
+        eq("recorder: play() settles when it ends and when it is cut off", ended.join(), "true,false");
+        eq("recorder: a stop() overtaken by drop() brings nothing back", ok + " " + r.has(), "false false");
+        r.start();
+        var running = recorders[recorders.length - 1];
+        r.drop();
+        eq("recorder: drop() stops a recording that is running", running.state, "inactive");
+        r.release();
+      }).then(restore, function(e){ restore(); results.push({ pass:false, desc: "recorder — threw", detail: String(e && e.stack || e) }); });
     });
   })();
 

@@ -632,7 +632,8 @@ window.BlendItGame = (function(){
       $("uiFRight").textContent = right + "/" + total;
       $("uiFStreak").textContent = best;
       var pctv = total ? Math.round(right/total*100) : 0;
-      $("uiTitle").textContent = !total ? (SELF_CHECK ? "Good practice!" : "Mic problem")
+      // "Mic problem" only when the mic really did lose words.
+      $("uiTitle").textContent = !total ? (unheard > 0 ? "Mic problem" : "Good practice!")
                                : pctv >= 90 ? "You can hear it!"
                                : pctv >= 70 ? "Nice work!"
                                : "Good practice!";
@@ -741,7 +742,8 @@ window.BlendItGame = (function(){
     function armMic(){
       if(SELF_CHECK) return;      // never: see SELF_CHECK, above
       if(!SR || !micOn || listening || busy) return;
-      if(!playingNow() || audioBusy()) return;
+      // Not in another tab: whatever is said there is not a try at the word.
+      if(!playingNow() || audioBusy() || document.hidden) return;
       try{ rec = new SR(); }
       catch(e){ rec = null; micFailed("Microphone not available."); updateMicUI(); return; }
       rec.lang = "en-US";
@@ -1002,7 +1004,10 @@ window.BlendItGame = (function(){
     $("btnHear").addEventListener("click", function(){
       if(!playingNow() || busy || checked) return;
       playSounds(queue[idx], SLOW_GAP, false);
+      // Back to Check, so Space does what the screen says, not the sounds again.
+      if(SELF_CHECK) $("btnCheck").focus();
     });
+    Core.onePress($("btnSkip"));
     $("btnSkip").addEventListener("click", function(){
       if(busy || !playingNow()) return;
       // The mic is down, so this word was never heard: it leaves the
@@ -1041,15 +1046,24 @@ window.BlendItGame = (function(){
         } else if(checked && e.key === "1"){ e.preventDefault(); selfRate(true); }
         else if(checked && e.key === "2"){ e.preventDefault(); selfRate(false); }
         else if(e.key === "h" || e.key === "H"){
+          // Whatever has the focus: the button says H, and Check has it.
           e.preventDefault();
           if(revealed) hearWord();      // after Check: the word
-          else if(!onButton && !busy && !checked) playSounds(queue[idx], SLOW_GAP, false);
+          else if(!busy && !checked) playSounds(queue[idx], SLOW_GAP, false);
         }
         return;
       }
       if(e.target && e.target.tagName === "BUTTON") return;
       if(e.key === "h" || e.key === "H"){ e.preventDefault(); if(busy) return; playSounds(queue[idx], SLOW_GAP, false); }
       else if(e.key === " "){ e.preventDefault(); micSwitch(); }
+    });
+
+    /* Another tab: stop listening, as Say it does (blend-game.js says why).
+       micOn is left alone, so a muted mic stays muted. */
+    document.addEventListener("visibilitychange", function(){
+      if(SELF_CHECK || !playingNow()) return;
+      if(document.hidden) stopListening();
+      else holdMic(MIC_SETTLE);   // a short hold, so a stray tail isn't judged
     });
 
     window.addEventListener("beforeunload", function(){

@@ -765,10 +765,57 @@ window.GameCore = (function(){
     return "Read it slowly, left to right";
   }
 
+  /* The word with an ending on it: "makes" for make, "costs" for cost. The
+     word on screen was read, so blaming its vowel or blend would be false
+     (2026-12-30 review). The letters added, or "". Judged by spelling: the
+     sound rules have no endings and read "makes" as "mak-ess".
+
+     A short word (one vowel, then one consonant) needs that consonant
+     doubled before a vowel: "hopping" is hop + ing, but "hoping" is hope,
+     and there the vowel really was read wrong. */
+  function addedEnding(heard, word){
+    if(word.length < 3) return "";
+    var last = word.charAt(word.length - 1);
+    var short = /^[^aeiou]*[aeiou][^aeiouwxy]$/.test(word);
+    var forms = [ [word, ["s"]] ];
+    if(short) forms.push([word + last, ["ed","er","ing","y"]]);
+    else forms.push([word, ["es","ed","er","ing","y"]]);
+    // "d" and "r" alone are endings only after an e: "grind" is not grin + d.
+    if(last === "e"){
+      forms.push([word, ["d","r"]]);
+      forms.push([word.slice(0, -1), ["es","ed","er","ing","y"]]);
+    }
+    for(var i=0;i<forms.length;i++){
+      for(var j=0;j<forms[i][1].length;j++){
+        if(heard === forms[i][0] + forms[i][1][j]) return forms[i][1][j];
+      }
+    }
+    return "";
+  }
+
+  /* Common words the sound rules read wrong ("great" as "greet", "one" as
+     "own"). Comparing them with the word on screen blames a part the student
+     read right (grape read "great" said "Check the vowel"), so no part is
+     named. Built from the Say it lists: everyday words one sound from a list
+     word, whose real sounds differ from phonemes() and which drew a false
+     hint (2026-12-30). A word left off only means the old hint. */
+  var IRREGULAR_HEARD = {};
+  ("the to you be he she by go why who whom whose two one they where " +
+   "great love use both four fourth whole move buy bye type heard field goes " +
+   "share died tied lied owed played showed viewed weighed signed hour gold cold " +
+   "roll bold bolt key keys hey grey gross range change chief built build guest " +
+   "guide guard guild girl course court fear wear caught youth fuel suit fruit " +
+   "launch chair rough raw tie wire ghost aunt flew flu thief steak waste paste " +
+   "calf chef tomb crawl stare tour scent scheme queue mall bro wrestling")
+    .split(" ").forEach(function(w){ IRREGULAR_HEARD[w] = 1; });
+
   /* diagnose(heard, target, opts) -> null when they match, else
        { kind, span:[start,end], heard, message }
      opts is what Say It already knows about the list: { atStart,
-     blendLength, soundSeq, highlight }. */
+     blendLength, soundSeq, highlight }. `typed: true` says `heard` is what
+     the student typed (Spell it's sound boxes), not what a mic heard. Rule 0
+     and IRREGULAR_HEARD are about reading out loud and are skipped: "fear"
+     typed for "far" is a wrong vowel, not a word to read slowly. */
   function diagnose(heard, target, opts){
     opts = opts || {};
     var word = String(target == null ? "" : target);
@@ -803,6 +850,15 @@ window.GameCore = (function(){
       return spanInWord(word, spans[idx].start, spans[idx].end);
     }
 
+    // 0. The word, with an ending added. First, or rules 1 and 3 would
+    //    blame the blend or the vowel for it.
+    var ending = opts.typed ? "" : addedEnding(best, normalize(word));
+    if(ending){
+      var tail = out("extra", spanOf(spans.length - 1));
+      tail.message = "You added an ending: " + ending;
+      return tail;
+    }
+
     // 1. The blend being practised. It is the skill on the page, so a
     //    wrong blend is the answer even when something else is wrong too.
     var blendLength = opts.blendLength;
@@ -823,6 +879,9 @@ window.GameCore = (function(){
       var span = hit ? [hit.index, hit.index + hit[0].length] : [0, word.length];
       return out("sound", span);
     }
+
+    // The sounds of an irregular word can't be compared (IRREGULAR_HEARD).
+    if(!opts.typed && has(IRREGULAR_HEARD, best)) return out("other", [0, word.length]);
 
     // 3-6. The first thing the alignment disagrees about.
     var ops = phoneticAlign(hPh, tPh), o;
@@ -1204,6 +1263,9 @@ window.GameCore = (function(){
      from "the computer is broken" to "oh — I said *bred*", and it is the
      one piece of feedback on this site that needs no interpreting at all.
 
+     Only the end of a recording is played (LAST_SECS): the recorder runs
+     from when the student may start, so the front of it is thinking time.
+
      In MEMORY ONLY. The clip lives as a blob URL for exactly as long as
      the card is on screen and is revoked when the next one arrives.
      Nothing is stored and nothing is uploaded: a recording of a
@@ -1218,7 +1280,12 @@ window.GameCore = (function(){
     if(!window.MediaRecorder || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return null;
 
     var stream = null, rec = null, parts = [], url = null, armed = false;
-    var audio = null;
+    var audio = null, settle = null;   // settle ends the playback now running
+    /* `gen` moves on with every drop(), so a stop() still on its way for an
+       older card can't bring that card's recording back. The two times are
+       how long the clip is, for a browser whose audio doesn't say. */
+    var gen = 0, startedAt = 0, clipSecs = 0;
+    var LAST_SECS = 6;
     /* getUserMedia can resolve long after the caller has moved on. The
        epoch moves on every release(); a stream that arrives under an old
        epoch belongs to nobody and is shut on arrival, or the mic light
@@ -1226,7 +1293,12 @@ window.GameCore = (function(){
        share the first request instead of opening (and leaking) another. */
     var epoch = 0, pending = null;
 
+    // Everything: the recording now running, the finished clip, and the
+    // playing of it.
     function drop(){
+      gen++;
+      if(rec){ try{ rec.stop(); }catch(e){} rec = null; }
+      if(settle) settle(false);
       if(url){ try{ URL.revokeObjectURL(url); }catch(e){} url = null; }
       parts = [];
     }
@@ -1256,49 +1328,73 @@ window.GameCore = (function(){
       },
       available: function(){ return armed; },
 
+      // A new recording. The finished clip stays playable until this one
+      // has stopped with sound in it.
       start: function(){
         if(!armed || !stream || rec) return;
-        drop();
+        var mine = parts = [];
         try{
           rec = new MediaRecorder(stream);
-          rec.ondataavailable = function(e){ if(e.data && e.data.size) parts.push(e.data); };
+          rec.ondataavailable = function(e){ if(e.data && e.data.size) mine.push(e.data); };
           rec.start();
+          startedAt = Date.now();
         }catch(e){ rec = null; }
       },
 
-      // Resolves to true if there is now something to play back.
+      // Resolves to true if there is now something to play back: this
+      // recording, or else the one before it.
       stop: function(){
-        if(!rec) return Promise.resolve(false);
-        var r = rec;
+        if(!rec) return Promise.resolve(!!url);
+        var r = rec, mine = parts, was = gen, secs = (Date.now() - startedAt) / 1000;
         rec = null;
         return new Promise(function(resolve){
           r.onstop = function(){
-            if(!parts.length){ resolve(false); return; }
-            try{
-              url = URL.createObjectURL(new Blob(parts, { type: parts[0].type || "audio/webm" }));
-              resolve(true);
-            }catch(e){ resolve(false); }
+            if(was !== gen){ resolve(false); return; }   // dropped meanwhile
+            if(mine.length){
+              try{
+                var next = URL.createObjectURL(new Blob(mine, { type: mine[0].type || "audio/webm" }));
+                if(url) URL.revokeObjectURL(url);
+                url = next;
+                clipSecs = secs;
+              }catch(e){}
+            }
+            resolve(!!url);
           };
-          try{ r.stop(); }catch(e){ resolve(false); }
+          try{ r.stop(); }catch(e){ resolve(!!url); }
         });
       },
 
       has: function(){ return !!url; },
 
-      // Resolves when the playback finishes, so a caller can follow it
-      // with the correct read of the word — which is the comparison the
-      // whole feature exists to make.
+      /* Plays the last LAST_SECS of the clip. Resolves when the playback
+         finishes, so a caller can follow it with the correct read of the
+         word — which is the comparison the whole feature exists to make.
+         It also resolves (false) if drop() cuts it off, so nothing a caller
+         held for the playback stays held. */
       play: function(){
+        if(settle) settle(false);
         if(!url) return Promise.resolve(false);
         return new Promise(function(resolve){
+          function done(ok){
+            if(settle !== done) return;
+            settle = null;
+            audio.onended = audio.onerror = audio.onloadedmetadata = null;
+            if(!ok){ try{ audio.pause(); }catch(e){} }
+            resolve(ok);
+          }
+          settle = done;
           try{
             if(!audio) audio = new Audio();
+            audio.onended = function(){ done(true); };
+            audio.onerror = function(){ done(false); };
+            audio.onloadedmetadata = function(){
+              var len = isFinite(audio.duration) ? audio.duration : clipSecs;
+              if(len > LAST_SECS){ try{ audio.currentTime = len - LAST_SECS; }catch(e){} }
+            };
             audio.src = url;
-            audio.onended = function(){ resolve(true); };
-            audio.onerror = function(){ resolve(false); };
             var p = audio.play();
-            if(p && p.catch) p.catch(function(){ resolve(false); });
-          }catch(e){ resolve(false); }
+            if(p && p.catch) p.catch(function(){ done(false); });
+          }catch(e){ done(false); }
         });
       },
 
@@ -1307,7 +1403,6 @@ window.GameCore = (function(){
       release: function(){
         epoch++; pending = null;
         drop();
-        if(rec){ try{ rec.stop(); }catch(e){} rec = null; }
         if(stream){ try{ stream.getTracks().forEach(function(t){ t.stop(); }); }catch(e){} stream = null; }
         armed = false;
       }
@@ -2709,6 +2804,20 @@ window.GameCore = (function(){
     return (a && a.getAttribute("href")) || "index.html";
   }
 
+  /* One press of Skip is one skip. The second click of a double click, and
+     the click a held Enter repeats, skipped the next word too, and saved it
+     as a miss though nobody had seen it. Call this BEFORE the engine's own
+     click listener on the button, so it can keep the extra click from it. A
+     single click (detail 1) and a script's or a key's (detail 0) go through. */
+  function onePress(btn){
+    btn.addEventListener("click", function(e){
+      if(e.detail > 1) e.stopImmediatePropagation();
+    });
+    btn.addEventListener("keydown", function(e){
+      if(e.repeat && e.key === "Enter") e.preventDefault();
+    });
+  }
+
   /* ---------------- style injection ----------------
      An engine's own CSS ships inside it rather than as another stylesheet,
      so a game page stays two <link>s however many engines exist, and so an
@@ -2827,6 +2936,7 @@ window.GameCore = (function(){
     progress: progress,
     icon: icon,
     homeHref: homeHref,
+    onePress: onePress,
     injectStyle: injectStyle
   };
 })();

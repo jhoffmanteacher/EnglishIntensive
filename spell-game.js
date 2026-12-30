@@ -39,6 +39,14 @@ window.SpellGame = (function(){
   // misses, and stops short of the range where the synthesiser starts
   // smearing the vowel it is trying to demonstrate.
   var NORMAL_RATE = 0.95, SLOW_RATE = 0.75;
+  /* After a first miss, the same text sent again this soon is the second
+     half of a double press on Enter or Check, not a second try. Counted as
+     one, it showed the answer to a student who never got to try again. */
+  var SAME_AGAIN_MS = 700;
+  // performance.now() where it exists: monotonic, and the tests can move it.
+  var now = (window.performance && window.performance.now)
+    ? function(){ return window.performance.now(); }
+    : function(){ return Date.now(); };
 
   /* ---------------- answer checking (pure, testable) ----------------
      Spelling is the skill being assessed, so the comparison is deliberately
@@ -304,6 +312,15 @@ window.SpellGame = (function(){
     // Words without an entry just get the plain word — no error, less help.
     var SENTENCES = cfg.sentences || {};
     var MEANINGS = cfg.meanings || null;
+    /* word -> the long ways a student may type it (cfg.longForms, the red
+       lists). "Mr." is heard "mister", so typing mister means the word was
+       heard right and only the short way is missing. */
+    var LONG = cfg.longForms || {};
+    function isLongForm(raw, target){
+      var typed = normalizeAnswer(raw);
+      return Object.prototype.hasOwnProperty.call(LONG, target) &&
+             LONG[target].some(function(w){ return normalizeAnswer(w) === typed; });
+    }
 
     /* Outcome reporting — identical contract to blend-game.js, so one
        scheduler can drive both engines. Reported once per word, at the
@@ -345,6 +362,9 @@ window.SpellGame = (function(){
     var queue = [], idx = 0, score = 0, streak = 0, best = 0, right = 0;
     var missed = [], tries = 0, busy = false;
     var fixing = false;    // second miss: the word is showing and they copy it
+    // The first miss, for SAME_AGAIN_MS: what was sent, when, and the field
+    // the retry started in.
+    var missText = "", missAt = 0, retryField = null;
     var replay = null;   // the slow re-read after a first miss; cleared by next() and finish()
     var repeats = 0;       // how many times this word has been replayed
     var pending = null;    // the timer that moves on to the next word
@@ -548,8 +568,16 @@ window.SpellGame = (function(){
           b.classList.remove("no", "ok");
           var want = graphemeAt(word, i).length;
           if(want && b.value.length >= want){
-            var nextBox = $("sbox" + (i+1));
-            if(nextBox) nextBox.focus();
+            /* After a miss the boxes already right stay green. Moving into
+               one lost the letters typed next: it is full. So go on to the
+               next box that isn't green, with its letters selected to be
+               typed over, or stay. On a first try none is green, and the
+               next box is simply the next one. */
+            var after = boxEls().slice(i+1).filter(function(x){ return !x.classList.contains("ok"); })[0];
+            if(after){
+              after.focus();
+              if(tries) after.select();
+            }
           }
         });
         b.addEventListener("keydown", function(e){
@@ -655,7 +683,9 @@ window.SpellGame = (function(){
                                : pct >= 90 ? "Spelling master!"
                                : pct >= 70 ? "Nice work!"
                                : "Good practice!";
-      $("uiSummary").textContent = "You spelled " + right + " of " + queue.length + " words correctly (" + pct + "%).";
+      // Ended on the first word: nothing was tried, so no "0 of 0".
+      $("uiSummary").textContent = queue.length
+        ? "You spelled " + right + " of " + queue.length + " words correctly (" + pct + "%)." : "";
 
       Core.renderStars($("uiStars"), pct);
       var block = $("missBlock"), grid = $("uiMissed");
@@ -742,14 +772,11 @@ window.SpellGame = (function(){
         // needs the context again more than anyone.
         if(replay) clearTimeout(replay);
         replay = setTimeout(function(){ replay = null; speakWord(true, true); }, 420);
-        if(BOXES){
-          var firstBad = $("sbox" + (bad.length ? bad[0] : 0));
-          if(firstBad){ firstBad.focus(); firstBad.select(); }
-        } else {
-          var input = $("uiInput");
-          input.focus();
-          input.select();
-        }
+        missText = typedRaw;
+        missAt = now();
+        retryField = BOXES ? $("sbox" + (bad.length ? bad[0] : 0)) : $("uiInput");
+        retryField.focus();
+        retryField.select();
         setTimeout(function(){
           if($("wordCard").className === "wordcard wrong") $("wordCard").className = "wordcard";
         }, 900);
@@ -790,7 +817,8 @@ window.SpellGame = (function(){
       var boxHint = "";
       if(BOXES && badBoxes.length === 1){
         var dx = Core.diagnose(typedRaw, target, {
-          atStart: true, blendLength: 0, soundSeq: null, highlight: highlightRe
+          atStart: true, blendLength: 0, soundSeq: null, highlight: highlightRe,
+          typed: true
         });
         if(dx) boxHint = dx.message;
       }
@@ -856,6 +884,19 @@ window.SpellGame = (function(){
         speakWord(repeats >= 2);
         return;
       }
+      // Heard right, typed long: no try used and nothing reported.
+      if(isLongForm(raw, queue[idx])){
+        $("uiMsg").innerHTML = "That's the word. Now type the short way to write it.";
+        $("uiInput").focus();
+        $("uiInput").select();
+        return;
+      }
+      if(tries === 1 && !fixing && raw === missText && now() - missAt < SAME_AGAIN_MS){
+        // A double click took the focus to Check; give it back to the answer.
+        retryField.focus();
+        retryField.select();
+        return;
+      }
       /* In sound boxes every box has to be right, not just the joined
          letters: "ci" + "on" would spell the word and still be wrong. */
       var target = queue[idx];
@@ -915,6 +956,7 @@ window.SpellGame = (function(){
       speakWord(repeats >= 2);   // second read onward is the slow one
       focusInput();
     });
+    Core.onePress($("btnSkip"));
     $("btnSkip").addEventListener("click", function(){
       if(busy) return;
       // Skipping the copy: the miss is already on the record.
@@ -945,11 +987,16 @@ window.SpellGame = (function(){
 
     document.addEventListener("keydown", function(e){
       if(e.key !== "Enter" || !playing()) return;
-      // The form already handles Enter in the box, and a focused button
-      // handles it natively — stepping in there would submit twice. This
-      // only covers focus having drifted somewhere inert (a stray click on
-      // the card), where Enter would otherwise do nothing at all.
+      // A held key is one press. Its repeats sent the same answer again and
+      // used up both tries.
+      if(e.repeat){ e.preventDefault(); return; }
+      // The form already handles Enter in the box or a sound box, and a
+      // focused button handles it natively — stepping in there would submit
+      // twice, and then move the focus off the red box. This only covers
+      // focus having drifted somewhere inert (a stray click on the card),
+      // where Enter would otherwise do nothing at all.
       if(e.target === $("uiInput")) return;
+      if(e.target && e.target.classList && e.target.classList.contains("sbox")) return;
       if(e.target && e.target.tagName === "BUTTON") return;
       e.preventDefault();
       submit();
