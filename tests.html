@@ -5178,6 +5178,25 @@
        "Period 5 (Cal T)|Period 5 (you)|Period 6");
     document.getElementById("tBody").innerHTML = "";
 
+    /* The list beside a student's page scrolls. Its buttons clip their own
+       names, so a flex column could squeeze them to slivers instead. */
+    (function(){
+      var x = new XMLHttpRequest();
+      x.open("GET", "teacher.css", false); x.send();
+      var css = document.createElement("style"), box = document.createElement("div"), html = "", i;
+      css.textContent = x.responseText;
+      for(i=0;i<35;i++) html += '<button class="stuPick">Student ' + i + "</button>";
+      box.innerHTML = '<nav class="stuList" style="max-height:200px">' + html + "</nav>";
+      document.head.appendChild(css); document.body.appendChild(box);
+      // The page a teacher uses is wide, and the runner's window is not.
+      for(i=css.sheet.cssRules.length-1;i>=0;i--) if(css.sheet.cssRules[i].media) css.sheet.deleteRule(i);
+      var list = box.firstChild;
+      var squeezed = Array.prototype.filter.call(list.children, function(b){ return b.offsetHeight < 28; }).length;
+      var scrolls = list.scrollHeight > list.clientHeight;
+      box.remove(); css.remove();
+      eq("35 students keep their height beside a student's page, and the list scrolls", squeezed + " " + scrolls, "0 true");
+    })();
+
     // The admin can read every row, so the answer comes from the row itself.
     T.feed({ me: ADMIN, admin: true, classes: CLASSES(), students: [], assignments: {}, roster: {
         "6@seq.org": { email:"6@seq.org", name:"Six", classId: "y", teachers: [B] }
