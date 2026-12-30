@@ -280,7 +280,8 @@ window.BlendItGame = (function(){
     }
 
     /* ---------------- the sounds ---------------- */
-    function spansOf(word){ return Core.phonemeSpans(word); }
+    // As PLAYED: a few words are not said the way the spelling rules read them.
+    function spansOf(word){ return Core.playSpans(word); }
 
     function renderDots(n){
       var box = $("uiDots");
@@ -654,7 +655,7 @@ window.BlendItGame = (function(){
           Core.markWordCase(b, w);
           // The chips are playable: the point of the takeaway list is the
           // sounds, not the spelling.
-          b.addEventListener("click", function(){ if(audio) audio.play(Core.phonemes(w), SLOW_GAP); });
+          b.addEventListener("click", function(){ if(audio) audio.play(Core.playTokens(w), SLOW_GAP); });
           grid.appendChild(b);
         });
       } else {

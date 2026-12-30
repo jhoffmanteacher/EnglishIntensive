@@ -448,9 +448,14 @@ window.BlendGame = (function(){
       function(piece, i, el){
         if(!phAudio) return;
         sayBackClock();
-        var tapped = cardNo;
-        holdMic(phAudio.estimate(piece.tokens, 220) + 900);
+        var tapped = cardNo, mine = soundsOn = {};
+        /* Shut until the sounds are over, however long their files take.
+           A guess at the length ran out on a slow load, and it outlived a
+           Skip, holding the mic on the next card. */
+        stopListening();
+        updateMicUI();
         Core.playLit(phAudio, el, piece.tokens, 220, function(ok){
+          if(soundsOn === mine){ soundsOn = null; holdMic(350); }
           // The part, then the whole — a piece on its own is only useful
           // next to the thing it is part of.
           // (Not on a list the computer can't say: the sounds are recorded
@@ -581,6 +586,7 @@ window.BlendGame = (function(){
        has to end when the clip does. SELF_MAX is for a browser that never
        says it did. */
     var clipPlaying = null, SELF_MAX = 20000;
+    var soundsOn = null;      // a tapped part whose sounds are still playing
 
     var $ = function(id){ return document.getElementById(id); };
     var now = function(){ return Date.now(); };
@@ -1050,6 +1056,7 @@ window.BlendGame = (function(){
     function quiet(){
       Core.speaker().cancel();
       if(phAudio) phAudio.cancel();
+      if(soundsOn){ soundsOn = null; holdMic(350); }
     }
 
     function next(){
@@ -1346,7 +1353,7 @@ window.BlendGame = (function(){
        continuously and only goes quiet while the computer is making sound
        (beeps or the "Hear it" voice), then comes back by itself. */
 
-    function audioBusy(){ return speaking || !!clipPlaying || now() < holdUntil; }
+    function audioBusy(){ return speaking || !!clipPlaying || !!soundsOn || now() < holdUntil; }
 
     // keepAlive: leave an already-running recognizer alone (used for the
     // short UI beeps) instead of aborting it — abort only for real speech
@@ -1599,7 +1606,8 @@ window.BlendGame = (function(){
       // 0.75 sounded noticeably more robotic/stretched than a lighter
       // slowdown — 0.85 still gives a struggling reader a clear, unhurried
       // word without pushing the synthesis into its worst-sounding range.
-      if(!SPEAK) return;
+      // busy: the word on screen is answered. The H key checks it too.
+      if(!SPEAK || busy) return;
       // Help is fine; it just isn't a first try. render() clears it.
       helped = true;
       sayBackClock();

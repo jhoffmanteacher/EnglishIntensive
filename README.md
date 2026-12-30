@@ -2311,7 +2311,8 @@ itself is read then whatever the setting; see *Saying it back*). The next
 word waits for the praise to finish (3 s past its beat at most), because a
 new card cuts off whatever is being said. Press **H** any time during
 play to hear the current word read slower — same as clicking "Hear it" —
-regardless of the Voice setting. Hearing it is help, not a first try
+regardless of the Voice setting. Neither the key nor the button does anything
+while the word is answered and its feedback is showing. Hearing it is help, not a first try
 (Jonathan, 2026-12-03, review M4): a word said right after Hear it still
 shows Correct and scores, but it is reported as **not** first try, so it
 can't make a word solid or take it out of the comeback deck. To the
@@ -2757,7 +2758,7 @@ most common thing a struggling reader has been taught wrong, and they have
 done it faithfully for years.
 
 So the sounds come from files. `audio/ph/<TOKEN>.mp3`, one per token
-`phonemes()` can emit (37 of them), made by `tools/kokoro-phonemes/` from
+`phonemes()` can emit (37 of them; `DH`, below, is one more), made by `tools/kokoro-phonemes/` from
 **Kokoro** (hexgrad/Kokoro-82M, Apache-2.0), voice `af_heart` — the same
 voice as the teacher's article read-alouds. The first set came from espeak-ng
 (`tools/make-phonemes.sh`, kept as a fallback that would overwrite these
@@ -2822,7 +2823,26 @@ been pressed again, and Blend It's `playSounds()` leaves the dots and the mic
 hold to a newer run.
 
 Playing goes through the same microphone hold the spoken coach uses, so the
-recogniser never transcribes the computer's own sounds as the student's.
+recogniser never transcribes the computer's own sounds as the student's. A
+tapped part in Say It shuts the mic until `play()` settles rather than for a
+guessed length: a guess ran out mid-read on a slow load, and it held the mic
+on the next card after a Skip. Blend It still holds for `estimate()`.
+
+**Played as.** The clips are chosen by `phonemeSpans()`, which is spelling
+rules, and a few list words the rules read wrong: *noise* with /s/, *cute* as
+"coot", *these* with the *th* of *thin*. `PLAY_AS` in `game-core.js` gives the
+sounds to play for those, one entry per span, and `playSpans()` /
+`playTokens()` read it. **Only playback does**: tap to hear, the Check reveal
+and Blend It. Matching, `diagnose()` and every listening count still read
+`phonemes()`, so adding a word here moves no verdict. Two compound tokens
+exist for it, `YUW` (/y/ /oo/) and `GZ` (the *x* in *exam*). `DH`, the voiced
+*th*, has its own clip name; until `audio/ph/manifest.json` lists it the
+player skips that one sound. The manifest is fetched with the ordinary cache
+for that reason. When adding a word to a list that sounds words out, tap it
+and listen; if a sound is wrong, add it to `PLAY_AS`.
+
+Still played by the rules, and known: *n* before *k* (*honk*, *sank*,
+*thinking*) plays /n/, not /ng/.
 
 ### Blend It
 

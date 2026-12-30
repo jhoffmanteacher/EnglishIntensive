@@ -1409,6 +1409,42 @@ window.GameCore = (function(){
     };
   }
 
+  /* ---------------- what a word is PLAYED as ----------------
+     phonemeSpans() is spelling rules, and matching, diagnosis and the
+     listening counts stand on them. Some list words they read wrong, and
+     hearing that teaches the mistake: "noise" with an s, "cute" as "coot".
+     These are the sounds to play for them, one entry for each span
+     phonemeSpans() gives, and only playback reads them (playSpans).
+     tests.html fails on an entry whose count is off.
+     YUW is u saying its name and GZ is the x in exam (PH_COMPOUND). DH is
+     the voiced th: the player skips it until audio/ph/manifest.json has it.
+     (README.md, "Phoneme clips".) */
+  var PLAY_AS = {
+    // s that says z
+    noise: "N OY Z", poison: "P OY Z UH N", these: "DH IY Z",
+    // u that says its name
+    cute: "K YUW T", mule: "M YUW L", huge: "H YUW J",
+    // e that is long, or says the i in "it"
+    decoy: "D IY K OY", deploy: "D IH P L OY", destroy: "D IH S T R OY", devoid: "D IH V OY D",
+    // a that says uh
+    annoy: "UH N OY", appoint: "UH P OY N T", avoid: "UH V OY D",
+    loyal: "L OY UH L", royal: "R OY UH L",
+    // eg-ZAM
+    exam: "IH GZ AE M",
+    // -ed after t says id
+    disgusted: "D IH S G UH S T IH D"
+  };
+
+  // phonemeSpans(), with the sounds above put in for the words that need them.
+  function playSpans(word){
+    var spans = phonemeSpans(word);
+    var key = String(word == null ? "" : word).toLowerCase().replace(/[^a-z]/g, "");
+    var as = has(PLAY_AS, key) ? PLAY_AS[key].split(" ") : null;
+    if(!as || as.length !== spans.length) return spans;
+    return spans.map(function(s, i){ return { ph: as[i], start: s.start, end: s.end }; });
+  }
+  function playTokens(word){ return playSpans(word).map(function(s){ return s.ph; }); }
+
   /* ---------------- tap-to-hear ----------------
      A revealed word broken into pieces you can press. Syllables where the
      entry marks them ("fan·tas·tic"); otherwise one piece per sound, from
@@ -1424,7 +1460,7 @@ window.GameCore = (function(){
      student and the button they actually need. */
   function tapPieces(word, chunks){
     var w = String(word == null ? "" : word);
-    var spans = phonemeSpans(w);
+    var spans = playSpans(w);
     if(!spans.length) return [];
     function inWord(s){ return spanInWord(w, s.start, s.end); }
     var ranges = [];
@@ -1755,7 +1791,7 @@ window.GameCore = (function(){
      it — and are expanded only here, where they have to become two
      actual sounds. */
   var PH_DIR = "audio/ph/";
-  var PH_COMPOUND = { KS: ["K","S"], KW: ["K","W"] };
+  var PH_COMPOUND = { KS: ["K","S"], KW: ["K","W"], GZ: ["G","Z"], YUW: ["Y","UW"] };
   var phAudioPromise = null;
   var phAudioFailed = false;   // the last try resolved null (see phonemeAudio)
 
@@ -1778,7 +1814,9 @@ window.GameCore = (function(){
     if(retry && phAudioFailed){ phAudioPromise = null; phAudioFailed = false; }
     if(phAudioPromise) return phAudioPromise;
     phAudioPromise = (window.fetch
-      ? window.fetch(PH_DIR + "manifest.json", { cache: "force-cache" })
+      // The ordinary cache, never "force-cache": a stale copy would hide a
+      // clip added since (DH).
+      ? window.fetch(PH_DIR + "manifest.json")
           .then(function(r){ if(!r.ok) throw new Error("no manifest"); return r.json(); })
       : Promise.reject(new Error("no fetch"))
     ).then(function(m){
@@ -3186,6 +3224,9 @@ window.GameCore = (function(){
     playLit: playLit,
     wordAudio: wordAudio,
     selfRecorder: selfRecorder,
+    playSpans: playSpans,
+    playTokens: playTokens,
+    PLAY_AS: PLAY_AS,
     tapPieces: tapPieces,
     tapMarkup: tapMarkup,
     wireTaps: wireTaps,
