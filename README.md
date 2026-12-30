@@ -3178,7 +3178,9 @@ stopwatch — nothing about their reading changed. Speed is the scheduler's
 business and the teacher's: the dashboard's per-list breakdown reads "12 / 20
 (4 slow)", and a sequence counts a word as finished only when it is solid *and*
 at pace (`Adaptive.listSolid`), so nobody advances on thirty words they can
-decode but not read. A slow word can still be set aside as a hard one, up to a
+decode but not read. So one list can read *14 of 20* on its row and in the
+editor, and *18 / 20 (4 slow)* on All practice data and the student's tile:
+the first counts what finishes a list, the second what is solid. A slow word can still be set aside as a hard one, up to a
 quarter of the list (*What "finished" means*).
 
 On the card, a flip under 1.5 s earns a "fast" pill and the end screen
