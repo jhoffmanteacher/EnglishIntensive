@@ -193,7 +193,11 @@
         c.words = ["fan·tas·tic", "nap·kin"];
         recordInto(c);
         window.__said = [];
-        if(window.speechSynthesis){ window.speechSynthesis.speak = function(u){ window.__said.push(String(u.text)); }; }
+        // Each part ends soon, as a browser reports: the card waits for the read.
+        if(window.speechSynthesis){ window.speechSynthesis.speak = function(u){
+          window.__said.push(String(u.text));
+          setTimeout(function(){ if(u.onend) u.onend(); }, 10);
+        }; }
       },
       drive: function(q, click, wait){
         if(!window.speechSynthesis) throw new Error("no speechSynthesis here, so this checked nothing");
@@ -1251,7 +1255,7 @@
         return wait(400);
       }).then(function(){
         must(turned(q), "the card never turned");
-        must(said() === "fan, tas, tic | fantastic", "the turn said: " + said());
+        must(said() === "fan | tas | tic | fantastic", "the turn said: " + said());
         must(q("#btnHear").style.display !== "none", "no Hear it again after the turn");
         must(/for the next word/.test(q("#uiKeyhint").textContent), "the hint says: " + q("#uiKeyhint").textContent);
         must(window.__results.length === 1, "reported again at the turn: " + JSON.stringify(window.__results));
@@ -1264,7 +1268,7 @@
         must(!turned(q), "the card turned before any press");
         key("Enter");
         must(turned(q), "Enter didn't turn the held card");
-        must(said() === "fan, tas, tic | fantastic", "the turn said: " + said());
+        must(said() === "fan | tas | tic | fantastic", "the turn said: " + said());
         key("Enter");
         must(q("#uiCount").textContent === "1/2", "a double press went past the card it had just turned");
         return wait(2400);
@@ -1273,7 +1277,7 @@
         return wait(400);
       }).then(function(){
         cleanCard(q, "2/2");
-        must(window.__said.length === 2, "read again: " + said());
+        must(window.__said.length === 4, "read again: " + said());
         must(window.__results.length === 1, "reported again: " + JSON.stringify(window.__results));
       });
     }),
@@ -1292,7 +1296,7 @@
         must(!turned(q), "the second miss didn't hold");
         click(q("#flipCard"));
         must(turned(q), "a click on the held card didn't turn it");
-        must(said() === "nap, kin | napkin", "the turn said: " + said());
+        must(said() === "nap | kin | napkin", "the turn said: " + said());
       });
     }),
     "split-hold-space": splitHeld(function(q, click, wait){
@@ -1341,11 +1345,44 @@
       click(q("#btnFlip"));
       must(turned(q) && q("#flipCard").classList.contains("rated-yes"), "a right split didn't turn at once: " + q("#flipCard").className);
       must(!q("#flipCard").classList.contains("held"), "a right split was held");
-      must(said() === "fan, tas, tic | fantastic", "the check said: " + said());
+      must(said() === "fan | tas | tic | fantastic", "the check said: " + said());
       must(q("#btnHear").style.display !== "none", "no Hear it again");
       must(JSON.stringify(window.__results) === '[["fantastic",true]]', "reported " + JSON.stringify(window.__results));
       return wait(1900).then(function(){ cleanCard(q, "2/2"); });
     }),
+    /* Voice on, and praise that runs past the 1.6 s beat: the next card
+       cuts off what is being said, so it has to wait for the praise. */
+    "say-praise": { engine: "BlendGame", list: "initial-blends", fake: true,
+      cfg: function(c){
+        c.words = c.words.slice(0, 2);
+        recordInto(c);
+        if(window.speechSynthesis){
+          var until_ = 0;
+          window.speechSynthesis.speak = function(u){
+            until_ = Date.now() + 2400;
+            setTimeout(function(){ if(u.onend) u.onend(); }, 2400);
+          };
+          Object.defineProperty(window.speechSynthesis, "speaking", { configurable: true, get: function(){ return Date.now() < until_; } });
+        }
+      },
+      drive: function(q, click, wait){
+        if(!window.speechSynthesis) throw new Error("no speechSynthesis here, so this checked nothing");
+        if(q("#voiceLbl").textContent !== "On") click(q("#btnVoice"));
+        click(q("#btnStart"));
+        q("#btnPlay").disabled = false;
+        click(q("#btnPlay"));
+        return wait(400).then(function(){
+          window.FakeSR.last.emit(0, q("#uiWord").textContent, true);
+          must(q("#wordCard").className.indexOf("correct") !== -1, "the word wasn't heard: " + q("#uiMic").textContent);
+          return wait(2000);
+        }).then(function(){
+          must(/^1\//.test(q("#uiCount").textContent), "the next card cut the praise off: " + q("#uiCount").textContent);
+          return wait(900);
+        }).then(function(){
+          must(/^2\//.test(q("#uiCount").textContent), "the card never moved on: " + q("#uiCount").textContent);
+          try{ localStorage.removeItem("blendVoice"); }catch(e){}
+        });
+      } },
     "match":      { engine: "MatchGame",   list: "oi-oy-1-match", drive: function(q, click){
                       click(q("#btnStart"));
                       click(q(".tile"));

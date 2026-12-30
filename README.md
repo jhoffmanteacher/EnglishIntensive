@@ -783,8 +783,8 @@ vault-run SVG in three more, and each copy was a chance for two games to
 quietly diverge.
 
 In the core: combo scoring and the star thresholds, the comeback deck (and
-the one function that touches `localStorage`), the one progress track, the line-icon helper, the confetti, the score pop-up, the feedback blips, the voice
-ranking, the syllable-chunk parser (`parseEntry`, `chunkMarkup` — every
+the one function that touches `localStorage`), the one progress track, the line-icon helper, the confetti, the score pop-up, the feedback blips, the speaker
+and its voice ranking (*The speaker*, below), the syllable-chunk parser (`parseEntry`, `chunkMarkup` — every
 engine handles dotted entries and all need the same answer to
 "what word is this really?"), the start screen's read-aloud
 (`directionParts`, below), the meaning line (*Word meanings*), and the word-list helpers (`shuffled`,
@@ -804,11 +804,9 @@ know" note is one or two sentences at most. The teacher reasons belong in
 this README and in `overview.html`, not on the student's screen.
 
 Every game has a **Read directions aloud** button (a speaker icon), speaking that text in
-the same best-picked voice as the words (`Core.voice()` prefers Chrome's
-network-backed "Google US English" over the flatter local default). It reads
-the live DOM, not a second copy of the strings, so spoken and visible
-directions cannot drift, and it is disabled where `speechSynthesis` is
-missing.
+the same voice as the words. It reads the live DOM, not a second copy of the
+strings, so spoken and visible directions cannot drift, and it is disabled
+where `speechSynthesis` is missing (`speaker().can()`).
 
 `Core.directionParts(startScreen)` does the walk and returns the fragments
 to speak, in screen order: the intro, then the rule box or "good to know"
@@ -821,15 +819,14 @@ this walk, with the same two bugs. First: reading the intro with
 `.textContent` drops the `<br>`, welding two sentences into a run-on with no
 pause. Second: joining fragments with `". "` doubled the full stop every
 fragment already ends in, and sent the lot to the synthesiser as **one**
-utterance. Each engine now speaks the fragments as separate queued
-utterances, a truer pause than punctuation; the speaking stays per-engine,
-because the blend game must stand its microphone down first and the
-others don't.
+utterance. The fragments go to the speaker as separate parts, a truer pause
+than punctuation.
 
 Still in each engine: how it asks its question, how it judges the answer,
 its own screens and styles, and anything to do with the microphone.
-`blend-game.js` keeps its own `say()` because it has to stop a live
-recognizer first so the game never transcribes itself, and it passes its
+`blend-game.js` and `blend-it-game.js` wrap the speaker in their own `say()`
+because they have to stop a live recognizer first so the game never
+transcribes itself, and hold the mic a beat after `onend`. They pass their
 mic-hold in to the core's sounds as a callback rather than pushing
 microphone bookkeeping into shared code:
 
@@ -841,6 +838,50 @@ Each engine aliases what it takes at the top of its file, so what's shared
 is visible in one place. `tests.html` asserts every engine points at the
 *same function object* as the core, so a reintroduced local copy fails
 immediately.
+
+### The speaker
+
+Everything the site says goes through `GameCore.speaker()`, one object per
+page. Only `game-core.js` touches `speechSynthesis`, so a recorded clip can
+take the synthesiser's place anywhere without an engine changing.
+
+- `say(parts, opts)`: `parts` is a string, a `{ text, src, rate, pitch }`
+  object, or an array of either, said in order. A part with `src` plays that
+  file; one without is read by the synthesiser. `opts` is
+  `{ delay, onstart, onend(ran) }`.
+- `cancel()`, `busy()` (from `say()` until `onend`, delay and loading
+  included), `can()` (whether the browser has a synthesiser at all; engines
+  still warn or grey out buttons on it), `load(srcs)` (fetch files into the
+  browser's cache).
+
+**`onend` is called exactly once**: true if everything was said, false if it
+was cancelled, cut off by a newer sound, or a part failed. Say It and Blend It
+hold the microphone shut on it, so it cannot be left to the browser. Chrome
+sometimes never fires an utterance's `onend`, so the speaker waits 1.2 s plus
+90 ms a character, then as long as `speechSynthesis` still says it is talking
+(a spelled-out word runs well past the estimate), up to 10 s more.
+
+**A file that won't play is read by the synthesiser instead**, and the rest
+carries on: it errors, the browser refuses `play()`, or it has not started in
+4 s. A clip that starts and never ends is given up on after its own length
+and 2 s.
+
+Parts are sentences, words and syllables rather than glued lines ("The word
+is", the word, "Now you say it."), so each can be its own recording. Clips
+get a 250 ms pause between them; utterances queue in the browser. Part rates
+are synthesiser rates: a clip plays as recorded from 0.85 up and at 0.8 below
+it, pitch kept (`clipRate`). All clips go through **one `Audio` element**,
+because iPad Safari unlocks each element separately, on a tap, and engines
+replay words from timers.
+
+A clip's file name is `clipSlug(text)`: lowercase, every run of anything but
+letters and digits a single `-`, and `-accent` on the end if the text had an
+accent (*resume* and *resumé* are two words).
+
+**One sound at a time.** The speaker shares its run counter with the phoneme
+and word clips (*Phoneme clips*): any of them starting cuts off whatever was
+on. Engines also cancel when the card changes, so nothing is heard on a later
+card. A `speak: false` word is never handed to the speaker.
 
 ### Student look: icons, directions, the end screen, the progress track
 
@@ -2186,7 +2227,9 @@ The **Voice** button (default **Off**, remembered per device like the other
 settings) turns on a short spoken coach on top of that: quick praise on a
 correct answer ("Nice!", "Got it!"…, with a bigger call-out every 5-streak),
 and the hint about which part went wrong after the second miss (the word
-itself is read then whatever the setting; see *Saying it back*). Press **H** any time during
+itself is read then whatever the setting; see *Saying it back*). The next
+word waits for the praise to finish (3 s past its beat at most), because a
+new card cuts off whatever is being said. Press **H** any time during
 play to hear the current word read slower — same as clicking "Hear it" —
 regardless of the Voice setting. Hearing it is help, not a first try
 (Jonathan, 2026-12-03, review M4): a word said right after Hear it still
@@ -2203,7 +2246,7 @@ after a right answer it used to finish on the next word and read that one
 out before the student had tried it. (`say-hear-help`) All speech picks the best available
 `en-US` voice (`Core.voice` in `game-core.js`), preferring Chrome/ChromeOS's
 natural voice over the flat default, and re-picks once Chrome finishes
-loading its voice list.
+loading its voice list (*The speaker*).
 
 ## Flash-card game
 
@@ -2288,12 +2331,13 @@ spells it ("s. a. i. d. said", 4-6 s at the slow rate). In the speed round a
 missed card moves on by itself (elsewhere Next cuts the voice off), and the
 next one used to come up 1.6 s later: the voice talked over it, and with
 Listen on the mic opened on the computer's own voice about 400 ms after
-that. `scheduleNext()` keeps its 1.6 s beat and then waits until
-`speechSynthesis` is no longer speaking (checked every 120 ms), for at most
-9 s (`SPEECH_WAIT_MAX`) so a browser that leaves `speaking` stuck can't
-stall the round. It waits after a speed-round Not yet, Listen on or off, and
-whenever Listen is on. Got it with Listen off keeps the old pace, because
-the speed round is about pace. End practice still ends the round at once. These
+that. `scheduleNext()` keeps its 1.6 s beat and then waits until the speaker
+is no longer busy (checked every 120 ms), for at most 9 s
+(`SPEECH_WAIT_MAX`) so a voice that never reports it has stopped can't stall
+the round. It waits after a speed-round Not yet and after Split it reads a
+word (syllables, then the word, which outruns that card's beat too), Listen
+on or off, and whenever Listen is on. Got it with Listen off keeps the old
+pace, because the speed round is about pace. End practice still ends the round at once. These
 are the `cards-red-spell` and `cards-red-spell-quiet` cases in
 `tools/boot-check.html`, and "cards speed round, voice" in `tests.html`.
 
@@ -2668,9 +2712,10 @@ everything built on it hides rather than playing silence at a student. `x`
 and `qu` stay single tokens everywhere else (the distance arithmetic depends
 on it) and are expanded to two clips only here.
 
-There is **one speaker** for every recorded clip: a single run counter in
-`game-core.js`, shared with the word clips. Starting a phoneme run or a word
-cuts off whichever was going, and either player's `cancel()` stops both. The
+Only **one sound is on at a time**: a single run counter in `game-core.js`,
+shared with the word clips and the speaker. Starting a phoneme run, a word or
+speech cuts off whichever was going, and either player's `cancel()` stops all
+three. The
 clip that is on, sound or word, is **paused at once** and its `play()`
 resolves false straight away, with no gap to sit out. Nothing is left to run
 out: pressing *Hear it again* or *Not yet* while the sounds were playing would

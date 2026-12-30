@@ -789,28 +789,16 @@ window.CardGame = (function(){
     var sndFlip = function(){ snd.beep([520,720],0.09); };
 
     /* ---------------- speech ----------------
-       The voice itself is picked once for the whole site in game-core.js;
-       what happens around an utterance is the engine's own business, which
-       is why say() lives here. */
+       The saying is game-core's speaker. It cuts off whatever is on, so a
+       student hammering "Hear it again" hears the newest read at once. */
     function say(text, rate){
-      if(!window.speechSynthesis) return;
       meaningReading = false;
-      try{
-        // Cancel first: a student hammering "Hear it again" should hear the
-        // newest read immediately, not a queue of stacked-up ones.
-        window.speechSynthesis.cancel();
-        var u = new SpeechSynthesisUtterance(text);
-        u.lang = "en-US";
-        u.rate = rate || NORMAL_RATE;
-        var v = Core.voice();
-        if(v) u.voice = v;
-        window.speechSynthesis.speak(u);
-      }catch(e){}
+      Core.speaker().say(Core.speechPart(text, rate || NORMAL_RATE));
     }
 
     // The meaning must not talk over what comes after its card.
     function hushMeaning(){
-      if(meaningReading && window.speechSynthesis){ try{ window.speechSynthesis.cancel(); }catch(e){} }
+      if(meaningReading) Core.speaker().cancel();
       meaningReading = false;
     }
 
@@ -830,12 +818,12 @@ window.CardGame = (function(){
     }
     function playing(){ return $("s-play").classList.contains("on"); }
 
-    // Unlike the other two engines, a missing speechSynthesis doesn't stop
+    // Unlike the other two engines, a browser with no voice doesn't stop
     // this game: the card still shows the word and the student still reads
     // it. Only the check-yourself read is lost, so this warns and lets them
     // play on rather than disabling Start.
-    // (A list with recordings doesn't need the synthesiser for its words.)
-    if(!window.speechSynthesis && !CLIPS){
+    // (A list with recordings doesn't need one for its words.)
+    if(!Core.speaker().can() && !CLIPS){
       var warn = $("compatWarn");
       warn.style.display = "block";
       warn.innerHTML = "<b>This browser can't talk.</b> The cards still work — you just won't hear the word when you " +
@@ -1045,30 +1033,34 @@ window.CardGame = (function(){
        longer than the beat below. With Listen on, the next card opened the
        mic ~400 ms after rendering, on the computer's own voice. After a Not
        yet in the speed round, the next card came up with the voice still
-       spelling the last word. So the beat is the least wait, and in those
-       two cases (Listen on, or `afterVoice`) the card then waits for the
-       voice to stop. Got it with Listen off does not wait: the speed round
-       is about pace. The cap is for a browser that leaves `speaking` stuck
-       on, which must not stall the game. */
+       spelling the last word. Split it's read (the syllables, then the word)
+       outruns its beat too, and the next card cuts off whatever is being
+       said. So the beat is the least wait, and with Listen on or
+       `afterVoice` the card then waits for the voice to stop. Got it with
+       Listen off does not wait: the speed round is about pace. The cap is for
+       a voice that never reports it has stopped, which must not stall the
+       game. */
     var SPEECH_WAIT_MAX = 9000;
     function scheduleNext(ms, afterVoice){
       if(pending) clearTimeout(pending);
       pending = setTimeout(function(){
         pending = null;
         function go(){ busy = false; next(); }
-        if(!(window.speechSynthesis && (afterVoice || (listenOn && window.EIListen)))){ go(); return; }
+        if(!(afterVoice || (listenOn && window.EIListen))){ go(); return; }
         var since = now();
         (function wait(){
-          var talking = false;
-          try{ talking = !!(window.speechSynthesis.speaking || window.speechSynthesis.pending); }catch(e){}
-          if(!talking || now() - since >= SPEECH_WAIT_MAX){ pending = null; go(); return; }
+          if(!Core.speaker().busy() || now() - since >= SPEECH_WAIT_MAX){ pending = null; go(); return; }
           pending = setTimeout(wait, 120);
         })();
       }, ms);
     }
 
     function next(){
-      hushMeaning();
+      // Nothing said or sounded for this card may be heard on the next, and
+      // the next card may open the mic.
+      meaningReading = false;
+      Core.speaker().cancel();
+      if(phAudio) phAudio.cancel();
       idx++;
       if(idx >= queue.length){ finish(); return; }
       render();
@@ -1157,7 +1149,7 @@ window.CardGame = (function(){
           snd.good();
         }
         readSplit(word);
-        scheduleNext(1800);
+        scheduleNext(1800, true);
       } else {
         streak = 0;
         $("uiStreak").textContent = 0;
@@ -1173,7 +1165,7 @@ window.CardGame = (function(){
         Core.popup($("popup"), "✗", "var(--bad)");
         snd.bad();
         // The last card's read may still be going; this card's comes with the turn.
-        if(window.speechSynthesis){ try{ window.speechSynthesis.cancel(); }catch(e){} }
+        Core.speaker().cancel();
         /* The focus was on the Check button or a gap, and both are gone
            now. From the row, Enter and Space turn the card. */
         $("rateRow").focus();
@@ -1188,7 +1180,7 @@ window.CardGame = (function(){
       renderFace();
       $("flipCard").className = "flip flipped rated-no held";
       readSplit(queue[idx]);
-      scheduleNext(2600);
+      scheduleNext(2600, true);
     }
 
     function pressTurn(){
@@ -1218,22 +1210,12 @@ window.CardGame = (function(){
       });
     }
 
-    /* "fan, tas, tic" and then the whole word — two utterances queued
-       rather than two say() calls, since say() cancels whatever is
-       already talking. */
+    /* "fan", "tas", "tic" and then the whole word, in one say() since a
+       second would cut off the first. */
     function sayChunks(chunks, word){
-      if(!SPEAK || !window.speechSynthesis) return;
-      try{
-        window.speechSynthesis.cancel();
-        var v = Core.voice();
-        var u1 = new SpeechSynthesisUtterance(chunks.join(", "));
-        var u2 = new SpeechSynthesisUtterance(word);
-        u1.lang = u2.lang = "en-US";
-        u1.rate = 0.7; u2.rate = NORMAL_RATE;
-        if(v){ u1.voice = v; u2.voice = v; }
-        window.speechSynthesis.speak(u1);
-        window.speechSynthesis.speak(u2);
-      }catch(e){}
+      if(!SPEAK) return;
+      meaningReading = false;
+      Core.speaker().say(Core.syllableParts(chunks).concat({ text: word, rate: NORMAL_RATE }));
     }
 
     function rate(gotIt){
@@ -1310,8 +1292,6 @@ window.CardGame = (function(){
       if(!waiting) return;
       waiting = false;
       busy = false;
-      // The slow read may still be going, and the next card opens the mic.
-      if(window.speechSynthesis){ try{ window.speechSynthesis.cancel(); }catch(e){} }
       next();
     }
 
@@ -1326,13 +1306,15 @@ window.CardGame = (function(){
       if(speedTimer){ clearTimeout(speedTimer); speedTimer = null; }
       dropHold();
       hush();
+      if(phAudio) phAudio.cancel();
       cardNo++;
       // The round is over; the mic has no business staying open on the
       // end screen. It comes back with the next card.
       if(window.EIListen) window.EIListen.stop();
       busy = false;
       waiting = false;
-      if(window.speechSynthesis){ try{ window.speechSynthesis.cancel(); }catch(e){} }
+      meaningReading = false;
+      Core.speaker().cancel();
       persistComeback();
       if(onFinish && queue.length){ try{ onFinish({ right: right, total: queue.length }); }catch(e){} }
       refreshMastered();
@@ -1386,34 +1368,21 @@ window.CardGame = (function(){
     // in order — pulled live from the DOM (textContent strips the <b>/<kbd>
     // markup for us) so this never drifts out of sync with the visible
     // directions.
-    /* One utterance per fragment rather than one glued string. Reading
-       the intro with .textContent used to swallow its <br>, welding two
-       sentences into a run-on, and joining fragments that already end in
-       full stops doubled the punctuation up. Core.directionParts does the
-       walk for all four engines now, so a fix lands in one place. */
-    function sayParts(parts){
-      if(!window.speechSynthesis) return;
-      parts = (parts || []).filter(function(p){ return p; });
-      if(!parts.length) return;
-      try{
-        window.speechSynthesis.cancel();
-        parts.forEach(function(text){
-          var u = new SpeechSynthesisUtterance(text);
-          u.lang = "en-US";
-          u.rate = NORMAL_RATE;
-          var v = Core.voice();
-          if(v) u.voice = v;
-          window.speechSynthesis.speak(u);
-        });
-      }catch(e){}
-    }
+    /* One part per fragment rather than one glued string. Reading the intro
+       with .textContent used to swallow its <br>, welding two sentences into
+       a run-on, and joining fragments that already end in full stops doubled
+       the punctuation up. Core.directionParts does the walk for every engine,
+       so a fix lands in one place. */
     function readDirections(){
-      sayParts(Core.directionParts($("s-start")));
+      meaningReading = false;
+      Core.speaker().say(Core.directionParts($("s-start")).map(function(t){
+        return Core.speechPart(t, NORMAL_RATE);
+      }));
     }
 
     /* ---------------- events ---------------- */
     // Greyed out rather than silently dead on a browser that can't speak.
-    if(!window.speechSynthesis) $("btnDirections").disabled = true;
+    if(!Core.speaker().can()) $("btnDirections").disabled = true;
     else $("btnDirections").addEventListener("click", readDirections);
 
     function renderPicker(){
@@ -1619,7 +1588,6 @@ window.CardGame = (function(){
       if(holdTimer){
         dropHold();
         busy = false;
-        if(window.speechSynthesis){ try{ window.speechSynthesis.cancel(); }catch(e){} }
         next();
         return;
       }
@@ -1696,9 +1664,9 @@ window.CardGame = (function(){
       hush();
       if(window.EIListen) window.EIListen.stop();
       if(selfRec) selfRec.release();
-      // speechSynthesis is window-global — a word mid-utterance would
-      // otherwise keep talking over the next page for a beat.
-      if(window.speechSynthesis){ try{ window.speechSynthesis.cancel(); }catch(e){} }
+      // The browser's voice outlives the page: a word mid-utterance would
+      // otherwise keep talking over the next one for a beat.
+      Core.speaker().cancel();
     });
 
     loadWords();
