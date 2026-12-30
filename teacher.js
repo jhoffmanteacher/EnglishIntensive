@@ -237,15 +237,25 @@
   /* A class's name in a menu. It says whose the class is when the name
      can't: one I don't teach, or one that shares its name with another in
      the same list. The admin's list holds every teacher's "Period 3".
+     Two classes I teach can share a name too (a co-teacher made one, I
+     made the other), so then it names who made it; mine stays "(you)".
      Plain text: escape it where it goes into HTML. */
   function classLabel(id, list){
     var name = className(id), c = classes[id];
     if(!c) return name;
     var mine = teachesClass(id);
-    var twin = list.some(function(o){ return o !== id && low(className(o)) === low(name); });
-    if(mine && !twin) return name;
+    var twins = list.filter(function(o){ return o !== id && low(className(o)) === low(name); });
+    if(mine && !twins.length) return name;
     var who = mine ? "you" : c.teachers.map(teacherName).join(", ");
+    if(mine && c.createdBy && c.createdBy !== me && twins.some(teachesClass)) who = teacherName(c.createdBy);
     return who ? name + " (" + who + ")" : name;
+  }
+  /* The name on a card, a chip or a question: the plain one, and whose
+     the class is only when another class on the page has the same name. */
+  function shownName(id){
+    var name = low(className(id)), all = allClasses();
+    var twin = all.some(function(o){ return o !== id && low(className(o)) === name; });
+    return twin ? classLabel(id, all) : className(id);
   }
   function classOptions(selected, list, none){
     list = list || placeableClasses();
@@ -1123,7 +1133,9 @@
           return p ? nameMatchesPeriod(className(id), p) : low(className(id)) === low(NO_CLASS_NAME);
         });
         var now = currentClassOf(r.email);
-        return hits.indexOf(now) !== -1 ? now : hits[0];
+        if(hits.indexOf(now) !== -1) return now;
+        // Then one I made, over a co-teacher's class of the same name.
+        return hits.filter(function(id){ return classes[id] && classes[id].createdBy === me; })[0] || hits[0];
       }
       var hit = match(r.period);
       // "1A" (PowerSchool's 1(A), or an A-day section) goes to a class
@@ -1846,7 +1858,7 @@
     });
     var out = [{ value: "", label: "All" }];
     allClasses().forEach(function(c){
-      if(counts[c]) out.push({ value: c, label: className(c), title: className(c) + " \u00b7 " + counts[c] });
+      if(counts[c]) out.push({ value: c, label: shownName(c), title: shownName(c) + " \u00b7 " + counts[c] });
     });
     if(loose) out.push({ value: NO_CLASS, label: "No class (" + loose + ")" });
     return out;
@@ -4654,12 +4666,12 @@
       }).join(" ");
       var addable = approved.filter(function(e){ return c.teachers.indexOf(e) === -1; });
       return '<div class="clsCard">' +
-        '<div class="clsHead"><b>' + esc(c.name || "Untitled class") + "</b>" +
+        '<div class="clsHead"><b>' + esc(shownName(id)) + "</b>" +
           '<span class="muted tiny">' + n + (n === 1 ? " student" : " students") +
             (holdsTest ? " · your test student" : "") + "</span></div>" +
         '<div class="clsTeachers">' + chips + "</div>" +
         (mineToo ? '<div class="rowActions">' +
-          (addable.length ? '<select class="sel" data-co-pick="' + esc(id) + '" aria-label="Add a co-teacher to ' + esc(c.name) + '">' +
+          (addable.length ? '<select class="sel" data-co-pick="' + esc(id) + '" aria-label="Add a co-teacher to ' + esc(shownName(id)) + '">' +
             '<option value="">Add a co-teacher…</option>' + addable.map(function(e){
               return '<option value="' + esc(e) + '">' + esc(teacherName(e)) + "</option>";
             }).join("") + "</select>" : "") +
@@ -4727,7 +4739,7 @@
         var parts = b.getAttribute("data-unco").split("|"), id = parts[0], who = parts[1];
         var left = classes[id].teachers.filter(function(t){ return t !== who; });
         if(!left.length) return;
-        if(!window.confirm("Remove " + teacherName(who) + " from " + className(id) + "?" +
+        if(!window.confirm("Remove " + teacherName(who) + " from " + shownName(id) + "?" +
           (who === me ? "\n\nYou will stop seeing this class and its students." : ""))) return;
         say("Saving…");
         /* Off the class that holds my test student, I could no longer write
@@ -4739,7 +4751,7 @@
         }, fail);
       } else if(b.hasAttribute("data-rename")){
         var rid = b.getAttribute("data-rename");
-        var name = window.prompt("New name for " + className(rid) + ":", classes[rid].name);
+        var name = window.prompt("New name for " + shownName(rid) + ":", classes[rid].name);
         if(name == null || !name.trim()) return;
         db.collection("classes").doc(rid).set({ name: name.trim() }, { merge:true }).then(function(){
           classes[rid].name = name.trim(); render();
@@ -4748,7 +4760,7 @@
         var did = b.getAttribute("data-delclass");
         if(membersOf(did).length || (testStudent && classIdOf(testStudent) === did)) return;
         var nSv = Object.keys(classes[did].sequences || {}).length;
-        if(!window.confirm("Delete the empty class " + className(did) + "?" +
+        if(!window.confirm("Delete the empty class " + shownName(did) + "?" +
           (nSv ? "\n\nIts " + nSv + " saved " + (nSv === 1 ? "sequence goes" : "sequences go") + " with it." : ""))) return;
         /* This page may be hours old, and a class deleted from under a student
            strands them. So load everything again, then look once more. */

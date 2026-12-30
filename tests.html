@@ -5155,6 +5155,29 @@
     eq("a signed-in student with no roster row and no period stays in their class",
        T.importTargets([{ id:"7", name:"Seven", email:"7@seq.org", period:"" }], "", "", ["x", "z"]).target["7@seq.org"], "z");
 
+    /* Two of mine with one name: a co-teacher's Period 5 that I was added
+       to, listed first, and the one I made. */
+    var twinWorld = { me: ME, teachers: [{ email: B, name: "Cal T" }], assignments: {}, roster: {}, classes: {
+        shared: { name: "Period 5", teachers: [B, ME], createdBy: B },
+        own: { name: "Period 5", teachers: [ME], createdBy: ME },
+        solo: { name: "Period 6", teachers: [ME], createdBy: ME }
+      }, students: [ kid("u1", "1@seq.org", { classId: "shared", teachers: [B, ME] }),
+                     kid("u2", "2@seq.org", { classId: "own", teachers: [ME] }),
+                     kid("u3", "3@seq.org", { classId: "solo", teachers: [ME] }) ] };
+    T.feed(twinWorld);
+    var twinned = T.importTargets([
+      { id:"9", name:"Nine", email:"9@seq.org", period:"5" }, { id:"1", name:"One", email:"1@seq.org", period:"5" }
+    ], "", "", ["shared", "own", "solo"]);
+    eq("an import puts a new student in the Period 5 I made, not a co-teacher's", twinned.target["9@seq.org"], "own");
+    eq("…but one already in the shared Period 5 stays there", twinned.target["1@seq.org"], "shared");
+    eq("two of my classes with one name are told apart on the filter chips",
+       T.filterSegments(T.classStudents()).map(function(o){ return o.label; }).join("|"), "All|Period 5 (Cal T)|Period 5 (you)|Period 6");
+    T.renderGroups();
+    eq("…and on the class cards, where a class with no twin keeps its plain name",
+       Array.prototype.map.call(document.querySelectorAll("#tBody .clsHead b"), function(b){ return b.textContent; }).join("|"),
+       "Period 5 (Cal T)|Period 5 (you)|Period 6");
+    document.getElementById("tBody").innerHTML = "";
+
     // The admin can read every row, so the answer comes from the row itself.
     T.feed({ me: ADMIN, admin: true, classes: CLASSES(), students: [], assignments: {}, roster: {
         "6@seq.org": { email:"6@seq.org", name:"Six", classId: "y", teachers: [B] }
