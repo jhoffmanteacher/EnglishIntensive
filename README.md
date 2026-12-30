@@ -878,6 +878,16 @@ file, so each rule in the block starts with `#app` to beat them. **Anything
 added to a game screen must be checked at 1366×608**, in Reading view too:
 nothing fails on its own when a screen grows past the bottom.
 
+**Site icon.** An open book, dark on gold. `favicon.svg` is the design and the
+tab icon. `apple-touch-icon.png` (180px), `icon-192.png` and `icon-512.png`
+are rendered from it for phone home screens and the Chromebook shelf, so a
+change to the SVG means rendering all three again. In the PNGs the gold is a
+full square with no transparency, because each device rounds the corners
+itself, and the book is scaled to 85% so it stays inside the maskable safe
+zone (the central circle, 80% across). `site.webmanifest` names the app and
+lists the two larger icons. Its `display` is `"browser"` on purpose:
+`"standalone"` would change how the Google sign-in popup behaves.
+
 ## Listening: what every mic mode shares
 
 The helpers live in `game-core.js` and are pinned in `tests.html`; the
