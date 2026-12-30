@@ -765,6 +765,50 @@ window.GameCore = (function(){
     return "Read it slowly, left to right";
   }
 
+  /* The word with an ending on it: "makes" for make, "costs" for cost. The
+     word on screen was read, so blaming its vowel or blend would be false
+     (2026-12-30 review). The letters added, or "". Judged by spelling: the
+     sound rules have no endings and read "makes" as "mak-ess".
+
+     A short word (one vowel, then one consonant) needs that consonant
+     doubled before a vowel: "hopping" is hop + ing, but "hoping" is hope,
+     and there the vowel really was read wrong. */
+  function addedEnding(heard, word){
+    if(word.length < 3) return "";
+    var last = word.charAt(word.length - 1);
+    var short = /^[^aeiou]*[aeiou][^aeiouwxy]$/.test(word);
+    var forms = [ [word, ["s"]] ];
+    if(short) forms.push([word + last, ["ed","er","ing","y"]]);
+    else forms.push([word, ["es","ed","er","ing","y"]]);
+    // "d" and "r" alone are endings only after an e: "grind" is not grin + d.
+    if(last === "e"){
+      forms.push([word, ["d","r"]]);
+      forms.push([word.slice(0, -1), ["es","ed","er","ing","y"]]);
+    }
+    for(var i=0;i<forms.length;i++){
+      for(var j=0;j<forms[i][1].length;j++){
+        if(heard === forms[i][0] + forms[i][1][j]) return forms[i][1][j];
+      }
+    }
+    return "";
+  }
+
+  /* Common words the sound rules read wrong ("great" as "greet", "one" as
+     "own"). Comparing them with the word on screen blames a part the student
+     read right (grape read "great" said "Check the vowel"), so no part is
+     named. Built from the Say it lists: everyday words one sound from a list
+     word, whose real sounds differ from phonemes() and which drew a false
+     hint (2026-12-30). A word left off only means the old hint. */
+  var IRREGULAR_HEARD = {};
+  ("the to you be he she by go why who whom whose two one they where " +
+   "great love use both four fourth whole move buy bye type heard field goes " +
+   "share died tied lied owed played showed viewed weighed signed hour gold cold " +
+   "roll bold bolt key keys hey grey gross range change chief built build guest " +
+   "guide guard guild girl course court fear wear caught youth fuel suit fruit " +
+   "launch chair rough raw tie wire ghost aunt flew flu thief steak waste paste " +
+   "calf chef tomb crawl stare tour scent scheme queue mall bro wrestling")
+    .split(" ").forEach(function(w){ IRREGULAR_HEARD[w] = 1; });
+
   /* diagnose(heard, target, opts) -> null when they match, else
        { kind, span:[start,end], heard, message }
      opts is what Say It already knows about the list: { atStart,
@@ -803,6 +847,15 @@ window.GameCore = (function(){
       return spanInWord(word, spans[idx].start, spans[idx].end);
     }
 
+    // 0. The word, with an ending added. First, or rules 1 and 3 would
+    //    blame the blend or the vowel for it.
+    var ending = addedEnding(best, normalize(word));
+    if(ending){
+      var tail = out("extra", spanOf(spans.length - 1));
+      tail.message = "You added an ending: " + ending;
+      return tail;
+    }
+
     // 1. The blend being practised. It is the skill on the page, so a
     //    wrong blend is the answer even when something else is wrong too.
     var blendLength = opts.blendLength;
@@ -823,6 +876,9 @@ window.GameCore = (function(){
       var span = hit ? [hit.index, hit.index + hit[0].length] : [0, word.length];
       return out("sound", span);
     }
+
+    // The sounds of an irregular word can't be compared (IRREGULAR_HEARD).
+    if(has(IRREGULAR_HEARD, best)) return out("other", [0, word.length]);
 
     // 3-6. The first thing the alignment disagrees about.
     var ops = phoneticAlign(hPh, tPh), o;

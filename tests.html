@@ -377,6 +377,32 @@
     JSON.stringify(dg("theyt","they'd",D_NONE).span), "[5,6]");
   eq("diagnose: ...which is the d", "they'd".slice(5,6), "d");
 
+  // An added ending: the word was read, so its vowel and blend are not blamed.
+  [["make","makes","s",D_NONE],["game","games","s",D_NONE],["hope","hoped","d",D_NONE],["late","later","r",D_NONE],
+   ["hope","hoping","ing",D_NONE],["cost","costs","s",D_END],["tent","tents","s",D_END],["link","linked","ed",D_END],
+   ["risk","risks","s",D_END],["sand","sandy","y",D_END],["hop","hopping","ing",D_NONE],["sun","sunny","y",D_NONE],
+   ["fish","fishes","es",D_NONE],["plan","plans","s",D_START]].forEach(function(e){
+    var d = dg(e[1], e[0], e[3]);
+    eq("diagnose: " + e[0] + " heard " + e[1] + " is an added ending",
+       d.kind + " / " + d.message, "extra / You added an ending: " + e[2]);
+  });
+  eq("diagnose: ...marking the word's last sound", JSON.stringify(dg("makes","make",D_NONE).span), "[2,4]");
+  eq("diagnose: a short word without the doubled letter is another word, not an ending (hoping for hop)",
+     /ending/.test(dg("hoping","hop",D_NONE).message), false);
+  eq("diagnose: ...nor is grind grin with a d", /ending/.test(dg("grind","grin",D_START).message), false);
+  eq("diagnose: the longer word on the card is not an added ending (make for makes)",
+     /ending/.test(dg("make","makes",D_NONE).message), false);
+  eq("diagnose: any other extra sound keeps its own words", dg("kraab","crab",D_START).message, "That's one sound too many");
+
+  // A common irregular word heard: its sounds can't be compared, so no part is blamed.
+  [["grape","great"],["day","they"],["ride","died"],["when","one"],["boat","both"],["luck","love"],["bike","buy"]].forEach(function(e){
+    var d = dg(e[1], e[0], D_NONE);
+    eq("diagnose: " + e[0] + " heard " + e[1] + " names no part",
+       d.kind + " / " + d.message, "other / Read it slowly, left to right");
+  });
+  eq("diagnose: ...but the blend being practised is still named first", dg("they","sled",D_START).kind, "blend");
+  eq("diagnose: ...and so is a missing target sound", dg("they","coin",D_OY).kind, "sound");
+
   // ---- Regular accepts sound-alikes, Challenge does not ----
   eq("crab <- krab, Regular", match("krab","crab",1,START), true);
   eq("crab <- krab, Challenge", match("krab","crab",0,START), false);
@@ -11077,6 +11103,7 @@
       var realSet = window.setTimeout, realClear = window.clearTimeout, realPhonemes = C.phonemeAudio, realWords = C.wordAudio;
       var realAdd = document.addEventListener, listeners = [];
       var synth = window.speechSynthesis, stored = {};
+      var realNow = Date.now, realEvery = window.setInterval, realStop = window.clearInterval, born = realNow();
       Object.keys(localStorage).forEach(function(k){ stored[k] = localStorage.getItem(k); });
       var t = { said: [], cancels: 0, results: [], finished: null };
       var mount = document.createElement("div");
@@ -11085,6 +11112,13 @@
       window.setTimeout = function(fn, ms){ queue.push({ id: ++ids, at: clock + (ms || 0), fn: fn }); return ids; };
       window.clearTimeout = function(id){ queue = queue.filter(function(x){ return x.id !== id; }); };
       window.performance.now = function(){ return 1000 + clock; };
+      // For a test that listens: a mic hold is timed by Date.now, so it
+      // follows the fake clock, and the mic's poll never runs on its own.
+      if(cfg.fakeDate){
+        Date.now = function(){ return born + clock; };
+        window.setInterval = function(){ return 0; };
+        window.clearInterval = function(){};
+      }
       // No clips: and the real loader must not be asked first by this.
       // (A test that wants clips hands a stand-in in cfg.phonemes.)
       C.phonemeAudio = function(){ return cfg.phonemes || Promise.resolve(null); };
@@ -11144,6 +11178,9 @@
       }finally{
         window.setTimeout = realSet;
         window.clearTimeout = realClear;
+        Date.now = realNow;
+        window.setInterval = realEvery;
+        window.clearInterval = realStop;
         delete window.performance.now;
         C.phonemeAudio = realPhonemes;
         C.wordAudio = realWords;
@@ -11713,6 +11750,112 @@
       takesFocus(t);
       hear(t);
       t.eq("the focus goes back to the box they were in, not the first empty one", document.activeElement.id, "sbox1");
+    });
+
+    /* ---- Say it and Blend it while they listen ----
+       A stand-in recogniser, recorder and clip player that answer at once,
+       on the harness's fake clock. */
+    function syncThen(v){
+      return { then: function(f){ var r = f(v); return r && r.then ? r : syncThen(r); } };
+    }
+    function clipsStub(count){
+      return { then: function(f){ f({
+        play: function(){ if(count) count.n++; return syncThen(true); },
+        estimate: function(){ return 100; }, cancel: function(){} }); } };
+    }
+    // The recorder as the engine sees it. enable() answers when the test says.
+    function recorderStub(){
+      var r = { armed: false, recording: false, clips: 0, done: null, nothing: false, plays: 0 };
+      r.ready = function(){ r.armed = true; };
+      function now(v){ return { then: function(f){ f(v); } }; }
+      r.api = {
+        enable: function(){ return { then: function(f){ r.ready = function(){ r.armed = true; f(true); }; } }; },
+        available: function(){ return r.armed; },
+        start: function(){ if(r.armed) r.recording = true; },
+        stop: function(){ if(r.recording && !r.nothing) r.clips++; r.recording = false; return now(!r.nothing && r.clips > 0); },
+        drop: function(){ r.recording = false; r.clips = 0; var d = r.done; r.done = null; if(d) d(false); },
+        play: function(){ r.plays++; return { then: function(f){ r.done = f; } }; },
+        release: function(){}
+      };
+      r.end = function(){ var d = r.done; r.done = null; if(d) d(true); };
+      return r;
+    }
+    function micTest(name, engine, cfg, body){
+      var C = window.GameCore, realSR = window.SpeechRecognition, realWK = window.webkitSpeechRecognition;
+      var realRecorder = C.selfRecorder, devices = navigator.mediaDevices, realMedia = devices && devices.getUserMedia;
+      var recs = [], recorder = recorderStub(), hidden = false;
+      // The engines' leave-the-page handlers come off with the test: they
+      // look for screens that are gone by then.
+      var realOn = window.addEventListener, onWindow = [];
+      window.addEventListener = function(type, fn){
+        onWindow.push([type, fn]);
+        return realOn.apply(window, arguments);
+      };
+      function FakeSR(){ this.on = false; this.got = []; recs.push(this); }
+      FakeSR.prototype.start = function(){ this.on = true; };
+      FakeSR.prototype.abort = function(){ this.on = false; };
+      var mic = {
+        recorder: recorder,
+        live: function(){
+          for(var i = recs.length - 1; i >= 0; i--) if(recs[i].on && recs[i].onresult) return recs[i];
+          return null;
+        },
+        hear: function(text){
+          var r = mic.live();
+          if(!r) return false;
+          var res = [{ transcript: text, confidence: 0.9 }];
+          res.isFinal = true;
+          r.got.push(res);
+          r.onresult({ resultIndex: r.got.length - 1, results: r.got });
+          return true;
+        },
+        hide: function(on){ hidden = on; document.dispatchEvent(new Event("visibilitychange")); }
+      };
+      window.SpeechRecognition = window.webkitSpeechRecognition = FakeSR;
+      C.selfRecorder = function(){ return recorder.api; };
+      // The mic check asks for a stream; it is never answered here.
+      if(devices) devices.getUserMedia = function(){ return { then: function(){ return { catch: function(){} }; } }; };
+      Object.defineProperty(document, "hidden", { configurable: true, get: function(){ return hidden; } });
+      cfg.fakeDate = true;
+      try{
+        localStorage.setItem("blendShuffle", "0");
+        localStorage.setItem("blendVoice", "0");
+        engineTest(name, engine, cfg, function(t){
+          if(!cfg.selfCheck){ t.q("#btnPlay").disabled = false; t.click("#btnPlay"); }
+          // Ending the round stops the mic loop, so nothing outlives the test.
+          try{ body(t, mic); }
+          finally{ if(t.q("#s-play").classList.contains("on")) t.click("#btnQuit"); }
+        });
+      }finally{
+        delete document.hidden;
+        window.addEventListener = realOn;
+        onWindow.forEach(function(l){ window.removeEventListener(l[0], l[1]); });
+        if(devices) devices.getUserMedia = realMedia;
+        C.selfRecorder = realRecorder;
+        window.SpeechRecognition = realSR;
+        window.webkitSpeechRecognition = realWK;
+      }
+    }
+    function withWords(id, words){
+      var cfg = {}, from = window.WordLists.byId(id).config;
+      for(var k in from) cfg[k] = from[k];
+      cfg.words = words;
+      return cfg;
+    }
+    // Two wrong reads, to the reveal. 900 ms opens the retry.
+    function missWord(t, mic, wrong){
+      t.tick(500); mic.hear(wrong); t.tick(900); mic.hear(wrong);
+    }
+
+    // The list's own config: the engine used to blame a "blend" it never taught.
+    micTest("say oi/oy hint", window.BlendGame, withWords("oi-oy-read", ["coil","soil","moist","royal","void"]), function(t, mic){
+      [["coil","call","oi"],["soil","sail","oi"],["moist","must","oi"],["royal","real","oy"],["void","vied","oi"]].forEach(function(e){
+        missWord(t, mic, e[1]);
+        t.eq(e[0] + " read as " + e[1], (t.q("#uiMic").querySelector(".dxmsg") || {}).textContent, "The " + e[2] + " sound is the key");
+        t.tick(900);
+        t.click("#btnSkip");
+        t.tick(10000);
+      });
     });
   })();
 

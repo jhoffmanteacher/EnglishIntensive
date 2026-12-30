@@ -2098,14 +2098,29 @@ on screen, sound by sound, and names one thing:
 | `vowel` | one vowel swapped for another | Check the vowel: **e** |
 | `consonant` | one consonant swapped for another | Listen to the **s** sound |
 | `missing` | a sound was dropped | You dropped a sound: **st** |
-| `extra` | a sound was added | That's one sound too many |
-| `other` | right sounds, wrong word | Read it slowly, left to right |
+| `extra` | a sound was added | That's one sound too many; for an ending, You added an ending: **s** |
+| `other` | right sounds, wrong word, or an everyday irregular word was heard | Read it slowly, left to right |
 
 One answer, never a list. A wrong reading usually has one cause, and three
 guesses at once is how a hint becomes noise. The rules are tried in the
 order a teacher would look — the blend on the page first, then the target
 sound, then the vowel, then the rest — so on the Blend Words list "gasp"
 read as "gas" points at the blend, and everywhere else at the dropped **p**.
+A list that teaches one sound (oi / oy) has no blend, so Say it passes a
+`blendLength` of 0 there and names the sound: it used to read the first two
+letters as a blend and say "Look at the blend: co" for *coil* read as "call".
+
+Two answers come before the sound-by-sound comparison, because there it would
+blame a part the student read right (2026-12-30). **An added ending** (*makes*
+for make, *costs* for cost, *hoping* for hope): the word on screen was read, so
+the message names the letters added. It is judged by spelling, and a short word
+has to double its last letter (*hopping*): *hoping* for **hop** is a vowel read
+wrong. **A common irregular word** heard (*great*, *one*, *they*, *both*,
+*died*): the sound rules read it wrong ("great" as "greet"), so grape read as
+"great" said "Check the vowel". No part is named. The list is
+`IRREGULAR_HEARD` in `game-core.js`, built from the everyday words one sound
+from a list word whose real sounds differ from `phonemes()`; a word left off it
+only means the old hint. Neither changes what counts as right.
 
 It is built on `phonemeSpans()`, which is `phonemes()` with the letters kept:
 each sound carries the slice of the word that spells it, so the reveal can

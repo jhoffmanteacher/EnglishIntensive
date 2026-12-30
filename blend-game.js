@@ -1168,8 +1168,10 @@ window.BlendGame = (function(){
          the student gets the transcript and nothing else: they are about
          to try again, and a hint they haven't asked for yet just slows
          the retry down. */
+      // A list that teaches one sound (oi/oy) has no blend to practise, so
+      // no blend is blamed: "call" for coil said "Look at the blend: co".
       var dx = (tries >= 2 && !IRREGULAR) ? Core.diagnose(heard, target, {
-        atStart: atStart, blendLength: blendLength,
+        atStart: atStart, blendLength: soundSeq ? 0 : blendLength,
         soundSeq: soundSeq, highlight: highlightRe
       }) : null;
       var msg;
