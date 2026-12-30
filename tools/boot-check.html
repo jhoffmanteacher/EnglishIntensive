@@ -183,6 +183,67 @@
         });
       } };
   }
+  /* Split it on two known words, shuffle off: fan·tas·tic (splits after
+     letters 3 and 6) and then nap·kin (after 3). `steps` starts on the
+     first, with nothing checked. */
+  function splitRound(steps){
+    return { engine: "CardGame", list: "multi-1-split",
+      cfg: function(c){
+        c.words = ["fan·tas·tic", "nap·kin"];
+        recordInto(c);
+        window.__said = [];
+        if(window.speechSynthesis){ window.speechSynthesis.speak = function(u){ window.__said.push(String(u.text)); }; }
+      },
+      drive: function(q, click, wait){
+        if(!window.speechSynthesis) throw new Error("no speechSynthesis here, so this checked nothing");
+        if(q("#shufLbl").textContent !== "Off") click(q("#btnShuffle"));
+        click(q("#btnStart"));
+        return steps(q, click, wait);
+      } };
+  }
+  // A split after letter 1 (wrong) and after 3 (right), checked: on either
+  // word one gap goes red, and on fan·tas·tic one was missed as well.
+  function missSplit(q, click){
+    click(q('#uiWord [data-gap="1"]'));
+    click(q('#uiWord [data-gap="3"]'));
+    click(q("#btnFlip"));
+  }
+  function splitHeld(steps){
+    return splitRound(function(q, click, wait){
+      missSplit(q, click);
+      return steps(q, click, wait);
+    });
+  }
+  function turned(q){ return q("#flipCard").classList.contains("flipped"); }
+  function said(){ return window.__said.join(" | "); }
+  function redEdge(el){
+    var probe = el.appendChild(document.createElement("i"));
+    probe.style.color = "var(--bad)";
+    var red = getComputedStyle(probe).color;
+    el.removeChild(probe);
+    return getComputedStyle(el).borderTopColor === red;
+  }
+  // Where the card and what is under it sit, to see that nothing moved.
+  function rows(q){
+    var top = q("#s-play").getBoundingClientRect().top;
+    return ["#cardStage", "#rateRow", "#uiKeyhint", "#btnQuit"].map(function(sel){
+      var r = q(sel).getBoundingClientRect();
+      return sel + " " + Math.round(r.top - top) + "+" + Math.round(r.height);
+    }).join(", ");
+  }
+  // A card nothing has been done to yet: nothing carried over from a miss.
+  function cleanCard(q, count){
+    var cls = q("#flipCard").className;
+    must(q("#s-play").classList.contains("on"), "the round isn't on screen");
+    must(q("#uiCount").textContent === count, "the card is " + q("#uiCount").textContent + ", not " + count);
+    must(cls === "flip", "the card isn't fresh: " + cls);
+    must(!q("#uiWord").querySelector(".want, .miss, .on, .gap:disabled"), "the last card's marks stayed");
+    must(q("#uiFrontNote").textContent === "Then check the split.", "the front says: " + q("#uiFrontNote").textContent);
+    must(q("#btnFlip").style.display !== "none" && getComputedStyle(q("#btnFlip")).visibility === "visible", "no Check button");
+    must(q("#btnHear").style.display === "none", "Hear it again is showing before the turn");
+    must(/Click between the letters/.test(q("#uiKeyhint").textContent), "the hint says: " + q("#uiKeyhint").textContent);
+  }
+
   /* Blend it with sounds that finish at once, so a round's pauses are its
      own timers and nothing else. `play` is one game's moves on a one-word
      round (w); it ends with End practice and Practice again onto two words, and
@@ -1063,9 +1124,11 @@
                       }
                       if(!gap.classList.contains("on")) throw new Error("the click didn't place a split");
                       gap.dispatchEvent(new KeyboardEvent("keydown", { key:"Enter", bubbles:true, cancelable:true }));
-                      if(q("#flipCard").className.indexOf("flipped") === -1){
+                      // A split after one letter is never right: checked and held, the split still there.
+                      if(!q("#flipCard").classList.contains("held")){
                         throw new Error("Enter from a gap didn't check the split");
                       }
+                      if(!gap.classList.contains("miss")) throw new Error("Enter from the gap took its split away first");
                     } },
     /* Split it has no flip, no "on sight" and no clock: its front says
        to check the split, and its end screen counts splits and has no
@@ -1076,11 +1139,146 @@
                       click(q("#btnStart"));
                       must(q("#uiFrontNote").textContent === "Then check the split.", "the front says: " + q("#uiFrontNote").textContent);
                       click(q("#btnFlip"));
-                      key("Enter");
-                      must(q("#s-end").classList.contains("on"), "the round didn't end");
-                      must(/^You split [01] of 1 words right \((0|100)%\)\.$/.test(q("#uiSummary").textContent), "the summary is " + q("#uiSummary").textContent);
-                      must(q("#uiFFast").parentNode.style.display === "none", "Split it showed a Fast count");
+                      return wait(600).then(function(){
+                        key("Enter");               // turns the missed card
+                        return wait(600);
+                      }).then(function(){
+                        key("Enter");               // next, and the round was one word
+                        must(q("#s-end").classList.contains("on"), "the round didn't end");
+                        must(/^You split [01] of 1 words right \((0|100)%\)\.$/.test(q("#uiSummary").textContent), "the summary is " + q("#uiSummary").textContent);
+                        must(q("#uiFFast").parentNode.style.display === "none", "Split it showed a Fast count");
+                      });
                     } },
+    /* A missed split is scored and reported at once, but the card stays
+       face up for 2 s with the right split marked over the student's own,
+       and only then turns and reads it. It used to turn in the same
+       instant, so nobody saw the marks. */
+    "split-hold": splitRound(function(q, click, wait){
+      var front = q("#flipCard .flipface.front"), before = rows(q);
+      must(!redEdge(front), "the edge is red before the check");
+      missSplit(q, click);
+      function heldUp(){
+        must(!turned(q), "the card turned instead of showing the marks");
+        must(q("#flipBack").getAttribute("aria-hidden") === "true", "the back isn't hidden while the front shows");
+        must(q('#uiWord [data-gap="1"]').classList.contains("miss"), "the wrong split isn't red");
+        must(q('#uiWord [data-gap="3"]').classList.contains("want") &&
+             q('#uiWord [data-gap="6"]').classList.contains("want"), "the right split isn't gold");
+        must(redEdge(front), "no red edge on the front");
+        must(q("#uiFrontNote").textContent === "The gold lines show the split.", "the front says: " + q("#uiFrontNote").textContent);
+        must(getComputedStyle(q("#btnFlip")).visibility === "hidden", "Check the split is still showing");
+        must(q("#uiKeyhint").innerHTML === "Press <kbd>Enter</kbd> to turn the card.", "the hint says: " + q("#uiKeyhint").innerHTML);
+        must(q("#btnHear").style.display === "none", "Hear it again is showing before the turn");
+        must(said() === "", "the split was read before the turn: " + said());
+        must(JSON.stringify(window.__results) === '[["fantastic",false]]', "reported " + JSON.stringify(window.__results));
+      }
+      heldUp();
+      must(rows(q) === before, "the page moved on the check: " + before + " became " + rows(q));
+      document.documentElement.classList.add("view-cream");
+      var cream = redEdge(front);
+      document.documentElement.classList.remove("view-cream");
+      must(cream, "no red edge on the cream card");
+      key("Enter"); key(" "); click(q("#flipCard"));      // all too soon: a double press
+      heldUp();
+      return wait(1800).then(function(){
+        heldUp();
+        return wait(400);
+      }).then(function(){
+        must(turned(q), "the card never turned");
+        must(said() === "fan, tas, tic | fantastic", "the turn said: " + said());
+        must(q("#btnHear").style.display !== "none", "no Hear it again after the turn");
+        must(/for the next word/.test(q("#uiKeyhint").textContent), "the hint says: " + q("#uiKeyhint").textContent);
+        must(window.__results.length === 1, "reported again at the turn: " + JSON.stringify(window.__results));
+      });
+    }),
+    // A press turns it early, a double press goes no further, and the next
+    // word comes 2.6 s after the turn.
+    "split-hold-press": splitHeld(function(q, click, wait){
+      return wait(700).then(function(){
+        must(!turned(q), "the card turned before any press");
+        key("Enter");
+        must(turned(q), "Enter didn't turn the held card");
+        must(said() === "fan, tas, tic | fantastic", "the turn said: " + said());
+        key("Enter");
+        must(q("#uiCount").textContent === "1/2", "a double press went past the card it had just turned");
+        return wait(2400);
+      }).then(function(){
+        must(q("#uiCount").textContent === "1/2", "the next word came less than 2.6 s after the turn");
+        return wait(400);
+      }).then(function(){
+        cleanCard(q, "2/2");
+        must(window.__said.length === 2, "read again: " + said());
+        must(window.__results.length === 1, "reported again: " + JSON.stringify(window.__results));
+      });
+    }),
+    // Skip while held goes straight on, and the old card's turn never comes.
+    // Then a click on the next held card turns it early, as Space does.
+    "split-hold-skip": splitHeld(function(q, click, wait){
+      click(q("#btnSkip"));
+      cleanCard(q, "2/2");
+      must(window.__results.length === 1, "Skip reported the checked card again: " + JSON.stringify(window.__results));
+      return wait(2300).then(function(){
+        cleanCard(q, "2/2");
+        must(said() === "", "the skipped card was read out: " + said());
+        missSplit(q, click);
+        return wait(700);
+      }).then(function(){
+        must(!turned(q), "the second miss didn't hold");
+        click(q("#flipCard"));
+        must(turned(q), "a click on the held card didn't turn it");
+        must(said() === "nap, kin | napkin", "the turn said: " + said());
+      });
+    }),
+    "split-hold-space": splitHeld(function(q, click, wait){
+      return wait(700).then(function(){
+        key(" ");
+        must(turned(q), "Space didn't turn the held card");
+      });
+    }),
+    // End practice while held: the end screen stays, silent.
+    "split-hold-quit": splitHeld(function(q, click, wait){
+      click(q("#btnQuit"));
+      must(q("#s-end").classList.contains("on"), "End practice didn't end the round");
+      must(q("#uiSummary").textContent === "You split 0 of 1 words right (0%).", "the summary is " + q("#uiSummary").textContent);
+      return wait(2300).then(function(){
+        must(q("#s-end").classList.contains("on") && !q("#s-play").classList.contains("on"), "the end screen didn't stay");
+        must(said() === "", "a word was read on the end screen: " + said());
+        must(!turned(q), "the card turned behind the end screen");
+        must(window.__results.length === 1, "reported again: " + JSON.stringify(window.__results));
+        must(window.__finished && window.__finished.total === 1, "the round was " + JSON.stringify(window.__finished));
+      });
+    }),
+    // …and a new round started inside the hold is left alone.
+    "split-hold-again": splitHeld(function(q, click, wait){
+      click(q("#btnQuit"));
+      click(q("#btnAgain"));
+      cleanCard(q, "1/2");
+      return wait(2300).then(function(){
+        cleanCard(q, "1/2");
+        must(said() === "", "the old round's word was read: " + said());
+      });
+    }),
+    // Home while held: a slow next page must not get the turn or the voice.
+    // If the page stays after all, a press still turns the card.
+    "split-hold-leave": splitHeld(function(q, click, wait){
+      window.dispatchEvent(new Event("beforeunload"));
+      return wait(2300).then(function(){
+        must(!turned(q) && said() === "", "the card turned while the page was going away: " + said());
+        key("Enter");
+        must(turned(q), "the card was left stuck");
+      });
+    }),
+    // A right split turns at once, as it always has.
+    "split-right": splitRound(function(q, click, wait){
+      click(q('#uiWord [data-gap="3"]'));
+      click(q('#uiWord [data-gap="6"]'));
+      click(q("#btnFlip"));
+      must(turned(q) && q("#flipCard").classList.contains("rated-yes"), "a right split didn't turn at once: " + q("#flipCard").className);
+      must(!q("#flipCard").classList.contains("held"), "a right split was held");
+      must(said() === "fan, tas, tic | fantastic", "the check said: " + said());
+      must(q("#btnHear").style.display !== "none", "no Hear it again");
+      must(JSON.stringify(window.__results) === '[["fantastic",true]]', "reported " + JSON.stringify(window.__results));
+      return wait(1900).then(function(){ cleanCard(q, "2/2"); });
+    }),
     "match":      { engine: "MatchGame",   list: "oi-oy-1-match", drive: function(q, click){
                       click(q("#btnStart"));
                       click(q(".tile"));

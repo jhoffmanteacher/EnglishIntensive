@@ -76,6 +76,10 @@ window.CardGame = (function(){
   var FAST_MS = 1500;
   var SPEED_MIN = 8;
   var SPEED_FLIP_MS = 2000;
+  /* Split it only: how long a missed split stays face up, with the right
+     split marked over the student's own, before the card turns. It used to
+     turn in the same instant, so nobody saw the marks. */
+  var SPLIT_HOLD_MS = 2000;
 
   /* ---- which flips are timed ----
      A flip's time goes into the word's running average, and a word whose
@@ -134,7 +138,7 @@ window.CardGame = (function(){
   }
 
   var SPEECH_SETTLE_MS = 400;   // let the speakers stop before listening again
-  var NEXT_GUARD_MS = 500;      // after Not yet, a second press this soon is not "Next"
+  var NEXT_GUARD_MS = 500;      // after Not yet or a missed split, a press this soon is a double press
 
   /* ---------------- judging a spoken answer (pure, testable) ----------------
      Deliberately generous, and deliberately not the score. This decides
@@ -227,7 +231,10 @@ window.CardGame = (function(){
     display:flex;flex-direction:column;justify-content:center;
     border-color:var(--accent);box-shadow:0 0 0 4px rgba(255,201,77,.16),0 24px 60px rgba(0,0,0,.45)}
   .flip.rated-yes .flipface.back{border-color:var(--good);box-shadow:0 0 0 4px rgba(61,220,151,.18),0 24px 60px rgba(0,0,0,.45)}
-  .flip.rated-no .flipface.back{border-color:var(--bad);box-shadow:0 0 0 4px rgba(255,107,107,.16),0 24px 60px rgba(0,0,0,.45)}
+  /* .held is Split it's missed split, red on the front while it waits. It
+     stays on through the turn, so the edge doesn't vanish halfway. */
+  .flip.rated-no .flipface.back,
+  .flip.held .flipface.front{border-color:var(--bad);box-shadow:0 0 0 4px rgba(255,107,107,.16),0 24px 60px rgba(0,0,0,.45)}
 
   /* The word is the whole interface — as big as the card allows, and the
      same size on both faces so nothing shifts through the turn. */
@@ -634,6 +641,11 @@ window.CardGame = (function(){
     var SPLIT = !!cfg.split;
     var splitAt = [];        // the dividers the student has placed
     var splitDone = false;   // checked, showing the answer
+    /* A missed split waits face up before it turns (SPLIT_HOLD_MS), and
+       holdTimer is set for exactly that long. heldAt and turnedAt are for
+       NEXT_GUARD_MS: a double press on Check must not turn the card, and a
+       press meant to turn it must not move past it. */
+    var holdTimer = null, heldAt = 0, turnedAt = null;
     // The phoneme clips, if they are on the server. Everything built on
     // them checks for null and simply doesn't appear — a missing folder
     // must never mean a card that plays silence at a student.
@@ -793,17 +805,23 @@ window.CardGame = (function(){
     function renderFace(){
       // Only a "Not yet" waits, so say its rating again: this rewrites the
       // class, and the red edge was gone before anyone saw it.
-      $("flipCard").className = "flip" + (flipped ? " flipped" : "") + (waiting ? " rated-no" : "");
+      $("flipCard").className = "flip" + (flipped ? " flipped" : "") + (waiting ? " rated-no" : "") +
+        (holdTimer ? " held" : "");
       $("flipBack").setAttribute("aria-hidden", flipped ? "false" : "true");
       if(SPLIT){
         // No self-rating: the split is either right or it isn't, so the
         // only button is the one that checks it.
         $("btnFlip").style.display = flipped ? "none" : "";
+        // Already checked while it is held. Hidden, not removed, so nothing moves.
+        $("btnFlip").style.visibility = holdTimer ? "hidden" : "";
         $("btnFlip").innerHTML = Core.icon("scissors") + "Check the split";
         $("btnGot").style.display  = "none";
         $("btnMiss").style.display = "none";
+        $("rateRow").setAttribute("aria-label", holdTimer ? "Turn the card" : flipped ? "Next word" : "Check the split");
         $("btnHear").style.display = (flipped && SPEAK) ? "" : "none";
-        $("uiKeyhint").innerHTML = flipped
+        $("uiKeyhint").innerHTML = holdTimer
+          ? "Press <kbd>Enter</kbd> to turn the card."
+          : flipped
           ? "Say it out loud, then press <kbd>Enter</kbd> for the next word."
           : "Click between the letters, then press <kbd>Enter</kbd>.";
         return;
@@ -842,6 +860,7 @@ window.CardGame = (function(){
       var w = queue[idx];
       flipped = false;
       waiting = false;
+      turnedAt = null;
       // textContent, not innerHTML — these lists carry apostrophes and
       // periods (they'd, Mrs.) and nothing here needs markup.
       if(SPLIT){
@@ -1018,16 +1037,24 @@ window.CardGame = (function(){
        the list is the answer key and nothing here has to know anything
        about syllables. A word with no dots has the perfectly good answer
        "no splits", which is why this compares SETS of positions rather
-       than strings. */
+       than strings. A right split turns the card at once. A wrong one is
+       scored at once too, but the card waits (turnHeld). */
+    function chunksOf(word){
+      return Object.prototype.hasOwnProperty.call(CHUNKS, word) ? CHUNKS[word] : null;
+    }
+
     function checkSplit(){
       if(busy || splitDone) return;
       var word = queue[idx];
-      var chunks = Object.prototype.hasOwnProperty.call(CHUNKS, word) ? CHUNKS[word] : null;
-      var want = boundariesOf(chunks || [word]);
+      var want = boundariesOf(chunksOf(word) || [word]);
       var ok = sameSplit(splitAt, want);
       splitDone = true;
       busy = true;
-      flipped = true;
+      flipped = ok;
+      if(!ok){
+        heldAt = now();
+        holdTimer = setTimeout(turnHeld, SPLIT_HOLD_MS);
+      }
       renderFace();
 
       right += ok ? 1 : 0;
@@ -1055,27 +1082,55 @@ window.CardGame = (function(){
           Core.popup($("popup"), "✓ +" + pts, "var(--good)");
           snd.good();
         }
+        readSplit(word);
+        scheduleNext(1800);
       } else {
         streak = 0;
         $("uiStreak").textContent = 0;
         renderCombo();
         if(missed.indexOf(word) === -1) missed.push(word);
         persistComeback();
-        $("flipCard").className = "flip flipped rated-no";
         // The gaps the student marked and didn't need go red where they
         // are; the ones they missed slide in gold. Both stay on the front
         // face, next to the letters they belong between.
         markSplitAnswer(want);
+        $("uiFrontNote").textContent = "The gold lines show the split.";
         $("uiBackHint").textContent = "Here's where it comes apart. Say it out loud.";
         Core.popup($("popup"), "✗", "var(--bad)");
         snd.bad();
+        // The last card's read may still be going; this card's comes with the turn.
+        if(window.speechSynthesis){ try{ window.speechSynthesis.cancel(); }catch(e){} }
+        /* The focus was on the Check button or a gap, and both are gone
+           now. From the row, Enter and Space turn the card. */
+        $("rateRow").focus();
       }
-      // The back shows the dotted word either way — that IS the answer.
-      if(SPEAK){
-        if(chunks) sayChunks(chunks, word);
-        else sayWord(word, SLOW_RATE);
-      }
-      scheduleNext(ok ? 1800 : 2600);
+    }
+
+    // A missed split turns over: after SPLIT_HOLD_MS, or sooner on a press.
+    function turnHeld(){
+      dropHold();
+      flipped = true;
+      turnedAt = now();
+      renderFace();
+      $("flipCard").className = "flip flipped rated-no held";
+      readSplit(queue[idx]);
+      scheduleNext(2600);
+    }
+
+    function pressTurn(){
+      if(now() - heldAt >= NEXT_GUARD_MS) turnHeld();
+    }
+
+    function dropHold(){
+      if(holdTimer){ clearTimeout(holdTimer); holdTimer = null; }
+    }
+
+    // The back shows the dotted word either way — that IS the answer.
+    function readSplit(word){
+      if(!SPEAK) return;
+      var chunks = chunksOf(word);
+      if(chunks) sayChunks(chunks, word);
+      else sayWord(word, SLOW_RATE);
     }
 
     // Marks the correct split on the front face, over the student's own.
@@ -1193,6 +1248,7 @@ window.CardGame = (function(){
     function finish(){
       if(pending){ clearTimeout(pending); pending = null; }
       if(speedTimer){ clearTimeout(speedTimer); speedTimer = null; }
+      dropHold();
       // The round is over; the mic has no business staying open on the
       // end screen. It comes back with the next card.
       if(window.EIListen) window.EIListen.stop();
@@ -1442,11 +1498,15 @@ window.CardGame = (function(){
     // The card itself is the biggest target on the screen, so it flips too —
     // but only on the way over. Once it's face-up, clicking it must not
     // count as a rating.
-    // Not in Split it. There the gaps between the letters are buttons
-    // INSIDE this card, so a click on one bubbled up to here and checked
-    // the answer after the first split — a three-syllable word could not
-    // be got right. In Split it only the button and Enter check.
-    $("flipCard").addEventListener("click", function(){ if(!SPLIT && !flipped) flip(); });
+    // In Split it a click never checks. There the gaps between the letters
+    // are buttons INSIDE this card, so a click on one bubbled up to here and
+    // checked the answer after the first split — a three-syllable word could
+    // not be got right. Only the button and Enter check; a click on a missed
+    // split that is being held turns it.
+    $("flipCard").addEventListener("click", function(){
+      if(SPLIT){ if(holdTimer) pressTurn(); return; }
+      if(!flipped) flip();
+    });
     $("btnGot").addEventListener("click", function(){ rate(true); });
     $("btnMiss").addEventListener("click", function(){ rate(false); });
     $("btnNext").addEventListener("click", pressNext);
@@ -1476,6 +1536,15 @@ window.CardGame = (function(){
     $("btnSkip").addEventListener("click", function(){
       // After Not yet the card is already rated, so Skip is just Next.
       if(waiting){ goNext(); return; }
+      // So is a missed split that hasn't turned: it must not turn, or speak,
+      // over the next word.
+      if(holdTimer){
+        dropHold();
+        busy = false;
+        if(window.speechSynthesis){ try{ window.speechSynthesis.cancel(); }catch(e){} }
+        next();
+        return;
+      }
       if(busy) return;
       var t = queue[idx];
       if(missed.indexOf(t) === -1) missed.push(t);
@@ -1524,7 +1593,13 @@ window.CardGame = (function(){
         var onGap = onButton && SPLIT && e.target.getAttribute("data-gap") !== null;
         if(onButton && !(onGap && e.key === "Enter")) return;
         e.preventDefault();
-        if(SPLIT && flipped){ if(pending){ clearTimeout(pending); pending = null; busy = false; next(); } return; }
+        if(holdTimer){ pressTurn(); return; }
+        if(SPLIT && flipped){
+          // Just turned from a miss: this press was on its way to turn it.
+          if(turnedAt !== null && now() - turnedAt < NEXT_GUARD_MS) return;
+          if(pending){ clearTimeout(pending); pending = null; busy = false; next(); }
+          return;
+        }
         if(waiting){ pressNext(); return; }
         if(!flipped) flip();
         return;
@@ -1536,6 +1611,10 @@ window.CardGame = (function(){
     });
 
     window.addEventListener("beforeunload", function(){
+      // Home during a held split: the next page can be slow to arrive, and
+      // the card must not turn and speak while it does. holdTimer stays set,
+      // so if the page stays after all, a press still turns the card.
+      if(holdTimer) clearTimeout(holdTimer);
       if(window.EIListen) window.EIListen.stop();
       if(selfRec) selfRec.release();
       // speechSynthesis is window-global — a word mid-utterance would
