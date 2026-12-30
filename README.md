@@ -4722,7 +4722,8 @@ next action.
    overall, see *Solid*): a student at 75 % rarely gets there, and five answers
    per word is when a perfect student would have. For a student who really is stuck, the answer is almost never
    more cards, so the line says to try Say It
-   on the same words (or Match it where the family has no Say It). Not inside a
+   on the same words (or Match it where the family has no Say It), but only
+   when the student doesn't already have that one on the list. Not inside a
    sequence: there the ways open one at a time in the site's order, so the line
    says only that they are stuck (*"Stuck on Red Words · List 1 — 20% solid after
    40 answers."*).

@@ -3487,6 +3487,13 @@
          A2.nextSteps(info([card({ hasSay:false, sayId:null })])).addId, "red-1-match");
       eq("a family with neither still says something",
          A2.nextSteps(info([card({ hasSay:false, sayId:null, hasMatch:false, matchId:null })])).rule, "stuck");
+      var say = { id:"red-1-say", title:"Red Words · List 1", mode:"say", family:"red", attempts:0, share:0, accuracy:null };
+      var plain = A2.nextSteps(info([card(), say]));
+      eq("a student who has Say it already is not told to try it", plain.addId + " | " + plain.text,
+         "undefined | Stuck on Red Words · List 1 — 20% solid after 40 answers.");
+      var mat = { id:"red-1-match", title:"Red Words · List 1", mode:"match", family:"red", attempts:0, share:0, accuracy:null };
+      eq("…nor Match it, where that is the advice and they have it",
+         A2.nextSteps(info([card({ hasSay:false, sayId:null }), mat])).addId, undefined);
       var inSeq = A2.nextSteps(info([card()], { plan: { finished: false, movedAt: 0 } }));
       eq("in a sequence, stuck is still said, with no advice the site's order would not let the teacher take",
          inSeq.rule + " | " + inSeq.text + " | " + inSeq.addId, "stuck | Stuck on Red Words · List 1 — 20% solid after 40 answers. | undefined");
