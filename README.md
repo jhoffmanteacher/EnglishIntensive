@@ -4884,6 +4884,11 @@ modes, the editor's boxes and the picker's grid are all presentation — `store.
 `firestore.rules` never see any of it. An empty array and a missing one
 mean the same thing now: nothing.
 
+A student's document has a second size limit besides its bytes: Firestore
+indexes every value inside `words` and `heard` unless told not to, and allows
+40,000 index entries per document, so those two fields are exempted in the
+console (`SETUP-FIREBASE.md`, step 5b).
+
 A teacher's test student (see *The test student*) is the same
 `assignments/{uid}` with `test: true`, on the teacher's *own* uid; its
 practice is the teacher's own `students/{uid}`.
