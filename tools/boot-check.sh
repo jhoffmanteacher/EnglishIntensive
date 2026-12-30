@@ -3,6 +3,7 @@
 # the ones that can be driven. tests.html covers the pure logic; this
 # covers what it structurally cannot — that start() builds its screens
 # against the real word lists and that clicking through doesn't throw.
+# Each load also checks contrast on both card colours (boot-contrast.js).
 #
 # One page load per engine on purpose: the engines share element ids
 # (each one owns its page) and leave timers running, so two in one
@@ -15,7 +16,7 @@ if [ -z "$CHROME" ]; then
   done
 fi
 PORT="${PORT:-8000}"
-GAMES="say say-red say-nonsense say-nonsense-keys say-nonsense-quiet nomic-say-nonsense nomic-control say-accept say-accept-not say-join say-red-island say-red-alike say-red-reveal say-ending-reveal say-back say-back-miss say-back-quiet say-noise say-quiet say-late say-net say-nomic say-skip say-skip-missed say-hear-help spell spell-multi spell-multi-right spell-blends spell-red spell-red-contraction cards cards-nonsense cards-listen cards-red-spell cards-red-spell-quiet cards-keys split split-end match match-say fluency fluency-revision fluency-skip fluency-net fluency-silent fluency-saved fluency-nonsense-quiet fluency-nomic blendit blendit-lights blendit-retry blendit-retry-fail blendit-nonsense blendit-nonsense-again nomic-blendit-nonsense blendit-nomic blendit-skip say-again-chunks say-again-chunks-all cards-comeback-chunks say-again-chunks-review cards-review-chunks blendit-again blendit-again-reveal"
+GAMES="say say-red say-nonsense say-nonsense-keys say-nonsense-quiet nomic-say-nonsense nomic-control say-accept say-accept-not say-join say-red-island say-red-alike say-red-reveal say-ending-reveal say-back say-back-miss say-back-quiet say-noise say-quiet say-late say-net say-nomic say-skip say-skip-missed say-hear-help spell spell-multi spell-multi-right spell-blends spell-red spell-red-contraction cards cards-heart-tap cards-nonsense cards-listen cards-red-spell cards-red-spell-quiet cards-keys split split-end match match-say fluency fluency-revision fluency-skip fluency-net fluency-silent fluency-saved fluency-nonsense-quiet fluency-nomic blendit blendit-lights blendit-retry blendit-retry-fail blendit-nonsense blendit-nonsense-again nomic-blendit-nonsense blendit-nomic blendit-skip say-again-chunks say-again-chunks-all cards-comeback-chunks say-again-chunks-review cards-review-chunks blendit-again blendit-again-reveal"
 fail=0
 for g in $GAMES; do
   out=$("$CHROME" --headless=new --disable-gpu --no-sandbox --enable-logging=stderr --v=1 \

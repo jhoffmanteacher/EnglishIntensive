@@ -721,14 +721,43 @@ jump. It reads only the derived cache and scrubs it to `[a-z- ]` before it
 touches `className`, because localStorage is hand-editable; the cache is
 disposable and `game-core.js` re-derives it from the real object on load.
 
+**Wide** has to name every place a word is read (`site.css`), because buttons
+take none of their parent's letter-spacing and some engines set their own.
+Match it's tiles stop at .08em ("Wednesday" broke in two at .10em). A split
+or a red word standing alone in a message line gets the body's .06em; inside
+`.word` it keeps the word's spacing. The missed-word chips take the full
+.10em: they are a wrapping row, not columns, and each is as wide as what is
+in it (`blend-game.css`).
+
 **lowercase** is the one switch that isn't blanket. Lowercasing "Mrs." makes
 a different word and lowercasing "Wednesday" makes a spelling error, so the
 engines mark any word carrying a capital and CSS leaves those alone. The
 four such words in the whole library — *Mr.*, *Mrs.*, *Tuesday*,
 *Wednesday* — are pinned by a test, so a new one can't slip in unnoticed.
 
-**Cream** reaches the card faces and the word and nothing else. A student who
-wants paper-coloured words is not asking for a beige teacher dashboard.
+**Cream** reaches the card faces, and the pop-up over them, and nothing else. A
+student who wants paper-coloured words is not asking for a beige teacher
+dashboard; the score tiles, the toolbar, Match it's tiles and One minute's grid
+stay dark too.
+
+It works by setting the colour tokens again on the card (`.wordcard`,
+`.flipface` and the Cards pop-up, in `site.css`), with dark inks that can be
+read on paper. So **anything new in a card takes its colours from tokens, never
+a hex**, and then needs no cream rule. It used to work the other way, a cream
+rule for each element by name: the four it named were right and everything
+else in the card stayed white, gold or pale green on cream.
+
+| token | for |
+|---|---|
+| `--ink`, `--muted` | text |
+| `--accent`, `--good`, `--bad` | coloured text, edges, and plain shapes with nothing on them (dots, gaps) |
+| `--accent-fill`, `--good-fill`, `--bad-fill` | a fill with dark letters or an icon on it (buttons, the mic, a sound that is playing). Cream leaves these bright |
+| `--panel`, `--panel2`, `--bg` | the card, a chip on it, a box you type in |
+| `--line`, `--edge` | a divider; the outline of something you type in or count (sound boxes, sound dots) |
+
+A card sets no `border-color` or `background` for cream: it already uses
+`--line` and `--panel`, and a cream rule for either outranks the green and red
+edges.
 
 ## Shared core
 
@@ -1336,7 +1365,7 @@ Three scripts in `tools/` run the checks headlessly, against a plain
 |---|---|
 | `tools/run-tests.sh` | `tests.html` in headless Chrome; prints the summary line |
 | `tools/check-pages.sh <pages…>` | loads each page and reports console errors and CSP violations |
-| `tools/boot-check.sh` | **starts every engine** against its real list and clicks a few steps through it |
+| `tools/boot-check.sh` | **starts every engine** against its real list, clicks a few steps through it, and checks the contrast of what it drew (below) |
 | `tools/listen-loop.mjs` | replays recogniser output through the engines that listen (not Nonsense Words' self-checked games) and counts false rejects and false accepts (below) |
 
 The last one exists for the gap the other two leave: `tests.html` covers
@@ -1344,6 +1373,17 @@ pure logic, and page loads stop at the sign-in wall, so an engine's `start()`
 never runs on a real page without an account. A listener bound to an element
 before the shell exists throws on the first card and passes both other
 checks — which happened once.
+
+**Contrast.** Every `boot-check.html` scenario also fails if something it draws
+is hard to read (`tools/boot-contrast.js`). After each change to the page, and
+once at the end, it takes each element in `#app` that holds text of its own, or
+is a box with something typed in it, and compares its colour with the
+backgrounds under it: 4.5:1, or 3:1 for large text. It does this with Cream on
+and with it off, whatever the scenario was about, and names the element, the
+two colours and which card colour failed. It reads colours only, so it does not
+see edges or dots, a state only a pointer makes (`:hover`), or a state no
+scenario reaches. Opacity is not counted and the end screen's stars are skipped.
+The page has CSS transitions off so a colour caught mid-fade is not reported.
 
 ### The closed loop
 

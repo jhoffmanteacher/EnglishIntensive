@@ -42,6 +42,14 @@
   --good:#3ddc97;
   --bad:#ff6b6b;
   --line:#31405c;
+  /* A fill with dark letters on it. These stay bright on the cream card,
+     where the three above turn dark enough to read as text. */
+  --accent-fill:#ffc94d;
+  --good-fill:#3ddc97;
+  --bad-fill:#ff6b6b;
+  /* The outline of something you type in or count (sound boxes, dots). The
+     same as --line on dark; on cream --line is too faint to find a box by. */
+  --edge:#31405c;
 }
 
 *{box-sizing:border-box}
@@ -68,26 +76,53 @@ body{
 html.view-lexend{--font:"Lexend","Verdana","Trebuchet MS",system-ui,sans-serif}
 html.view-atkinson{--font:"Atkinson Hyperlegible","Verdana","Trebuchet MS",system-ui,sans-serif}
 html.view-wide body{letter-spacing:.06em;word-spacing:.16em}
-html.view-wide .word{letter-spacing:.10em}
+/* The word wherever it is read. These set their own spacing or are buttons,
+   which take none of their parent's, so each is named. */
+html.view-wide .word,
+html.view-wide .chip,
+html.view-wide .revealword,
+html.view-wide .wgw{letter-spacing:.10em}
+/* Match it's tiles stop at .08em: at .10em "Wednesday" breaks in two in
+   Verdana. */
+html.view-wide button.tile{letter-spacing:.08em}
+/* A split or a red word standing alone in a message line sets its own
+   spacing too, and gets the body's. Inside .word it keeps the word's. */
+html.view-wide .chunkword,
+html.view-wide .parts .hword{letter-spacing:.06em}
+html.view-wide .word .chunkword{letter-spacing:inherit}
 html.view-lower .word:not(.has-cap),
 html.view-lower .tile:not(.has-cap),
 html.view-lower .chip:not(.has-cap){text-transform:lowercase}
-/* Cream reaches the card faces and the word, and nothing else — a
-   student who wants paper-coloured words is not asking for a beige
-   dashboard. */
+/* Cream reaches the card faces and the pop-up over them, and nothing
+   else — a student who wants paper-coloured words is not asking for a beige
+   dashboard. It works by setting the colour tokens again on the card, so
+   whatever is put in a card is readable with no cream rule of its own, as
+   long as it uses var(--ink) and friends and not a hex colour. No background
+   or border here: the cards already take --panel and --line, and a rule
+   here would beat the green, red and gold edges. --accent is a dark gold
+   and has to stay gold, not brown: the directions call it gold ("Watch the
+   gold letters"). */
 html.view-cream .wordcard,
 html.view-cream .flipface,
-html.view-cream .boxrow{
-  background:#fbf6e9;
-  border-color:#d8cfb4;
-  color:#1f1a12;
+html.view-cream .cardstage > .popup{
+  --panel:#fbf6e9; --panel2:#f1e9d3; --bg:#fff;
+  --ink:#1f1a12; --muted:#6b6350;
+  --accent:#8a5e00; --good:#0b6b43; --bad:#b3261e;
+  --line:#d8cfb4; --edge:#8d8262;
 }
-html.view-cream .wordcard .word,
-html.view-cream .flipface .word{color:#1f1a12}
-html.view-cream .wordcard .hint,
-html.view-cream .flipface .hint,
-html.view-cream .flipface .facehint,
-html.view-cream .miclabel{color:#6b6350}
+/* Inherited text is still body's pale ink until the card asks again. */
+html.view-cream .wordcard,
+html.view-cream .flipface{color:var(--ink)}
+/* The Cards pop-up rises off the card onto the dark page, so it takes its
+   own paper with it — only while it is showing. */
+html.view-cream .cardstage > .popup.go{background:var(--panel);padding:2px 16px;border-radius:99px}
+/* A dark shadow or a gold glow is a smudge on paper, and a gold tint can't
+   be seen there at all. A gap that is placed or marked keeps its colour. */
+html.view-cream .wordcard .popup.big,
+html.view-cream .cardstage > .popup.big,
+html.view-cream .dx,
+html.view-cream .tapbit.dx{text-shadow:none}
+html.view-cream .gap:not(.on):not(.want):not(.miss):hover{background:rgba(138,94,0,.28)}
 
 /* ---- tap-to-hear (GameCore) ----
    The pieces of a revealed word, each one pressable. They have to look
@@ -96,12 +131,16 @@ html.view-cream .miclabel{color:#6b6350}
    the word. */
 .tapword{display:inline-flex;align-items:baseline;flex-wrap:wrap;justify-content:center}
 .tapbit{
-  font:inherit;color:inherit;background:transparent;border:none;
-  padding:0 .04em;border-radius:10px;cursor:pointer;line-height:inherit;
+  font:inherit;letter-spacing:inherit;color:inherit;background:transparent;border:none;
+  /* The margin takes back the padding's width, and the spacing is the
+     word's own, so a word does not grow when it becomes tappable. */
+  padding:0 .04em;margin:0 -.04em;border-radius:10px;cursor:pointer;line-height:inherit;
   transition:background .12s ease, color .12s ease;
 }
 .tapbit:hover{background:rgba(255,201,77,.16);color:var(--accent)}
-.tapbit.playing{background:var(--accent);color:#1a1206}
+.tapbit.playing{background:var(--accent-fill);color:#1a1206}
+/* A red letter in it would be red on gold. It keeps its underline. */
+.tapbit.playing .heart{color:inherit}
 .tapsep{color:var(--muted);font-weight:400;margin:0 .02em}
 .taphint{color:var(--muted);font-size:14px;margin-top:8px}
 
@@ -123,14 +162,14 @@ html.view-cream .miclabel{color:#6b6350}
   padding:7px 14px;border-radius:10px;
 }
 .rvopt:hover{border-color:var(--accent)}
-.rvopt[aria-pressed="true"]{background:var(--accent);color:#1a1206;border-color:var(--accent)}
+.rvopt[aria-pressed="true"]{background:var(--accent-fill);color:#1a1206;border-color:var(--accent)}
 /* Each page sets its own body layout (display, padding) — the games centre
    a single card, the home page scrolls a grid. */
 
 /* ---- buttons ---- */
 button{font-family:inherit;cursor:pointer;border:none}
 .btn{
-  background:var(--accent);color:#1a1206;font-weight:700;
+  background:var(--accent-fill);color:#1a1206;font-weight:700;
   font-size:20px;padding:16px 30px;border-radius:16px;
   transition:transform .12s, filter .12s;
 }
@@ -233,7 +272,7 @@ html.ei-locked{overflow:hidden}
   width:28px;height:28px;border-radius:50%;display:block;object-fit:cover;
 }
 .ei-chip .ei-chip-init{
-  background:var(--accent);color:#1a1206;font-weight:800;
+  background:var(--accent-fill);color:#1a1206;font-weight:800;
   display:flex;align-items:center;justify-content:center;font-size:14px;
 }
 .ei-chip-name{font-weight:700;max-width:9ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

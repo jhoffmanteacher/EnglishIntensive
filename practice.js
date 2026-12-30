@@ -612,7 +612,7 @@ window.EIPractice = (function(){
     "padding:6px 12px;font-size:13px;line-height:1.3;background:var(--panel);color:var(--ink);",
     "border-bottom:2px solid var(--accent)}",
     "#ei-testbar button{font:inherit;font-weight:700;cursor:pointer;border-radius:999px;padding:4px 12px;",
-    "border:0;background:var(--accent);color:#111827;white-space:nowrap}",
+    "border:0;background:var(--accent-fill);color:#111827;white-space:nowrap}",
     "#ei-testbar button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}",
     // The games' fixed Home link and account chip sit at top:14px; move them under the strip.
     "body.ei-testing .home,body.ei-testing .ei-chip{top:calc(14px + var(--ei-strip-h,0px))}"
