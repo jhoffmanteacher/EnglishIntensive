@@ -184,6 +184,67 @@
         });
       } };
   }
+  /* Split it on two known words, shuffle off: fan·tas·tic (splits after
+     letters 3 and 6) and then nap·kin (after 3). `steps` starts on the
+     first, with nothing checked. */
+  function splitRound(steps){
+    return { engine: "CardGame", list: "multi-1-split",
+      cfg: function(c){
+        c.words = ["fan·tas·tic", "nap·kin"];
+        recordInto(c);
+        window.__said = [];
+        if(window.speechSynthesis){ window.speechSynthesis.speak = function(u){ window.__said.push(String(u.text)); }; }
+      },
+      drive: function(q, click, wait){
+        if(!window.speechSynthesis) throw new Error("no speechSynthesis here, so this checked nothing");
+        if(q("#shufLbl").textContent !== "Off") click(q("#btnShuffle"));
+        click(q("#btnStart"));
+        return steps(q, click, wait);
+      } };
+  }
+  // A split after letter 1 (wrong) and after 3 (right), checked: on either
+  // word one gap goes red, and on fan·tas·tic one was missed as well.
+  function missSplit(q, click){
+    click(q('#uiWord [data-gap="1"]'));
+    click(q('#uiWord [data-gap="3"]'));
+    click(q("#btnFlip"));
+  }
+  function splitHeld(steps){
+    return splitRound(function(q, click, wait){
+      missSplit(q, click);
+      return steps(q, click, wait);
+    });
+  }
+  function turned(q){ return q("#flipCard").classList.contains("flipped"); }
+  function said(){ return window.__said.join(" | "); }
+  function redEdge(el){
+    var probe = el.appendChild(document.createElement("i"));
+    probe.style.color = "var(--bad)";
+    var red = getComputedStyle(probe).color;
+    el.removeChild(probe);
+    return getComputedStyle(el).borderTopColor === red;
+  }
+  // Where the card and what is under it sit, to see that nothing moved.
+  function rows(q){
+    var top = q("#s-play").getBoundingClientRect().top;
+    return ["#cardStage", "#rateRow", "#uiKeyhint", "#btnQuit"].map(function(sel){
+      var r = q(sel).getBoundingClientRect();
+      return sel + " " + Math.round(r.top - top) + "+" + Math.round(r.height);
+    }).join(", ");
+  }
+  // A card nothing has been done to yet: nothing carried over from a miss.
+  function cleanCard(q, count){
+    var cls = q("#flipCard").className;
+    must(q("#s-play").classList.contains("on"), "the round isn't on screen");
+    must(q("#uiCount").textContent === count, "the card is " + q("#uiCount").textContent + ", not " + count);
+    must(cls === "flip", "the card isn't fresh: " + cls);
+    must(!q("#uiWord").querySelector(".want, .miss, .on, .gap:disabled"), "the last card's marks stayed");
+    must(q("#uiFrontNote").textContent === "Then check the split.", "the front says: " + q("#uiFrontNote").textContent);
+    must(q("#btnFlip").style.display !== "none" && getComputedStyle(q("#btnFlip")).visibility === "visible", "no Check button");
+    must(q("#btnHear").style.display === "none", "Hear it again is showing before the turn");
+    must(/Click between the letters/.test(q("#uiKeyhint").textContent), "the hint says: " + q("#uiKeyhint").textContent);
+  }
+
   /* Blend it with sounds that finish at once, so a round's pauses are its
      own timers and nothing else. `play` is one game's moves on a one-word
      round (w); it ends with End practice and Practice again onto two words, and
@@ -294,6 +355,72 @@
           return then(q, window.FakeSR.last, wait);
         });
       } };
+  }
+
+  /* The word recordings (audio/words/) and the sound clips, stood in one
+     level BELOW the players: game-core.js's own two players run, so the
+     one speaker they share, the delay before a word and its cancel are the
+     site's, and only the two manifests and the Audio element are faked.
+     __heard gets every clip that starts ("w:vab" a word, "ph:AE" a sound),
+     __cut every one paused part way, __made every one fetched. A word lasts
+     opts.wordMs, a sound 10 ms. These cases run with a longer virtual-time
+     budget (boot-check.sh), since the engines' own gaps between sounds are
+     real here. */
+  function soundsStandIn(opts){
+    opts = opts || {};
+    window.__heard = []; window.__cut = []; window.__made = []; window.__said = [];
+    var WL = window.WordLists, C = window.GameCore, words = WL.wordsOf("nonsense"), tokens = {};
+    words.forEach(function(w){ C.expandPhonemes(C.phonemes(w)).forEach(function(t){ tokens[t] = true; }); });
+    var realFetch = window.fetch.bind(window);
+    function answer(body){ return Promise.resolve({ ok: true, json: function(){ return Promise.resolve(body); } }); }
+    var none = Promise.resolve({ ok: false });
+    window.fetch = function(url, o){
+      if(url === "audio/words/manifest.json") return opts.noWords ? none : answer({ version: 1, format: "mp3", words: words });
+      if(url === "audio/ph/manifest.json") return opts.noSounds ? none : answer({ format: "mp3", tokens: Object.keys(tokens) });
+      return realFetch(url, o);
+    };
+    window.Audio = function(src){
+      var name = String(src).replace(/^audio\/(words|ph)\/(.*)\.mp3$/, function(m, dir, n){ return (dir === "words" ? "w:" : "ph:") + n; });
+      var a = { currentTime: 0, onended: null, onerror: null }, t = null;
+      window.__made.push(name);
+      a.play = function(){
+        clearTimeout(t);
+        window.__heard.push(name);
+        t = setTimeout(function(){ t = null; if(a.onended) a.onended(); }, name.charAt(0) === "w" ? (opts.wordMs || 40) : 10);
+        return Promise.resolve();
+      };
+      a.pause = function(){ if(t){ clearTimeout(t); t = null; window.__cut.push(name); } };
+      return a;
+    };
+    // The synthesiser must never be handed one of these words.
+    if(window.speechSynthesis) window.speechSynthesis.speak = function(u){ window.__said.push(String(u.text)); };
+  }
+  // Every word recording that has started, in order.
+  function words(){ return window.__heard.filter(function(x){ return x.charAt(0) === "w"; }).join(" "); }
+  function cuts(){ return window.__cut.join(" "); }
+  function silentSynth(){
+    must(!!window.speechSynthesis, "no speechSynthesis here, so this checked nothing");
+    must(!window.__said.length, "the synthesiser was given something to say: " + JSON.stringify(window.__said));
+  }
+  function shown(q, sel){ return q(sel).style.display !== "none"; }
+
+  /* One case on the Nonsense list with the stand-ins above. `words` is the
+     round (in this order, shuffle off), `again` what Practice again draws. */
+  function wordCase(engine, list, round, opts, drive){
+    return { engine: engine, list: list, fake: true,
+      cfg: function(c){
+        c.words = round.slice();
+        c.nextRound = function(){ return (opts.again || round).slice(); };
+        soundsStandIn(opts); recordTimed(c);
+        try{ localStorage.setItem("blendShuffle", "0"); localStorage.setItem("cardShuffle", "0"); }catch(e){}
+      },
+      drive: drive };
+  }
+  // Say it: Start, and a moment for the manifests to answer.
+  function sayStart(q, click, wait){
+    if(q("#shufLbl").textContent !== "Off") click(q("#btnShuffle"));
+    click(q("#btnStart"));
+    return wait(60);
   }
 
   var GAMES = {
@@ -1064,9 +1191,11 @@
                       }
                       if(!gap.classList.contains("on")) throw new Error("the click didn't place a split");
                       gap.dispatchEvent(new KeyboardEvent("keydown", { key:"Enter", bubbles:true, cancelable:true }));
-                      if(q("#flipCard").className.indexOf("flipped") === -1){
+                      // A split after one letter is never right: checked and held, the split still there.
+                      if(!q("#flipCard").classList.contains("held")){
                         throw new Error("Enter from a gap didn't check the split");
                       }
+                      if(!gap.classList.contains("miss")) throw new Error("Enter from the gap took its split away first");
                     } },
     /* Split it has no flip, no "on sight" and no clock: its front says
        to check the split, and its end screen counts splits and has no
@@ -1077,11 +1206,146 @@
                       click(q("#btnStart"));
                       must(q("#uiFrontNote").textContent === "Then check the split.", "the front says: " + q("#uiFrontNote").textContent);
                       click(q("#btnFlip"));
-                      key("Enter");
-                      must(q("#s-end").classList.contains("on"), "the round didn't end");
-                      must(/^You split [01] of 1 words right \((0|100)%\)\.$/.test(q("#uiSummary").textContent), "the summary is " + q("#uiSummary").textContent);
-                      must(q("#uiFFast").parentNode.style.display === "none", "Split it showed a Fast count");
+                      return wait(600).then(function(){
+                        key("Enter");               // turns the missed card
+                        return wait(600);
+                      }).then(function(){
+                        key("Enter");               // next, and the round was one word
+                        must(q("#s-end").classList.contains("on"), "the round didn't end");
+                        must(/^You split [01] of 1 words right \((0|100)%\)\.$/.test(q("#uiSummary").textContent), "the summary is " + q("#uiSummary").textContent);
+                        must(q("#uiFFast").parentNode.style.display === "none", "Split it showed a Fast count");
+                      });
                     } },
+    /* A missed split is scored and reported at once, but the card stays
+       face up for 2 s with the right split marked over the student's own,
+       and only then turns and reads it. It used to turn in the same
+       instant, so nobody saw the marks. */
+    "split-hold": splitRound(function(q, click, wait){
+      var front = q("#flipCard .flipface.front"), before = rows(q);
+      must(!redEdge(front), "the edge is red before the check");
+      missSplit(q, click);
+      function heldUp(){
+        must(!turned(q), "the card turned instead of showing the marks");
+        must(q("#flipBack").getAttribute("aria-hidden") === "true", "the back isn't hidden while the front shows");
+        must(q('#uiWord [data-gap="1"]').classList.contains("miss"), "the wrong split isn't red");
+        must(q('#uiWord [data-gap="3"]').classList.contains("want") &&
+             q('#uiWord [data-gap="6"]').classList.contains("want"), "the right split isn't gold");
+        must(redEdge(front), "no red edge on the front");
+        must(q("#uiFrontNote").textContent === "The gold lines show the split.", "the front says: " + q("#uiFrontNote").textContent);
+        must(getComputedStyle(q("#btnFlip")).visibility === "hidden", "Check the split is still showing");
+        must(q("#uiKeyhint").innerHTML === "Press <kbd>Enter</kbd> to turn the card.", "the hint says: " + q("#uiKeyhint").innerHTML);
+        must(q("#btnHear").style.display === "none", "Hear it again is showing before the turn");
+        must(said() === "", "the split was read before the turn: " + said());
+        must(JSON.stringify(window.__results) === '[["fantastic",false]]', "reported " + JSON.stringify(window.__results));
+      }
+      heldUp();
+      must(rows(q) === before, "the page moved on the check: " + before + " became " + rows(q));
+      document.documentElement.classList.add("view-cream");
+      var cream = redEdge(front);
+      document.documentElement.classList.remove("view-cream");
+      must(cream, "no red edge on the cream card");
+      key("Enter"); key(" "); click(q("#flipCard"));      // all too soon: a double press
+      heldUp();
+      return wait(1800).then(function(){
+        heldUp();
+        return wait(400);
+      }).then(function(){
+        must(turned(q), "the card never turned");
+        must(said() === "fan, tas, tic | fantastic", "the turn said: " + said());
+        must(q("#btnHear").style.display !== "none", "no Hear it again after the turn");
+        must(/for the next word/.test(q("#uiKeyhint").textContent), "the hint says: " + q("#uiKeyhint").textContent);
+        must(window.__results.length === 1, "reported again at the turn: " + JSON.stringify(window.__results));
+      });
+    }),
+    // A press turns it early, a double press goes no further, and the next
+    // word comes 2.6 s after the turn.
+    "split-hold-press": splitHeld(function(q, click, wait){
+      return wait(700).then(function(){
+        must(!turned(q), "the card turned before any press");
+        key("Enter");
+        must(turned(q), "Enter didn't turn the held card");
+        must(said() === "fan, tas, tic | fantastic", "the turn said: " + said());
+        key("Enter");
+        must(q("#uiCount").textContent === "1/2", "a double press went past the card it had just turned");
+        return wait(2400);
+      }).then(function(){
+        must(q("#uiCount").textContent === "1/2", "the next word came less than 2.6 s after the turn");
+        return wait(400);
+      }).then(function(){
+        cleanCard(q, "2/2");
+        must(window.__said.length === 2, "read again: " + said());
+        must(window.__results.length === 1, "reported again: " + JSON.stringify(window.__results));
+      });
+    }),
+    // Skip while held goes straight on, and the old card's turn never comes.
+    // Then a click on the next held card turns it early, as Space does.
+    "split-hold-skip": splitHeld(function(q, click, wait){
+      click(q("#btnSkip"));
+      cleanCard(q, "2/2");
+      must(window.__results.length === 1, "Skip reported the checked card again: " + JSON.stringify(window.__results));
+      return wait(2300).then(function(){
+        cleanCard(q, "2/2");
+        must(said() === "", "the skipped card was read out: " + said());
+        missSplit(q, click);
+        return wait(700);
+      }).then(function(){
+        must(!turned(q), "the second miss didn't hold");
+        click(q("#flipCard"));
+        must(turned(q), "a click on the held card didn't turn it");
+        must(said() === "nap, kin | napkin", "the turn said: " + said());
+      });
+    }),
+    "split-hold-space": splitHeld(function(q, click, wait){
+      return wait(700).then(function(){
+        key(" ");
+        must(turned(q), "Space didn't turn the held card");
+      });
+    }),
+    // End practice while held: the end screen stays, silent.
+    "split-hold-quit": splitHeld(function(q, click, wait){
+      click(q("#btnQuit"));
+      must(q("#s-end").classList.contains("on"), "End practice didn't end the round");
+      must(q("#uiSummary").textContent === "You split 0 of 1 words right (0%).", "the summary is " + q("#uiSummary").textContent);
+      return wait(2300).then(function(){
+        must(q("#s-end").classList.contains("on") && !q("#s-play").classList.contains("on"), "the end screen didn't stay");
+        must(said() === "", "a word was read on the end screen: " + said());
+        must(!turned(q), "the card turned behind the end screen");
+        must(window.__results.length === 1, "reported again: " + JSON.stringify(window.__results));
+        must(window.__finished && window.__finished.total === 1, "the round was " + JSON.stringify(window.__finished));
+      });
+    }),
+    // …and a new round started inside the hold is left alone.
+    "split-hold-again": splitHeld(function(q, click, wait){
+      click(q("#btnQuit"));
+      click(q("#btnAgain"));
+      cleanCard(q, "1/2");
+      return wait(2300).then(function(){
+        cleanCard(q, "1/2");
+        must(said() === "", "the old round's word was read: " + said());
+      });
+    }),
+    // Home while held: a slow next page must not get the turn or the voice.
+    // If the page stays after all, a press still turns the card.
+    "split-hold-leave": splitHeld(function(q, click, wait){
+      window.dispatchEvent(new Event("beforeunload"));
+      return wait(2300).then(function(){
+        must(!turned(q) && said() === "", "the card turned while the page was going away: " + said());
+        key("Enter");
+        must(turned(q), "the card was left stuck");
+      });
+    }),
+    // A right split turns at once, as it always has.
+    "split-right": splitRound(function(q, click, wait){
+      click(q('#uiWord [data-gap="3"]'));
+      click(q('#uiWord [data-gap="6"]'));
+      click(q("#btnFlip"));
+      must(turned(q) && q("#flipCard").classList.contains("rated-yes"), "a right split didn't turn at once: " + q("#flipCard").className);
+      must(!q("#flipCard").classList.contains("held"), "a right split was held");
+      must(said() === "fan, tas, tic | fantastic", "the check said: " + said());
+      must(q("#btnHear").style.display !== "none", "no Hear it again");
+      must(JSON.stringify(window.__results) === '[["fantastic",true]]', "reported " + JSON.stringify(window.__results));
+      return wait(1900).then(function(){ cleanCard(q, "2/2"); });
+    }),
     "match":      { engine: "MatchGame",   list: "oi-oy-1-match", drive: function(q, click){
                       click(q("#btnStart"));
                       click(q(".tile"));
@@ -1616,6 +1880,494 @@
         window.FakeSR.last.emit(0, "zzz", true);
         must(/The word was/.test(q("#uiHint").textContent), "no reveal after two misses");
         click(q("#btnQuit"));
+      });
+    }),
+
+    /* ---- the Nonsense words said from recordings (2026-12-30) ----
+       Never before the student has tried the word, always after, and never
+       on any card but its own. Each of the three activities: the order of
+       things, what cuts a word off, and no manifest at all. */
+    "say-word": wordCase("BlendGame", "nonsense", ["rup", "sug"], { wordMs: 400 }, function(q, click, wait){
+      var steps = q("#s-start .steps").textContent;
+      must(/headphones/.test(steps) && /Check to hear the word/.test(steps), "the steps read: " + steps);
+      return sayStart(q, click, wait).then(function(){
+        must(window.__made.indexOf("w:rup") !== -1, "the word's clip wasn't fetched when the card came up");
+        must(!shown(q, "#btnWord"), "Hear it again is offered before Check");
+        key("h"); key("H");
+        return wait(300);
+      }).then(function(){
+        must(words() === "", "the word was heard before Check: " + words());
+        click(q("#btnCheck"));
+        must(words() === "", "Check said the word before its sounds: " + words());
+        must(shown(q, "#btnWord") && shown(q, "#btnGot"), "no Hear it again, or no ratings, after Check");
+        return until(function(){ return words() !== ""; }, 3000, "the word was never said after Check");
+      }).then(function(){
+        must(window.__heard.join(" ") === "ph:R ph:UH ph:P w:rup", "Check played " + window.__heard.join(" "));
+        Array.prototype.forEach.call(document.querySelectorAll("#uiWord .tapbit"), function(b){
+          b.style.transition = "none";        // no frames to fade over here
+          must(getComputedStyle(b).backgroundColor !== "rgba(0, 0, 0, 0)", "a letter isn't lit while the word plays: " + b.textContent);
+          b.style.transition = "";
+        });
+        return wait(500);
+      }).then(function(){
+        must(!q("#uiWord .tapword").classList.contains("saying"), "the letters stayed lit");
+        click(q("#btnWord"));
+        return wait(60);
+      }).then(function(){
+        key("h");
+        return wait(60);
+      }).then(function(){
+        must(words() === "w:rup w:rup w:rup", "Hear it again and H gave: " + words());
+        // A tapped sound, then the whole word.
+        window.__heard.length = 0;
+        q("#uiWord .tapbit").click();
+        return wait(500);
+      }).then(function(){
+        must(window.__heard.join(" ") === "ph:R w:rup", "a tapped sound gave " + window.__heard.join(" "));
+        silentSynth();
+      });
+    }),
+
+    // No sound clips: just the word, after the beep. Not yet says it again.
+    "say-word-notyet": wordCase("BlendGame", "nonsense", ["rup", "sug"], { noSounds: true }, function(q, click, wait){
+      return sayStart(q, click, wait).then(function(){
+        click(q("#btnCheck"));
+        return wait(150);
+      }).then(function(){
+        must(words() === "", "the word started on top of the Check beep");
+        return wait(250);
+      }).then(function(){
+        must(words() === "w:rup", "Check without sound clips said: " + words());
+        click(q("#btnMiss"));
+        must(words() === "w:rup", "Not yet said the word on top of its beep");
+        return wait(250);
+      }).then(function(){
+        must(words() === "w:rup", "the word started before the beep was over");
+        return wait(200);
+      }).then(function(){
+        must(words() === "w:rup w:rup", "Not yet didn't say the word once more: " + words());
+        return wait(1350);                  // 1.8 s after Not yet
+      }).then(function(){
+        must(q("#uiCount").textContent === "1/2", "the card left before the student could say the word back");
+        return wait(900);                   // 2.7 s
+      }).then(function(){
+        must(q("#uiCount").textContent === "2/2", "the next card never came: " + q("#uiCount").textContent);
+        must(!shown(q, "#btnWord"), "Hear it again is showing on an unchecked card");
+        must(window.__made.indexOf("w:sug") !== -1, "the next word's clip wasn't fetched with its card");
+        return wait(400);
+      }).then(function(){
+        must(words() === "w:rup w:rup", "something was said on the new card before Check: " + words());
+        click(q("#btnCheck"));
+        return wait(400);
+      }).then(function(){
+        must(words() === "w:rup w:rup w:sug", "the second word said: " + words());
+        silentSynth();
+      });
+    }),
+
+    /* Skip, a rating, End practice and Practice again, each while the word
+       is waiting out its delay or part way through. */
+    "say-word-cancel": wordCase("BlendGame", "nonsense", ["rup", "sug", "vab", "pab"], { noSounds: true, wordMs: 1500, again: ["rup", "sug"] }, function(q, click, wait){
+      return sayStart(q, click, wait).then(function(){
+        click(q("#btnCheck")); click(q("#btnSkip"));      // inside the delay
+        return wait(400);
+      }).then(function(){
+        must(words() === "", "a skipped card's word was said on the next: " + words());
+        click(q("#btnCheck"));
+        return wait(400);
+      }).then(function(){
+        must(words() === "w:sug", "the second word said: " + words());
+        click(q("#btnSkip"));                               // part way through
+        must(cuts() === "w:sug", "Skip didn't stop the word: " + cuts());
+        return wait(400);
+      }).then(function(){
+        window.__cut.length = 0;
+        click(q("#btnCheck"));
+        return wait(400);
+      }).then(function(){
+        click(q("#btnGot"));                                // rating cuts it off
+        must(cuts() === "w:vab", "Got it didn't stop the word: " + cuts());
+        window.__heard.length = 0;
+        return wait(1100);
+      }).then(function(){
+        must(q("#uiCount").textContent === "4/4" && words() === "", "after Got it: " + q("#uiCount").textContent + ", said " + words());
+        click(q("#btnCheck")); click(q("#btnMiss")); click(q("#btnQuit"));
+        return wait(500);
+      }).then(function(){
+        must(words() === "", "a word was said on the end screen: " + words());
+        click(q("#btnAgain"));
+        return wait(500);
+      }).then(function(){
+        must(words() === "", "Practice again said a word before any try: " + words());
+        click(q("#btnCheck"));
+        return wait(400);
+      }).then(function(){
+        window.__cut.length = 0;
+        click(q("#btnQuit"));
+        must(cuts() === "w:rup", "End practice didn't stop the word: " + cuts());
+        silentSynth();
+      });
+    }),
+
+    /* End practice part way through the sounds, then Practice again onto the
+       SAME word at the same place: the old card's chain must not carry on
+       into the new one. And a tapped sound's word must not follow the card. */
+    "say-word-again": wordCase("BlendGame", "nonsense", ["rup"], { again: ["rup", "sug"] }, function(q, click, wait){
+      var before;
+      return sayStart(q, click, wait).then(function(){
+        click(q("#btnCheck"));
+        return wait(200);
+      }).then(function(){
+        click(q("#btnQuit")); click(q("#btnAgain"));
+        before = window.__heard.join(" ");
+        return wait(2500);
+      }).then(function(){
+        must(window.__heard.join(" ") === before, "the old card's sounds or word carried on: " + window.__heard.join(" "));
+        click(q("#btnCheck"));
+        return until(function(){ return words() === "w:rup"; }, 3000, "the word was never said after Check");
+      }).then(function(){
+        return wait(100);
+      }).then(function(){
+        q("#uiWord .tapbit").click();
+        return wait(300);                   // the sound is over, its word not yet
+      }).then(function(){
+        must(words() === "w:rup", "too late to test: the tapped sound's word has started");
+        click(q("#btnSkip"));
+        return wait(800);
+      }).then(function(){
+        must(words() === "w:rup", "a tapped sound's word followed onto the next card: " + words());
+        silentSynth();
+      });
+    }),
+
+    // No word manifest: as before, and no button.
+    "say-word-missing": wordCase("BlendGame", "nonsense", ["rup", "sug"], { noWords: true }, function(q, click, wait){
+      return sayStart(q, click, wait).then(function(){
+        click(q("#btnCheck"));
+        return wait(1800);
+      }).then(function(){
+        must(window.__heard.join(" ") === "ph:R ph:UH ph:P", "without recordings Check played " + window.__heard.join(" "));
+        must(!shown(q, "#btnWord"), "Hear it again is offered with no recordings");
+        key("h");
+        q("#uiWord .tapbit").click();
+        return wait(500);
+      }).then(function(){
+        must(words() === "", "a word was said with no manifest: " + words());
+        click(q("#btnMiss"));
+        return wait(1500);
+      }).then(function(){
+        must(q("#uiCount").textContent === "1/2", "Not yet moved on early");
+        return wait(200);
+      }).then(function(){
+        must(q("#uiCount").textContent === "2/2", "without recordings Not yet should move on at 1.6 s");
+        silentSynth();
+      });
+    }),
+
+    // ---- the cards ----
+    "cards-word": wordCase("CardGame", "nonsense-1-cards", ["rup", "sug"], {}, function(q, click, wait){
+      must(/You hear the word when you flip the card/.test(q("#s-start .note").textContent), "the note reads: " + q("#s-start .note").textContent);
+      return wait(60).then(function(){
+        click(q("#btnStart"));
+        must(window.__made.indexOf("w:rup") !== -1, "the word's clip wasn't fetched when the card came up");
+        must(!shown(q, "#btnHear"), "Hear it again is offered before the flip");
+        key("h"); key("H"); click(q("#btnHear"));
+        return wait(400);
+      }).then(function(){
+        must(words() === "", "the word was heard before the flip: " + words());
+        click(q("#btnFlip"));
+        return wait(150);
+      }).then(function(){
+        must(words() === "", "the word started on top of the flip's beep");
+        return wait(200);
+      }).then(function(){
+        must(words() === "w:rup", "the flip said: " + words());
+        must(shown(q, "#btnHear"), "no Hear it again after the flip");
+        click(q("#btnHear"));
+        return wait(60);
+      }).then(function(){
+        key("h");
+        return wait(60);
+      }).then(function(){
+        must(words() === "w:rup w:rup w:rup", "Hear it again and H gave: " + words());
+        window.__heard.length = 0;
+        q("#uiWordBack .tapbit").click();
+        return wait(500);
+      }).then(function(){
+        must(window.__heard.join(" ") === "ph:R w:rup", "a tapped sound gave " + window.__heard.join(" "));
+        click(q("#btnMiss"));
+        must(words() === "w:rup", "Not yet said the word on top of its beep");
+        return wait(250);
+      }).then(function(){
+        must(words() === "w:rup", "the word started before the beep was over");
+        return wait(200);
+      }).then(function(){
+        must(words() === "w:rup w:rup", "Not yet didn't say the word once more: " + words());
+        return wait(600);
+      }).then(function(){
+        click(q("#btnNext"));
+        must(q("#uiCount").textContent === "2/2", "Next didn't go on");
+        must(!shown(q, "#btnHear"), "Hear it again is showing on an unflipped card");
+        return wait(500);
+      }).then(function(){
+        must(words() === "w:rup w:rup", "something was said on the new card before the flip: " + words());
+        click(q("#btnFlip"));
+        return wait(400);
+      }).then(function(){
+        must(words() === "w:rup w:rup w:sug", "the second word said: " + words());
+        silentSynth();
+      });
+    }),
+
+    "cards-word-cancel": wordCase("CardGame", "nonsense-1-cards", ["rup", "sug", "vab", "pab", "baz"], { wordMs: 1500, again: ["rup", "sug"] }, function(q, click, wait){
+      click(q("#btnStart"));
+      return wait(60).then(function(){
+        click(q("#btnFlip")); click(q("#btnSkip"));        // inside the delay
+        return wait(400);
+      }).then(function(){
+        must(words() === "", "a skipped card's word was said on the next: " + words());
+        click(q("#btnFlip"));
+        return wait(400);
+      }).then(function(){
+        click(q("#btnSkip"));                               // part way through
+        must(cuts() === "w:sug", "Skip didn't stop the word: " + cuts());
+        window.__cut.length = 0;
+        click(q("#btnFlip"));
+        return wait(400);
+      }).then(function(){
+        click(q("#btnGot"));                                // same card for 0.9 s more
+        return wait(1000);
+      }).then(function(){
+        must(q("#uiCount").textContent === "4/5" && cuts() === "w:vab", "the next card didn't stop the word: " + cuts());
+        window.__heard.length = 0;
+        click(q("#btnFlip")); click(q("#btnMiss")); click(q("#btnQuit"));
+        return wait(600);
+      }).then(function(){
+        must(words() === "", "a word was said on the end screen: " + words());
+        click(q("#btnAgain"));
+        return wait(600);
+      }).then(function(){
+        must(words() === "", "Practice again said a word before any flip: " + words());
+        click(q("#btnFlip"));
+        return wait(400);
+      }).then(function(){
+        window.__cut.length = 0;
+        click(q("#btnQuit"));
+        must(cuts() === "w:rup", "End practice didn't stop the word: " + cuts());
+        click(q("#btnAgain"));
+        click(q("#btnFlip"));
+        return wait(400);
+      }).then(function(){
+        window.__heard.length = 0;
+        q("#uiWordBack .tapbit").click();
+        return wait(300);                   // the sound is over, its word not yet
+      }).then(function(){
+        must(words() === "", "too late to test: the tapped sound's word has started");
+        click(q("#btnSkip"));
+        return wait(800);
+      }).then(function(){
+        must(words() === "", "a tapped sound's word followed onto the next card: " + words());
+        silentSynth();
+      });
+    }),
+
+    // The speed round moves on by itself after Not yet: with a recording,
+    // late enough to hear it and say it back.
+    "cards-word-speed": wordCase("CardGame", "nonsense-1-cards", ["rup", "sug"], {}, function(q, click, wait){
+      click(q("#btnSpeed"));
+      return wait(60).then(function(){
+        click(q("#btnFlip")); click(q("#btnMiss"));
+        return wait(1800);
+      }).then(function(){
+        must(q("#uiCount").textContent === "1/8", "the card left before the student could say the word back: " + q("#uiCount").textContent);
+        must(/^w:[a-z]+$/.test(words()), "Not yet said: " + words());
+        return wait(900);
+      }).then(function(){
+        must(q("#uiCount").textContent === "2/8", "the next card never came: " + q("#uiCount").textContent);
+      });
+    }),
+
+    "cards-word-missing": wordCase("CardGame", "nonsense-1-cards", ["rup", "sug"], { noWords: true }, function(q, click, wait){
+      click(q("#btnStart"));
+      return wait(60).then(function(){
+        click(q("#btnFlip"));
+        return wait(500);
+      }).then(function(){
+        must(!shown(q, "#btnHear"), "Hear it again is offered with no recordings");
+        key("h");
+        click(q("#btnMiss"));
+        return wait(600);
+      }).then(function(){
+        must(words() === "", "a word was said with no manifest: " + words());
+        click(q("#btnNext"));
+        must(q("#uiCount").textContent === "2/2", "the cards didn't go on");
+        silentSynth();
+      });
+    }),
+
+    // ---- Blend it ----
+    "blendit-word": wordCase("BlendItGame", "nonsense-1-blendit", ["rup", "sug"], { wordMs: 300 }, function(q, click, wait){
+      var w;
+      function ready(){ return !q("#btnCheck").disabled && shown(q, "#btnCheck"); }
+      must(/Check to hear the word/.test(q("#s-start .steps").textContent), "the steps read: " + q("#s-start .steps").textContent);
+      return until(function(){ return !q("#btnStart").disabled; }, 500, "Start never came on").then(function(){
+        click(q("#btnStart"));
+        return until(ready, 5000, "Check never came on");
+      }).then(function(){
+        must(!shown(q, "#btnWord"), "Hear it again is offered before Check");
+        click(q("#btnHear")); key("h");                    // Sounds again
+        return wait(3000);
+      }).then(function(){
+        must(words() === "", "the word was heard before Check: " + words());
+        click(q("#btnCheck"));
+        must(words() === "", "Check said the word before its sounds");
+        return until(function(){ return words() !== ""; }, 4000, "the word was never said after Check");
+      }).then(function(){
+        w = q("#uiWord").textContent;
+        must(words() === "w:" + w, "the word shown is " + w + " and the word said is " + words());
+        must(!shown(q, "#btnGot"), "the ratings showed before the word had been said");
+        return until(function(){ return shown(q, "#btnGot"); }, 1000, "the ratings never appeared");
+      }).then(function(){
+        must(shown(q, "#btnWord"), "no Hear it again after Check");
+        click(q("#btnWord"));
+        return wait(400);
+      }).then(function(){
+        key("h");
+        return wait(400);
+      }).then(function(){
+        var once = "w:" + w;
+        must(words() === [once, once, once].join(" "), "Hear it again and H gave: " + words());
+        window.__heard.length = 0;
+        click(q("#btnMiss"));
+        must(words() === "", "Not yet said the word on top of its beep");
+        return wait(250);
+      }).then(function(){
+        must(words() === "", "the word started before the beep was over");
+        return wait(200);
+      }).then(function(){
+        must(words() === "w:" + w, "Not yet didn't say the word once more: " + words());
+        return wait(1350);
+      }).then(function(){
+        must(q("#uiCount").textContent === "1/2", "the card left before the student could say the word back");
+        return wait(900);
+      }).then(function(){
+        must(q("#uiCount").textContent === "2/2", "the next card never came: " + q("#uiCount").textContent);
+        must(!shown(q, "#btnWord"), "Hear it again is showing on an unchecked card");
+        return until(ready, 5000, "Check never came on for word 2");
+      }).then(function(){
+        must(words() === "w:" + w, "something was said on the new card before Check: " + words());
+        silentSynth();
+      });
+    }),
+
+    "blendit-word-cancel": wordCase("BlendItGame", "nonsense-1-blendit", ["rup", "sug"], { wordMs: 1500 }, function(q, click, wait){
+      function ready(){ return !q("#btnCheck").disabled && shown(q, "#btnCheck"); }
+      function checkable(){ return until(ready, 6000, "Check never came on"); }
+      function rateable(){ return until(function(){ return shown(q, "#btnGot"); }, 8000, "the ratings never appeared"); }
+      return until(function(){ return !q("#btnStart").disabled; }, 500, "Start never came on").then(function(){
+        click(q("#btnStart"));
+        return checkable();
+      }).then(function(){
+        click(q("#btnCheck"));
+        return wait(300);                                   // inside the reveal's sounds
+      }).then(function(){
+        click(q("#btnQuit")); click(q("#btnAgain"));
+        return checkable();
+      }).then(function(){
+        must(words() === "", "a word was said after End practice: " + words());
+        click(q("#btnCheck"));
+        return until(function(){ return words() !== ""; }, 5000, "the word was never said");
+      }).then(function(){
+        click(q("#btnQuit"));                               // part way through the word
+        must(/^w:/.test(cuts()), "End practice didn't stop the word: " + cuts());
+        click(q("#btnAgain"));
+        return checkable();
+      }).then(function(){
+        click(q("#btnCheck"));
+        return rateable();
+      }).then(function(){
+        window.__heard.length = 0;
+        click(q("#btnMiss")); click(q("#btnQuit"));         // inside Not yet's delay
+        return wait(600);
+      }).then(function(){
+        must(words() === "", "a word was said on the end screen: " + words());
+        click(q("#btnAgain"));
+        return checkable();
+      }).then(function(){
+        must(words() === "", "Practice again said a word before any Check: " + words());
+        click(q("#btnCheck"));
+        return rateable();
+      }).then(function(){
+        click(q("#btnWord"));
+        return wait(100);
+      }).then(function(){
+        window.__cut.length = 0;
+        click(q("#btnSkip"));                               // part way through a replay
+        must(/^w:/.test(cuts()), "Skip didn't stop the word: " + cuts());
+        window.__heard.length = 0;
+        return checkable();
+      }).then(function(){
+        must(words() === "", "a word was said on the next card: " + words());
+        click(q("#btnCheck"));
+        return rateable();
+      }).then(function(){
+        click(q("#btnWord"));
+        return wait(100);
+      }).then(function(){
+        window.__cut.length = 0;
+        click(q("#btnGot"));                                // rating cuts it off
+        must(/^w:/.test(cuts()), "Got it didn't stop the word: " + cuts());
+        silentSynth();
+      });
+    }),
+
+    /* Sounds again, pressed while the sounds are playing: the first run is
+       cut off at once, and hears back after the second has lit its first
+       dot. It must leave that dot alone. */
+    "blendit-word-sounds-twice": wordCase("BlendItGame", "nonsense-1-blendit", ["rup", "sug"], {}, function(q, click, wait){
+      function ready(){ return !q("#btnCheck").disabled && shown(q, "#btnCheck"); }
+      function lit(){
+        return [].map.call(document.querySelectorAll("#uiDots .dot"), function(d){ return d.classList.contains("on") ? 1 : 0; }).join("");
+      }
+      return until(function(){ return !q("#btnStart").disabled; }, 500, "Start never came on").then(function(){
+        click(q("#btnStart"));
+        return until(ready, 5000, "Check never came on");
+      }).then(function(){
+        click(q("#btnHear"));
+        return wait(2);                     // the first sound is on
+      }).then(function(){
+        must(lit() === "100", "too late to test: the dots read " + lit());
+        window.__cut.length = 0;
+        click(q("#btnHear"));
+        return wait(2);
+      }).then(function(){
+        must(window.__cut.length === 1, "the sound that was on wasn't paused: " + cuts());
+        must(lit() === "100", "the first run put out the second one's dot: " + lit());
+        silentSynth();
+      });
+    }),
+
+    "blendit-word-missing": wordCase("BlendItGame", "nonsense-1-blendit", ["rup", "sug"], { noWords: true }, function(q, click, wait){
+      return until(function(){ return !q("#btnStart").disabled; }, 500, "Start never came on").then(function(){
+        click(q("#btnStart"));
+        return until(function(){ return !q("#btnCheck").disabled; }, 5000, "Check never came on");
+      }).then(function(){
+        click(q("#btnCheck"));
+        return until(function(){ return shown(q, "#btnGot"); }, 4000, "the ratings never appeared");
+      }).then(function(){
+        must(!shown(q, "#btnWord"), "Hear it again is offered with no recordings");
+        key("h");
+        return wait(300);
+      }).then(function(){
+        must(words() === "", "a word was said with no manifest: " + words());
+        click(q("#btnMiss"));
+        return wait(1500);
+      }).then(function(){
+        must(q("#uiCount").textContent === "1/2", "Not yet moved on early");
+        return wait(200);
+      }).then(function(){
+        must(q("#uiCount").textContent === "2/2", "without recordings Not yet should move on at 1.6 s");
+        silentSynth();
       });
     })
   };

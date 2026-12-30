@@ -707,11 +707,12 @@ window.LIST_FAMILIES = [
     section: "decode",
     note: "Made-up three-letter words (consonant-vowel-consonant) like vab and taf. There is no meaning to guess from, so every word has to be sounded out.",
     description: "Made-up words like vab and taf. Sound out every letter.",
-    /* No Match it, deliberately. That game works by SAYING the word and
-       asking the student to find it, and a synthesiser handed "vab" does
-       not say "vab" — it guesses, and it guesses "verb" often enough that
-       the answer key would be wrong. A list with no meanings can only be
-       read, not heard. */
+    /* No Match it, and no Spell it below. Both work by SAYING the word, and
+       both use the browser's synthesiser, which handed "vab" does not say
+       "vab" — it guesses, and it guesses "verb" often enough that the
+       answer key would be wrong. Recorded clips of these words now exist
+       (audio/words/, see wordClips below), so either one could be built on
+       them; neither has been. */
     modes: ["say", "cards", "fluency", "blendit"],
     /* One minute is retired here, so it is offered nowhere (2026-12-16).
        It is a rate of reading these words aloud and counted by the
@@ -727,10 +728,10 @@ window.LIST_FAMILIES = [
     pages: { say: "nonsense-words-game.html" },
     /* What the mode needs at the desk, where it is not what the mode
        usually needs. Say it and Blend it lose their microphone here (see
-       selfCheck below); Blend it still plays real recorded sounds, so it
-       still wants headphones. practice.js and the dashboard's picker
-       read it through WordLists.needsOf(). */
-    needs: { say: "", blendit: "headphones" },
+       selfCheck below) and want headphones: both play recorded sounds and
+       words. practice.js and the dashboard's picker read it through
+       WordLists.needsOf(). */
+    needs: { say: "headphones", blendit: "headphones" },
     modeConfig: {
       /* selfCheck: true — the student reads the word aloud and checks
          themselves; the computer does not listen (2026-12-16, the
@@ -755,32 +756,35 @@ window.LIST_FAMILIES = [
          It replaces phonetic: true on Say it and Blend it, which judged
          the transcript by sound and now judges nothing. (One minute keeps
          it, below: a student who holds that mode still gets it as it was.)
-         speak: false, for the reason Match it is missing: a synthesiser
-         handed "vab" guesses, so "Hear it", the spoken reveal and the
-         tap-to-hear would read the student the wrong answer. The student
-         reads; the computer only plays the sounds. */
+         speak: false means NO SYNTHESISER, for the reason Match it is
+         missing: handed "vab" it guesses, so it would read the student the
+         wrong answer.
+         wordClips: true (2026-12-30) means the word is said from a
+         recording instead (audio/words/, GameCore.wordAudio), only AFTER
+         the student has tried it, never before. Say it and Blend it play
+         it at Check, the cards at the flip. */
       say: {
-        blend: "start", blendLength: 0, selfCheck: true, speak: false,
+        blend: "start", blendLength: 0, selfCheck: true, speak: false, wordClips: true,
         intro: "These are made-up words.<br>Read each one out loud. Then press Check."
       },
       // 40, not the 60 real words get: there is no sight-reading a word
       // nobody has seen before, so every one of these is decoded.
       // No read-back on the results either (speak: false, as above).
       fluency: { phonetic: true, target: 40, speak: false },
-      // Same reason again: the reveal plays the sounds, and then has
-      // nothing to say — a synthesiser handed "vab" guesses "verb".
+      // The same: Check plays the sounds, then the recording of the word.
       blendit: {
-        selfCheck: true, speak: false,
+        selfCheck: true, speak: false, wordClips: true,
         intro: "Listen to the sounds.<br>Say the whole word. Then press Check."
       },
-      // Same reason as above: the flip shows the word, it doesn't say it.
-      // selfCheck here only means the Listen toggle is not offered.
+      // The flip shows the word and plays its recording. selfCheck here
+      // only means the Listen toggle is not offered.
       cards: {
         selfCheck: true,
         speak: false,
+        wordClips: true,
         intro: "These are made-up words. Sound them out.<br>Then flip the card to check.",
         note: `
-    <p>The computer can't say made-up words. <b>You</b> sound them out.</p>`
+    <p>You hear the word when you flip the card. <b>Read it first.</b></p>`
       }
     },
     lists: [{ n: 1, ids: { say: "nonsense" },
@@ -1239,7 +1243,7 @@ window.WordLists = (function(){
          Spell it, Cards, Match it);
        · irregular, selfCheck, phonetic and speak equal: a red word must not
          be sounded out by rule, a made-up word must not be said by the
-         computer;
+         synthesiser;
        · within a family that is all there is to check;
        · across families, Say it's host must give no sound-specific help
          (its coaching would name the host's blend or vowel on a donor
