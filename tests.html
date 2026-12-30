@@ -11527,7 +11527,9 @@
     });
 
     /* Split it has no Got it or Not yet for the mic to point at, so no
-       Listen: a "Listen: On" left by the cards started the mic there. */
+       Listen: a "Listen: On" left by the cards started the mic there. And on
+       the cards a remembered Listen must still record for Hear yourself,
+       without ever asking a student who never turned it on. */
     function withMic(cfg, body){
       var realListen = window.EIListen, realRec = C.selfRecorder;
       var mic = { listens: 0, recorders: 0, enables: 0, starts: 0, armed: false, ready: null };
@@ -11551,6 +11553,22 @@
       t.eq("Split it offers no Listen", t.shown("#btnListen"), false);
       t.eq("…and starts no mic and makes no recorder", mic.listens + " " + mic.recorders + " " + mic.enables, "0 0 0");
       t.eq("…leaving the cards' setting alone", localStorage.getItem("cardListen"), "1");
+    });
+    withMic({ name: "cards, Listen left on", words: ["cat","dog","pig"], listen: true }, function(t, mic){
+      t.eq("a round with Listen on enables the recorder", mic.enables, 1);
+      t.eq("…which records nothing until it is ready", mic.starts, 0);
+      mic.ready();
+      t.eq("…and then records the card that is up", mic.starts, 1);
+      t.click("#btnFlip"); t.click("#btnGot"); t.tick(900);
+      t.eq("the next card is recorded as any card is", mic.starts, 2);
+    });
+    withMic({ name: "cards, recorder ready late", words: ["cat","dog"], listen: true }, function(t, mic){
+      t.click("#btnFlip");
+      mic.ready();
+      t.eq("ready after the flip: that card isn't recorded", mic.starts, 0);
+    });
+    withMic({ name: "cards, Listen off", words: ["cat","dog"] }, function(t, mic){
+      t.eq("a student who never turned Listen on is asked for nothing", mic.enables + " " + mic.listens, "0 0");
     });
 
     // ---- the deck is stored mid-round, before any end screen ----

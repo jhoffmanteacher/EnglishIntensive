@@ -1046,6 +1046,19 @@ window.CardGame = (function(){
       ctxTick = 0;
       show("s-play");
       render();
+      armRecorder();
+    }
+
+    /* Listen left on from last time: nobody clicks the toggle, which was the
+       only place the recorder was enabled, so Hear yourself never showed.
+       Only with Listen on, so a student who never turned it on is not asked
+       for the microphone by this. The card up when it is ready, if it is
+       still face down, is recorded from then. */
+    function armRecorder(){
+      if(!listenOn || !selfRec || selfRec.available()) return;
+      selfRec.enable().then(function(ok){
+        if(ok && listenOn && playing() && !flipped) selfRec.start();
+      });
     }
 
     /* A spelled-out red word ("s. a. i. d. said", at 0.75) runs 4-6 s,

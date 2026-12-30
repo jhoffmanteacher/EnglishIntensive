@@ -2960,10 +2960,12 @@ recording of a fifteen-year-old struggling to read is not a thing to keep,
 and the moment it is kept somebody has to decide who may hear it.
 
 Feature-detected (`MediaRecorder`), and only enabled where the microphone
-prompt has already been answered — after Say It's mic check, or when the
-cards' Listen toggle is switched on. The stream arrives a moment after the
-first word of a page load is up, so Say it starts that word's recording then. It never causes a prompt of its own,
-and where there is no permission the button never appears.
+prompt has already been answered — after Say It's mic check, when the cards'
+Listen toggle is switched on, or as a cards round starts with Listen left on
+from last time. The stream arrives a moment after the first word is up, so
+that word's recording starts then (a card only if it is still face down). It
+never causes a prompt of its own: a student who never turned Listen on is not
+asked, and where there is no permission the button never appears.
 
 ## Adaptive practice
 
