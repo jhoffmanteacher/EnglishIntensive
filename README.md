@@ -3487,7 +3487,9 @@ The views:
   hover title and visually hidden text (`.vh`) rather than shown. The click
   handler for unco / rename / delete is bound to `#tClasses` by id, not to
   "the second panel" as before the import panel went. Then a *Who's in which
-  class* table that moves a student as soon as you pick: dense rows, the email
+  class* table that moves a student when you pick a class and say yes (as adding
+  a co-teacher and asking to link also ask first: one slip of a menu used to
+  do it; a no puts the menu back): dense rows, the email
   beside the name, the note line small under it, and the **Activities** cell on one
   line with an ellipsis and its full text in `title` (`table.t.moveTable`).
   A class decides who sees a student, never what the student sees.

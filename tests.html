@@ -5270,6 +5270,31 @@
       T.setDb(null); page.innerHTML = "";
     })();
 
+    /* The three menus on Classes that write at once ask first, and a no puts
+       the menu back, keeps it focused and writes nothing. */
+    (function(){
+      var realConfirm = window.confirm, asked = [], page = document.getElementById("tBody"), writes = 0;
+      page.hidden = false;
+      T.feed({ me: ME, teachers: [{ email: B, name: "Cal T" }], assignments: {}, roster: {},
+        classes: { c3: { name: "Period 3", teachers: [ME] }, c5: { name: "Period 5", teachers: [ME] } },
+        students: [ kid("u1", "1@seq.org", { name: "Ana Ruiz", classId: "c3", teachers: [ME] }) ] });
+      T.setDb({ collection: function(){ writes++; return null; }, batch: function(){ writes++; return null; } });
+      T.renderGroups();
+      window.confirm = function(m){ asked.push(String(m)); return false; };
+      function pick(sel, value){ sel.focus(); sel.value = value; sel.dispatchEvent(new Event("change", { bubbles: true })); return sel; }
+      var move = pick(page.querySelector('[data-class-for="u1"]'), "c5");
+      eq("moving a student asks first", asked[0], "Move Ana Ruiz to Period 5?");
+      eq("…and a no leaves the menu on their class, focused", move.value + " " + (document.activeElement === move), "c3 true");
+      var co = pick(page.querySelector('[data-co-pick="c3"]'), B);
+      eq("adding a co-teacher asks first, saying what they will see", asked[1], "Add Cal T to Period 3? They will see every student in it.");
+      eq("…and a no leaves the menu as it was, focused", co.value + "|" + (document.activeElement === co), "|true");
+      var link = pick(page.querySelector("#tLinkPick"), B);
+      eq("asking to link asks first", asked[2], "Ask Cal T to link with you? If they accept, you share the classes you each made.");
+      eq("…and a no leaves the menu as it was, focused", link.value + "|" + (document.activeElement === link), "|true");
+      eq("…and nothing was written", writes, 0);
+      window.confirm = realConfirm; T.setDb(null); page.innerHTML = ""; page.hidden = true;
+    })();
+
     // The admin can read every row, so the answer comes from the row itself.
     T.feed({ me: ADMIN, admin: true, classes: CLASSES(), students: [], assignments: {}, roster: {
         "6@seq.org": { email:"6@seq.org", name:"Six", classId: "y", teachers: [B] }

@@ -4140,7 +4140,7 @@
     if($("tClass")) $("tClass").addEventListener("change", function(){
       var sel = this, to = sel.value, from = myCls || "";
       if(!to || to === from) return;
-      if(!window.confirm("Move " + (s.name || s.email) + " to " + className(to) + "?")){
+      if(!window.confirm("Move " + (s.name || s.email) + " to " + shownName(to) + "?")){
         sel.value = from;
         return;
       }
@@ -4766,6 +4766,9 @@
     if(pickSel) pickSel.addEventListener("change", function(){
       var who = low(pickSel.value);
       if(!who || who === me) return;
+      if(!window.confirm("Ask " + teacherName(who) + " to link with you? If they accept, you share the classes you each made.")){
+        pickSel.value = ""; pickSel.focus(); return;
+      }
       pickSel.disabled = true;
       var id = linkId(me, who), t = id.split(" ");
       var data = { teachers: t, from: me, accepted: false, createdAt: Date.now() };
@@ -4869,7 +4872,7 @@
       "</div>" +
 
       (students.length ? '<div class="panel"><h2>Who’s in which class</h2>' +
-        '<p class="note">Changes save as soon as you pick. Their activities, note and practice go with them.</p>' +
+        '<p class="note">Picking a class asks first, then saves. Their activities, note and practice go with them.</p>' +
         '<div class="tableScroll"><table class="t moveTable"><thead><tr><th>Student</th><th>Class</th><th>Activities</th></tr></thead>' +
         "<tbody>" + moveRows + "</tbody></table></div></div>" : "");
 
@@ -4884,6 +4887,10 @@
       sel.addEventListener("change", function(){
         var s = studentByUid(sel.dataset.classFor);
         if(!s || !sel.value) return;
+        // One stray pick in a long list of menus would move a student.
+        if(!window.confirm("Move " + (s.name || s.email) + " to " + shownName(sel.value) + "?")){
+          sel.value = classIdOf(s); sel.focus(); return;
+        }
         sel.disabled = true;
         moveStudents([s], sel.value).then(function(){ render(); }, function(){ sel.disabled = false; fail(); });
       });
@@ -4892,6 +4899,9 @@
       sel.addEventListener("change", function(){
         var id = sel.dataset.coPick, who = sel.value;
         if(!who) return;
+        if(!window.confirm("Add " + teacherName(who) + " to " + shownName(id) + "? They will see every student in it.")){
+          sel.value = ""; sel.focus(); return;
+        }
         say("Saving…");
         setClassTeachers(id, classes[id].teachers.concat([who])).then(function(){ render(); }, fail);
       });
