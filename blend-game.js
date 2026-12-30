@@ -1796,6 +1796,7 @@ window.BlendGame = (function(){
       $("btnGot").addEventListener("click", function(){ selfRate(true); });
       $("btnMiss").addEventListener("click", function(){ selfRate(false); });
     }
+    Core.onePress($("btnSkip"));
     $("btnSkip").addEventListener("click", function(){
       if(busy) return;
       // Saying it back: the miss is already reported, so Skip just moves on.

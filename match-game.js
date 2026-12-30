@@ -894,7 +894,9 @@ window.MatchGame = (function(){
                                : pct >= 90 ? "Sharp eyes!"
                                : pct >= 70 ? "Nice work!"
                                : "Good practice!";
-      $("uiSummary").textContent = "You matched " + right + " of " + queue.length + " words (" + pct + "%).";
+      // Ended on the first word: nothing was tried, so no "0 of 0".
+      $("uiSummary").textContent = queue.length
+        ? "You matched " + right + " of " + queue.length + " words (" + pct + "%)." : "";
 
       Core.renderStars($("uiStars"), pct);
       var block = $("missBlock"), grid = $("uiMissed");
@@ -1015,6 +1017,7 @@ window.MatchGame = (function(){
       repeats++;
       speakWord(repeats >= 2);   // second read onward is the slow one
     });
+    Core.onePress($("btnSkip"));
     // A skipped word counts as missed: the student didn't know it, whatever
     // the reason, so it belongs in the comeback deck.
     $("btnSkip").addEventListener("click", function(){

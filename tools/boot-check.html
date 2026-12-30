@@ -1603,6 +1603,12 @@
             "a Skip with the mic working wasn't a miss: " + JSON.stringify(window.__results));
           return wait(800);
         }).then(function(){
+          /* The second click of a double click: not a second skip. Sent once
+             the word is listening, or the engine's own "busy" would ignore
+             it and this would check nothing. */
+          q("#btnSkip").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 2 }));
+          must(window.__results.length === 1 && q("#uiCount").textContent === "2/3",
+            "a double click on Skip skipped two words: " + q("#uiCount").textContent);
           var rec = window.FakeSR.last;
           must(rec, "the engine never opened a recogniser");
           rec.onerror({ error: "network" });

@@ -1007,6 +1007,7 @@ window.BlendItGame = (function(){
       // Back to Check, so Space does what the screen says, not the sounds again.
       if(SELF_CHECK) $("btnCheck").focus();
     });
+    Core.onePress($("btnSkip"));
     $("btnSkip").addEventListener("click", function(){
       if(busy || !playingNow()) return;
       // The mic is down, so this word was never heard: it leaves the

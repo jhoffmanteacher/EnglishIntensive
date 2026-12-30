@@ -2221,8 +2221,15 @@ banner, confetti in the word card, and a fanfare. A wrong
 answer or a Skip resets the streak and multiplier; a "×2 combo!" badge under
 the Streak stat shows the tier. The end screen adds a **0–3 star rating** (3
 at 90 %+, 2 at 70 %+, 1 at 50 %+) and a "Perfect round!" when every word was
-said right (and, only then, confetti). The scoring math is a pure function (`Core.pointsFor()` in
-`game-core.js`) covered by `tests.html`.
+said right (and, only then, confetti). A round ended before anything was tried
+has no summary line (it read "0 of 0 words (0%)"). The scoring math is a pure
+function (`Core.pointsFor()` in `game-core.js`) covered by `tests.html`.
+
+**One press of Skip is one skip**, in every activity that has Skip but One
+minute (`Core.onePress`, registered on the button before the engine's own
+listener): the second click of a double click, and the repeats of a held
+Enter, used to skip the next word too and store it as a miss though nobody had
+seen it.
 
 ### Correct/wrong feedback
 

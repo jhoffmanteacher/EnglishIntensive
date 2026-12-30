@@ -11503,6 +11503,38 @@
       t.eq("…and Skip, the first still counted once", stored("blend").split(",").sort().join(), [first + " 1", second + " 1"].sort().join());
     });
 
+    /* A double click on Skip skipped two words, and the second went on the
+       record as a miss though nobody had seen it. (Blend it's Skip is in
+       tools/boot-check.html: its Start waits for the sounds to load.) */
+    function skipClick(t, n){ t.q("#btnSkip").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: n })); }
+    [["spell", window.SpellGame], ["match", window.MatchGame], ["cards", window.CardGame],
+     ["say", window.BlendGame, { selfCheck: true, speak: false }]].forEach(function(e){
+      var cfg = { words: ["cat","dog","pig","sun","bed","hat"] };
+      for(var k in e[2] || {}) cfg[k] = e[2][k];
+      engineTest(e[0] + " double click on Skip", e[1], cfg, function(t){
+        function now(){ return t.text("#uiCount") + " " + t.results.length; }
+        skipClick(t, 1); skipClick(t, 2); skipClick(t, 3);
+        t.eq("one double click skips one word", now(), "2/6 1");
+        skipClick(t, 1);
+        t.eq("the next single click skips", now(), "3/6 2");
+        t.click("#btnSkip");                  // a key or a script: detail 0
+        t.eq("so does a press of the button by key", now(), "4/6 3");
+        var held = new KeyboardEvent("keydown", { key: "Enter", repeat: true, bubbles: true, cancelable: true });
+        t.q("#btnSkip").dispatchEvent(held);
+        t.eq("a held Enter doesn't press it again", held.defaultPrevented, true);
+      });
+    });
+
+    // End practice before anything was tried: no "0 of 0 words (0%)".
+    [["spell", window.SpellGame], ["match", window.MatchGame], ["cards", window.CardGame]].forEach(function(e){
+      engineTest(e[0] + " ended on the first word", e[1], { words: ["cat","dog","pig"] }, function(t){
+        t.click("#btnQuit");
+        t.eq("no summary line", t.q("#s-end").classList.contains("on") + " |" + t.text("#uiSummary") + "|", "true ||");
+        t.click("#btnAgain"); t.click("#btnSkip"); t.click("#btnQuit");
+        t.eq("a tried word still gets one", / 0 of 1 words/.test(t.text("#uiSummary")), true);
+      });
+    });
+
     // ---- Match it: a partner turn counts for the student and nowhere else ----
     var PW = ["hope","make","ride","cute","code","time"];
     var PP = { hope:["hop"], make:["mat"], ride:["rid"], cute:["cut"], code:["cod"], time:["tip"] };

@@ -2801,6 +2801,20 @@ window.GameCore = (function(){
     return (a && a.getAttribute("href")) || "index.html";
   }
 
+  /* One press of Skip is one skip. The second click of a double click, and
+     the click a held Enter repeats, skipped the next word too, and saved it
+     as a miss though nobody had seen it. Call this BEFORE the engine's own
+     click listener on the button, so it can keep the extra click from it. A
+     single click (detail 1) and a script's or a key's (detail 0) go through. */
+  function onePress(btn){
+    btn.addEventListener("click", function(e){
+      if(e.detail > 1) e.stopImmediatePropagation();
+    });
+    btn.addEventListener("keydown", function(e){
+      if(e.repeat && e.key === "Enter") e.preventDefault();
+    });
+  }
+
   /* ---------------- style injection ----------------
      An engine's own CSS ships inside it rather than as another stylesheet,
      so a game page stays two <link>s however many engines exist, and so an
@@ -2919,6 +2933,7 @@ window.GameCore = (function(){
     progress: progress,
     icon: icon,
     homeHref: homeHref,
+    onePress: onePress,
     injectStyle: injectStyle
   };
 })();

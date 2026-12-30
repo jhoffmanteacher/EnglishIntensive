@@ -1355,7 +1355,8 @@ window.CardGame = (function(){
       var what = SPLIT ? "You split " + right + " of " + queue.length + " words right"
                : SELF_CHECK ? "You read " + right + " of " + queue.length + " made-up words right"
                : "You knew " + right + " of " + queue.length + " words on sight";
-      $("uiSummary").textContent = what + " (" + pct + "%).";
+      // Ended on the first card: nothing was tried, so no "0 of 0".
+      $("uiSummary").textContent = queue.length ? what + " (" + pct + "%)." : "";
       $("uiFFast").parentNode.style.display = SPLIT ? "none" : "";
 
       Core.renderStars($("uiStars"), pct);
@@ -1609,6 +1610,7 @@ window.CardGame = (function(){
         if(idx === at && queue[idx] === w) sayWord(w, SLOW_RATE);
       });
     });
+    Core.onePress($("btnSkip"));
     // A skipped card counts as missed: the student didn't know it, whatever
     // the reason, so it belongs in the comeback deck.
     $("btnSkip").addEventListener("click", function(){

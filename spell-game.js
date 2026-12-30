@@ -683,7 +683,9 @@ window.SpellGame = (function(){
                                : pct >= 90 ? "Spelling master!"
                                : pct >= 70 ? "Nice work!"
                                : "Good practice!";
-      $("uiSummary").textContent = "You spelled " + right + " of " + queue.length + " words correctly (" + pct + "%).";
+      // Ended on the first word: nothing was tried, so no "0 of 0".
+      $("uiSummary").textContent = queue.length
+        ? "You spelled " + right + " of " + queue.length + " words correctly (" + pct + "%)." : "";
 
       Core.renderStars($("uiStars"), pct);
       var block = $("missBlock"), grid = $("uiMissed");
@@ -953,6 +955,7 @@ window.SpellGame = (function(){
       speakWord(repeats >= 2);   // second read onward is the slow one
       focusInput();
     });
+    Core.onePress($("btnSkip"));
     $("btnSkip").addEventListener("click", function(){
       if(busy) return;
       // Skipping the copy: the miss is already on the record.
