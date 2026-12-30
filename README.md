@@ -171,10 +171,18 @@ in every class (`placeableClasses()`), so the admin's menus hold them all.
 The class menus and the import's *Class* column therefore name the teachers
 of a class the account does not teach, or of one whose name matches another
 in the same list, ignoring case: *Period 3 (Bea T)*, or *Period 3 (you)* for
-your own (`classLabel()`). A teacher with no look-alikes sees plain names.
+your own (`classLabel()`). Two of your own with one name (you made one, a
+co-teacher added you to theirs) name who made the other: *Period 5 (Cal T)*
+beside *Period 5 (you)*, which the class chips and the class cards show too
+(`shownName()`), and an import by period picks the one you made. A teacher
+with no look-alikes sees plain names.
 *Add by student ID* lists your own classes first with the first one picked;
-an admin who teaches none gets *a new class* picked. *Create class* refuses
-a name only when a class *you teach* has it.
+an admin who teaches none gets *a new class* picked. *Create class*, *Rename*
+and an import into *a new class…* refuse a name only when a class *you teach*
+has it (`haveClassCalled()`), and the import writes nothing. An import by
+period reuses that class instead. A new class that an import made before its
+rows failed to write is reused by the next press in the same dialog
+(`importMade`).
 
 **Linked co-teachers** share the classes each of them *made*, not one at a
 time. A link is
@@ -672,6 +680,12 @@ hand-typed address still lands somewhere useful. Where two lists in the
 chooser would carry the same title (Multisyllable has a Cards list and a
 Split it list), each tile adds its mode's name. A list id belonging to a
 different page redirects there.
+
+The browser's Back can bring a page back from memory without running it again:
+the tiles showed the old counts, and a student who had just finished their
+list still saw it. So a page restored that way reloads itself (`practice.js`,
+`pageshow` with `persisted`). Every student page loads that file; the
+dashboard, which keeps unsaved edits, does not.
 
 A student in a sequence sees, of the list they are on, only the ways open so
 far (*One way at a time*, under *Sequences*): a new Start row appears at the
@@ -1453,7 +1467,9 @@ Run `tests.html` (served like the games) to check the matcher and everything
 shared in `game-core.js` (scoring, stars, the comeback deck, the progress
 graphics, the sound contract the mic games rely on), the syllable parser,
 the spelling checker, the flash-card deck builders and the matching game's
-distractor picker. It renders a pass/fail table with a summary line.
+distractor picker. It renders a pass/fail table with a summary line, and holds
+its `load` event until then (60 s at most): headless Chrome's `--dump-dom`
+reads the page right after `load`, before the async tests have finished.
 
 Three scripts in `tools/` run the checks headlessly, against a plain
 `python3 -m http.server`:
@@ -1514,7 +1530,7 @@ unless a case says to drop it (`close-fast` half the time, `lost-write`): a
 real browser may never send it (no keepalive), and what is checked then is
 that the next page does.
 
-It plays eight families of seeded schedules (`--list`), then seven directed
+It plays eight families of seeded schedules (`--list`), then eight directed
 cases (`first-fails`: two writes outstanding, the first refused, the second
 landing, and the retry must not put anything back; `class-refused`: the
 roster row changes after the page loads, the first save's class stamp is
@@ -1525,7 +1541,9 @@ that lands with no reply heard and a word answered again while on the wire;
 after the student signs in again; `deleted`: a computer's copy does not bring
 a deleted record back; `failed-history`: words answered on a failed-load page
 leave the server's history of them alone; `second-tab`: a sign-out and another
-student's sign-in in one tab reload the other), and compares the
+student's sign-in in one tab reload the other; `old-tab`: a tab left open
+answers a word another tab has since practised, and the newer record
+survives), and compares the
 stored documents with its own ledger of what each virtual student did:
 
 - **C1 saved** — an answer on a page that loaded, followed by 6 s open with
@@ -1539,7 +1557,8 @@ stored documents with its own ledger of what each virtual student did:
   page's `EIStore.allStats()` only its own student's keys.
 - **C3 Sign out finishes** — within 10 s, offline or not, with the user
   signed out before the reload.
-- **C4 rule 1** — a page whose first read failed writes nothing.
+- **C4 rule 1** — a page whose first read failed (a dropped roster read too)
+  writes nothing.
 - **C5 the high-water mark** — `seq.at` (and `seq2.at`) never go down, and a
   reloaded page is at or past the mark and still offers every earlier list.
 - **C7 sign-out leaves nothing, or keeps what is unsaved** — before Sign out
@@ -1652,7 +1671,9 @@ student:
   each current list, *Lists you finished (N)* and the notice (*New list*,
   *New: Cards for …*); the dashboard's Now and Finished rows name the home page's tiles;
   Give's warning says what the key counts; and what was stored in `plan` and
-  `plan2` is the plan the key expects.
+  `plan2` is the plan the key expects. Every third home page load has had its
+  notes removed first (a sign-out, another Chromebook), so *New list* is also
+  read from the mark alone.
 - **S2 only theirs** — the home page never shows a later list, a way of the
   current list not open yet, one never given, or one taken out (unless the
   other sequence holds it).
@@ -3163,8 +3184,11 @@ stopwatch — nothing about their reading changed. Speed is the scheduler's
 business and the teacher's: the dashboard's per-list breakdown reads "12 / 20
 (4 slow)", and a sequence counts a word as finished only when it is solid *and*
 at pace (`Adaptive.listSolid`), so nobody advances on thirty words they can
-decode but not read. A slow word can still be set aside as a hard one, up to a
-quarter of the list (*What "finished" means*).
+decode but not read. So one list can read *14 of 20* on its row and in the
+editor, and *18 / 20 (4 slow)* on All practice data and the student's tile:
+the first counts what finishes a list, the second what is solid. A slow word
+can still be set aside as a hard one, up to a quarter of the list (*What
+"finished" means*).
 
 On the card, a flip under 1.5 s earns a "fast" pill and the end screen
 counts them. The pill goes away on *Not yet*: the card waits there, and "fast"
@@ -3200,7 +3224,11 @@ rules in that file matter before touching it:
   network, offline Chromebook) every local map is empty, which is
   indistinguishable from a brand-new student. Writing then would overwrite
   a term of practice with nothing, so a failed load latches and holds back
-  every write until a reload succeeds.
+  every write until a reload succeeds. All three reads count: the student's
+  document, their assignment and their roster row (a student set up before
+  they first signed in has their lists on that row only). The one exception is
+  a roster read the rules refuse (`permission-denied`, rules not yet
+  published), which means "no row" and nothing else.
 - **Writes are debounced and must be flushed before sign-out.** A save
   goes 1.2 s after the last answer, but never more than 5 s after the first
   unsent one: a student clicking through Match it or the cards faster than
@@ -3264,6 +3292,19 @@ moment it ends, with the page still there, and in the same test those were
 stored every time). And there is one mirror per student, written whole, so
 with two tabs of one student open, one tab's unsent words drop out of it when
 the other writes: only a single tab's answers are sure to be recovered.
+
+**Two tabs of one student.** A word's record is written whole, and each tab
+holds the stats as it loaded them, so a tab left open since yesterday wrote
+yesterday's record + 1 over everything done today: a solid word fell back to
+box 1. Each tab now listens for the mirror's `storage` event (`otherTab` in
+`store.js`) and takes every word whose record there has more answers and a last
+answer no older (`ahead`, the same test `mergeUnsent` uses). `dirty` and
+`unsent` are left alone, and a page whose load failed takes nothing. When both
+tabs answer one word the answers chain, because each tab builds on what it just
+took. Still last writer wins: totals and finished rounds (`K1` in
+`tools/save-loop.mjs`), what the mic heard and reading rates. Not covered
+either: a tab on another computer, which has its own mirror, and two tabs both
+offline with writes of one word waiting, which can land in either order.
 
 Sign-out removes the mirror, along with the "new list"
 notes (`ei.plan.seen:<uid>`, `ei.plan.seen2:<uid>`, practice.js) and the games'
@@ -3368,10 +3409,17 @@ teacher can tell at a glance which side of the site they are on.
 - **Refresh** re-runs `loadAll()` and draws the current view again with no
   page reload, so the open student, the filter and the Manage section all
   hold. With unsaved board edits it asks first, exactly as leaving the
-  board does.
+  board does, and drops only those: an edit made while the new data was
+  being read is kept (`keepLaterEdits`). While it reads, **Save**, **Stop**,
+  **Save activities** and **Read it right** wait, and while one of those is
+  being written Refresh waits (`syncBusy`): a read that started before a write
+  would put the page back as it was. A roster-only student who has signed in
+  since stays open, under their account.
 - **Student view** opens a small chooser (defaulting to the student whose
   page is open), then `index.html?preview=<uid | roster:email>` in a new
-  tab — see *Previewing a student* below.
+  tab — see *Previewing a student* below. **Esc** closes it and puts focus
+  back on the button, and a class chip keeps focus through the redraw its own
+  press causes.
 
 **A dropped network must not look like an empty class.** With the database out
 of reach, the SDK's plain `.get()` on a collection or query does not fail: it
@@ -3450,7 +3498,9 @@ The views:
   hover title and visually hidden text (`.vh`) rather than shown. The click
   handler for unco / rename / delete is bound to `#tClasses` by id, not to
   "the second panel" as before the import panel went. Then a *Who's in which
-  class* table that moves a student as soon as you pick: dense rows, the email
+  class* table that moves a student when you pick a class and say yes (as adding
+  a co-teacher and asking to link also ask first: one slip of a menu used to
+  do it; a no puts the menu back): dense rows, the email
   beside the name, the note line small under it, and the **Activities** cell on one
   line with an ellipsis and its full text in `title` (`table.t.moveTable`).
   A class decides who sees a student, never what the student sees.
@@ -3461,9 +3511,9 @@ The views:
   - **Backup** — one JSON file of everything this account can read,
     fetched fresh from the database rather than from the page (which has
     sanitized and folded it): the teacher's roster rows, assignments,
-    notes, students' docs and class docs of every class they teach, and
-    the teachers list; for the admin, every collection including the old
-    `config/class`. Named
+    notes, students' docs and class docs of every class they teach, the
+    teachers list and the co-teacher links that name them; for the admin,
+    every collection including the old `config/class`. Named
     `english-intensive-backup-YYYY-MM-DD.json`. There is no restore, on
     purpose: putting data back is a decision for a person in the console.
   - **Teachers** — admin only, and absent entirely for anyone else: each
@@ -3627,6 +3677,11 @@ assignment already, so adding never clobbers one). `buildTestStudent()`
 turns that doc and the teacher's own student doc into a student; the
 dashboard names it *Test student* whatever the account is called.
 
+A teacher taken off the site is no longer in `knownTeachers()`, so their
+record would turn up as a student. `loadAll()` therefore also skips any
+record whose assignment is marked `test`, and neither upkeep job (migration,
+self-heal) is given it.
+
 **It is in no list.** It is not in `students` or `everyone`, and every
 count, table, class filter, Trouble spots, both CSVs and each class's size
 are made from those two, so none of them can include it and none had to be
@@ -3762,12 +3817,20 @@ beside one still going says nothing, and the list still going is simply there.
 finishedCount, finished, sequences: [...] }`: the first five across both
 (`finished` only when all are; `current` is the open ways of each current
 list), and one entry per sequence with its `which` (0 Red Words, 1 Other
-lists), `setAt`, `index`, `count`, `finished`, `hold`, `current`, `finishedIds`
-and `finishedCount`. The notes behind *"New list"* and *"New: …"* are kept per
+lists), `setAt`, `index`, `count`, `finished`, `hold`, `current`, `finishedIds`,
+`finishedCount`, `movedAt` (when the student's mark says they moved onto this
+list by finishing one, else 0) and `untried` (nothing on this list answered
+yet). The notes behind *"New list"* and *"New: …"* are kept per
 sequence (`ei.plan.seen:<uid>` for Red Words, `ei.plan.seen2:<uid>` for Other
 lists) as `{ setAt, index, open }`: `open` is every way the page has shown on
 that list, so a way that was shown, hid again and came back is not announced
 twice. A teacher previewing reads and writes neither.
+
+The note is often not there: signing out removes it (a shared Chromebook), and
+another Chromebook never had it. So with no note for this plan, the home page
+still says *"New list: …"* when `movedAt` is within the last 14 days and the
+list is `untried`. A landing has no time and says nothing. *"New: …"* needs the
+note.
 
 **What is stored.** Each in its own fixed field of `assignments/{uid}` — or of
 `roster/{email}` for a student who has not signed in — next to `lists`:
@@ -3936,11 +3999,12 @@ sorted (`inTeachingOrder`): `draftWays`, `draftAdd`, `draftReplaceLater`,
 `planBody`, `givePlan` and `savedBody` no longer put Say it back. In Add a list
 and Assign activities the Say it box starts ticked and can be unticked, with
 one line under the boxes: *"Say it is the one activity that hears the student
-read. Untick it only if you mean to."* A step without Say it finishes on the
-ways it has, Cards alone included: that is the teacher's call. The
-dashboard is the only writer of a plan, so nothing patches a stored step on
-read (nor re-sorts one: a step's stored order is the order its ways open). Lists
-given without a sequence are unchanged.
+read. Untick it only if you mean to."* (For Nonsense Words, whose Say it is
+checked by the student, the line says that instead: `sayWhy`.) A step without
+Say it finishes on the ways it has, Cards alone included: that is the
+teacher's call. The dashboard is the only writer of a plan, so nothing patches
+a stored step on read (nor re-sorts one: a step's stored order is the order
+its ways open). Lists given without a sequence are unchanged.
 
 **One way at a time** (the teacher, 2026-11-27: hear it, read it with help, read
 it alone and checked, read it fast, spelling after reading; the next activity
@@ -3986,24 +4050,29 @@ on that list and meets the next one on the next page. With no `totalOf`
 nothing moves (the safe way to be wrong, as in `listShare`).
 
 **The high-water mark.** A finished list can be replayed, and a word can drop
-out of the top box, so position is not recomputed from nothing each time. When
-it comes out further on than what was stored for this plan, the student's
-browser writes `students/{uid}.seq = { at, of, when }` — `seq2` for Other
-lists, so the two marks can never be mistaken for each other whatever their
-`setAt`s are — (through the same
-debounced save as everything else, under the same guards: no write on a failed
-read, in preview, or for the dev user) and the next load starts from there. `of`
+out of the top box, so position is not recomputed from nothing each time. The
+first load under a plan has the student's browser write where they are to
+`students/{uid}.seq = { at, of, when }` — `seq2` for Other lists, so the two
+marks can never be mistaken for each other whatever their `setAt`s are — and
+after that it writes only when the position comes out further on than what was
+stored for this plan (through the same debounced save as everything else, under
+the same guards: no write on a failed read, in preview, or for the dev user).
+The next load starts from there. `of`
 is the plan's `setAt`: a mark made under an older save of the plan is ignored
 the moment a teacher saves a new one, so re-saving a sequence recomputes from
 what the student has actually learned. `at` may equal the number of steps (past
-the last one). `when` is when they last *moved on*, and the dashboard reads it as
-news (*"Moved to a new list on Tuesday"*, the *Moved to a new list this week*
-card). The **first** mark under a plan is a *landing*, not a move — a teacher who
-gives a sequence to students already solid on its first lists puts them on a
-later list at once, and that is where they land, not something they did that
-week — so it is written with `when: 0` and only a later move, once there is a
-mark for this plan, carries the time. Without it, replaying List 1 and missing a few words would put a
-student back on List 1.
+the last one). `when` is when they last *moved on*, and it is news: to the
+dashboard (*"Moved to a new list on Tuesday"*, the *Moved to a new list this
+week* card) and to the home page (*"New list: …"*). The **first** mark under a
+plan is a *landing*, not a move — a teacher who gives a sequence to students
+already solid on its first lists puts them on a later list at once, and that is
+where they land, not something they did that week — so it is written with
+`when: 0`, even where it equals the teacher's `at`, and only a later move
+carries the time. It has to be there before the first finish: written only on
+moving, the first list a student finished looked like a landing and was never
+news. It costs no extra write, because the load's own save carries it. Without
+a mark, replaying List 1 and missing a few words would put a student back on
+List 1.
 
 **What a student could do.** `students/{uid}` is write-your-own-document, not a
 whitelist, so `seq` (and `seq2`) needed no rules change, and a student *could* edit their own
@@ -4184,8 +4253,15 @@ after an edit stays in the section it happened in. One Save bar serves both.
 function — `draftMove`, `draftRemove`, `draftWays`, `draftAdd`, `draftBar`,
 `draftMoveOn`, `draftGoBack`, `draftReplaceLater` — pinned in `tests.html`). A bar
 at the bottom says *"Changes not saved yet"* with **Discard** and **Save**.
-Discard asks first (both sections go at one click), and a no leaves the
-editor as it was.
+Save first does what an open panel's own button would (`applyPanels`): **Done**
+for the ticks in *Assign activities*, **Add to the end** for *Add a list*, and
+the line after it names a list added that way. *Add a list* opens with a list
+already picked, so it counts only once the teacher has picked a list or ticked
+a box (`ui.addTouched`). An untouched panel is just closed, and nothing is
+added. A panel that has to pick again (its list went into the section some
+other way) counts as untouched. Ticks not yet Done count as unsaved, so the
+bar shows and leaving asks. Discard asks first (both sections go at one
+click), and a no leaves the editor as it was.
 Save is one merge-write of both fields, `lists`, the time and the class stamp,
 to `assignments/{uid}` or to `roster/{email}` for a student who has not signed
 in (`saveBody` → `seqBody`, *Writing it*, above). A sequence whose draft changed
@@ -4213,7 +4289,7 @@ exactly as stored, so editing one never resets the other's mark (or its
 *Moved to a new list* news). With no edit there is no Save bar and nothing is written. `lists` is
 the current step's ids of each. Switching student, going back to the list, the class
 filter, Refresh, a sidebar item and closing the page all ask first when there is
-a draft.
+a draft or an open panel with unsaved ticks.
 
 **Where "Now" comes from.** `positionOf(uid, which)` in `teacher.js` is
 `Adaptive.planPosition` on the student's own stats and `seq` (or `seq2`) —
@@ -4339,7 +4415,8 @@ signed in is written to their roster row.
 ### Saved sequences
 
 A teacher can keep a sequence for a class and use it again. On a student's page,
-**Save this sequence** asks for a name (inline, not a pop-up) and stores what is
+**Save this sequence** asks for a name (inline, not a pop-up; what is typed
+survives the editor's redraws) and stores what is
 on the screen — every step, and the percent — on the **class document** (each
 section has its own button and saves only that section's sequence; a saved
 sequence is always **one** sequence):
@@ -4414,7 +4491,8 @@ a typed source, into the class picked beside it: the IDs go through
 `parseRoster` and `importBody` exactly as a file's rows would. It skips any ID already on the roster rather than
 updating it, because a typed ID has no name and there is nothing to update
 (`importBody` leaves a blank name out of the document, so even an update could
-not blank the one the import stored).
+not blank the one the import stored). An archived student's ID is answered
+with where to bring them back, since adding can't unhide them.
 
 The join is the ID number. Students sign in as `<student id>@seq.org`, so
 the address is knowable in August and a uid is not — the roster is
@@ -4471,7 +4549,9 @@ names) already coped with that, and `parseRoster` took its ideas from it:
   header again or whose first cell starts with a title/footer word
   (`ROSTER_JUNK`, teachertools' `JUNK`: *Page 2*, *Total*, *Printed*,
   *Teacher*, *Class Roster*…) is skipped silently, **only when the row has no
-  ID-shaped value** (four or more digits after one `#`, or `<digits>@seq.org`).
+  ID-shaped value** (four or more digits after one `#`, or `<digits>@seq.org`)
+  and its first cell isn't a school address (*teacher@seq.org* is a row to
+  report, not the word *Teacher*).
   A real student row is never dropped without a word, whatever their name
   looks like (*Grade Reyes, 828758* is kept). The same junk test runs on a
   file with no header at all.
@@ -4491,13 +4571,17 @@ names) already coped with that, and `parseRoster` took its ideas from it:
 
 **Excel (.xlsx).** The file input in `teacher.js` (`xlsxToRows`) opens the
 workbook itself: a zip, read by hand, each part inflated with the browser's
-`DecompressionStream("deflate-raw")`, first sheet only, shared and inline
-strings. No library, nothing for the CSP to allow. The sheet's rows become
-tab-separated text (`GameCore.tableToText`, pure and tested; a cell with a
-tab, quote or line break is quoted CSV-style) which is put in the paste box
-and read like any pasted roster. Empty sheet rows stay empty lines, so an
-error's "line" is the row number in Excel. PDF (which teachertools reads
-with pdf.js from a CDN) is not ported: the CSP allows no outside scripts.
+`DecompressionStream("deflate-raw")`, shared and inline strings. Hidden
+sheets are passed over; of the visible ones the first with student IDs in it
+is read (else the first), and when there is more than one the preview names
+it. The file box is emptied on click, so choosing the same file again after
+fixing it counts as a change. No library, nothing for the CSP to allow. The
+sheet's rows become tab-separated text (`GameCore.tableToText`, pure and
+tested; a cell with a tab, quote or line break is quoted CSV-style) which is
+put in the paste box and read like any pasted roster. Empty sheet rows stay
+empty lines, so an error's "line" is the row number in Excel. PDF (which
+teachertools reads with pdf.js from a CDN) is not ported: the CSP allows no
+outside scripts.
 The tags are found by local name in any namespace
 (`getElementsByTagNameNS("*", …)`): some writers prefix every tag
 (`<x:row>`), and `getElementsByTagName("row")` finds none of those. A sheet
@@ -4517,11 +4601,13 @@ plain ASCII, and both readings agree.)
 
 **The dialog.** It is `role="dialog"` named by its heading (`aria-labelledby`);
 focus moves to the paste box when it opens, Tab and Shift+Tab stay inside,
-**Esc**, Cancel and a click outside close it, and focus goes back to the
-*Import roster* button, as in *Give a sequence*. Import turns itself off the
-moment it is pressed (`importBusy`): the first press makes the new class, and
-a second one used to make it again under a fresh id. It comes back only if
-the write fails; Cancel resets the flag, since it belongs to the dialog.
+**Esc**, Cancel and a press outside close it (a press, not a click: a
+selection dragged out of the paste box ends in a click there, and lost the
+roster), and focus goes back to the *Import roster* button, as in *Give a
+sequence*. Import turns itself off the moment it is pressed (`importBusy`):
+the first press makes the new class, and a second one used to make it again
+under a fresh id. It comes back only if the write fails; Cancel resets the
+flag, since it belongs to the dialog.
 
 A value shaped like a period is read as one (`Period 3`, `Per. 03` and `3rd`
 are 3, `1st Period` is 1, `2b` is 2B, `P1(A)` is 1A and `1(A-E)` is 1), so 2A
@@ -4533,8 +4619,16 @@ weak)`). From a real *Period* column the first number is still the period
 a course title (*English 9 Intensive*), not period 9, so the row has no period
 and stays in the class it is already in.
 
-Generic ID names (*Number*, *District ID*) are weak, like *Class* for the
-period: a *Student ID* anywhere in the row takes the column from them. A bare
+ID names come in three steps (`headerRank`). *Number* and *District ID* are
+weak, like *Class* for the period; a bare *ID*, *ID #* or *Stu#* is next;
+*Student ID*, *Student Number*, *Perm ID* and the like beat both, wherever
+they sit in the row. Two of that last kind holding different numbers stop the
+import with the *More than one column* message (`otherIdColumns`), since
+reading the wrong one matches every student to the wrong account; any other
+disagreement is read from the surer column and the preview says which. A
+header written as one word with capitals inside (*StudentID*, *LastName*,
+*student.lastName*) is split before lower-casing, which is also why
+*UserName*, *SiteName* and the like are named in `NAME_EXCLUDED`. A bare
 `#` is a row-number column and never the ID. *State ID* and *School ID* are
 not ID aliases at all: one is a different number from the one students sign
 in with, the other is usually the school's own code. A header row whose ID
@@ -4568,7 +4662,10 @@ file still goes to `guessColumns` as before. `hadHeader` says which it was.
   all digits, at least four long, and none repeats, and its header isn't a
   kind of number that isn't the sign-in ID (state, school, phone, zip, grade,
   birth, date, year, room, teacher, course, row, line, a bare `#` or `No`).
-  A column of `<digits>@seq.org` addresses counts too, read as the digits. If
+  A column of `@seq.org` addresses, at least half of them `<digits>@seq.org`,
+  counts too, read as the digits; the rest are a teacher's, and each is left
+  out with *Not a student address*. With no header row such a column is taken
+  before any column of digits, so addresses alone are a roster. If
   one column passes it is used. If several do, one whose header sounds like an
   ID (*id*, *perm*, *number*, *student*, *pupil*…) wins; if that doesn't settle
   it, nothing is picked and the import stops with one message naming the
@@ -4658,7 +4755,8 @@ next action.
    overall, see *Solid*): a student at 75 % rarely gets there, and five answers
    per word is when a perfect student would have. For a student who really is stuck, the answer is almost never
    more cards, so the line says to try Say It
-   on the same words (or Match it where the family has no Say It). Not inside a
+   on the same words (or Match it where the family has no Say It), but only
+   when the student doesn't already have that one on the list. Not inside a
    sequence: there the ways open one at a time in the site's order, so the line
    says only that they are stuck (*"Stuck on Red Words · List 1 — 20% solid after
    40 answers."*).
@@ -4669,7 +4767,9 @@ next action.
    aside, the student has moved past them, and the line would never go away. The
    panel still lists them. The line names up to three, worst first:
    *"Stuck on Say it, Red Words · List 1: said, was, put and 2 more. Listen to
-   them read these."* Say it used to be flagged by nothing, so a student the mic
+   them read these."* Clicking a row with this line opens the student on **All
+   practice data**, where the words and *Read it right* are; any other row
+   opens on *Word lists*. Say it used to be flagged by nothing, so a student the mic
    kept mishearing was stuck in silence. The answer is an ear, not more
    practice, and the *Say it words to check* panel is where the mark goes. The
    two halves share rule 1: the first list either is true of wins.
@@ -4842,6 +4942,11 @@ own `students/{uid}`. The families, the
 modes, the editor's boxes and the picker's grid are all presentation — `store.js` and
 `firestore.rules` never see any of it. An empty array and a missing one
 mean the same thing now: nothing.
+
+A student's document has a second size limit besides its bytes: Firestore
+indexes every value inside `words` and `heard` unless told not to, and allows
+40,000 index entries per document, so those two fields are exempted in the
+console (`SETUP-FIREBASE.md`, step 5b).
 
 A teacher's test student (see *The test student*) is the same
 `assignments/{uid}` with `test: true`, on the teacher's *own* uid; its

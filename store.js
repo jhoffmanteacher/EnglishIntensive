@@ -79,16 +79,17 @@
    round on that list and meets the next one on the next page.
 
    THE HIGH-WATER MARK. A finished list can be replayed, and a word can
-   drop out of the top box. So position is never recomputed from nothing:
-   when it comes out further on than what was stored for this plan, the
-   new index is written to students/{uid}.seq = { at, of, when } (seq2 for
-   Other lists), and next
-   time the walk starts from there. `of` is the plan's `setAt`, so a mark
-   made under an older plan is ignored the moment a teacher saves a new
-   one. A student could edit their own `seq` (the rules let them write
-   their own document); the worst that does is move themselves along or
-   back their own sequence, which the dashboard shows on the student's
-   page as where they are.
+   drop out of the top box. So position is never recomputed from nothing.
+   The first load under a plan writes where the student is to
+   students/{uid}.seq = { at, of, when } (seq2 for Other lists); after that,
+   when it comes out further on than what was stored for this plan, the new
+   index is written, and next time the walk starts from there. `of` is the
+   plan's `setAt`, so a mark made under an older plan is ignored the moment
+   a teacher saves a new one. `when` is 0 on that first mark (where they
+   landed) and the time of a later move (news: see settle). A student could
+   edit their own `seq` (the rules let them write their own document); the
+   worst that does is move themselves along or back their own sequence,
+   which the dashboard shows on the student's page as where they are.
 
    ── Preview ───────────────────────────────────────────────────────────
    index.html?preview=<uid | roster:email>, opened by a TEACHER from the
@@ -217,6 +218,10 @@ window.EIStore = (function(){
     }catch(e){}
   }
 
+  /* Is `L`, another copy of a word's stat, ahead of `S`? More answers AND its
+     last one no older; where there is no `S`, when `L` has any answer. */
+  function ahead(L, S){ return S ? L.n > S.n && L.last >= S.last : L.n > 0; }
+
   /* Which of the mirror's unsent words the server does not have. Pure. A
      word is taken when the server has none of it, or the mirror has more
      answers AND its last one is no older: anything else means the write
@@ -229,7 +234,7 @@ window.EIStore = (function(){
     for(k in unsent){
       if(!has(unsent, k) || !has(local, k)) continue;
       var L = local[k], S = has(server, k) ? server[k] : null;
-      if(S ? !(L.n > S.n && L.last >= S.last) : !(L.n > 0)) continue;
+      if(!ahead(L, S)) continue;
       out[k] = L; keys.push(k);
       n += L.n - (S ? S.n : 0);
       r += Math.max(0, L.r - (S ? S.r : 0));
@@ -330,17 +335,21 @@ window.EIStore = (function(){
     // Each sequence against its own mark: seq for Red Words, seq2 for Other lists.
     r.positions.forEach(function(p){
       var plan = p.plan, k = p.which, mark = seqs[k];
-      var stored = (mark && mark.of === plan.setAt && mark.at > plan.at) ? mark.at : plan.at;
-      if(p.state.index <= stored) return;
+      var known = !!mark && mark.of === plan.setAt;
+      var stored = known && mark.at > plan.at ? mark.at : plan.at;
+      if(known && p.state.index <= stored) return;
       /* `when` is when they last MOVED ON by finishing a list, and the
-         dashboard reads it as news ("Moved to a new list on Tuesday"). The
-         first mark under a plan is not that: a teacher who gives a sequence to
-         students already solid on its first lists puts them on a later list
-         at once, which is where they LAND, not something they did that week.
-         So a landing is marked with when 0, and only a later move (a mark for
-         this plan already exists) carries the time. */
-      var landing = !(mark && mark.of === plan.setAt);
-      seqs[k] = { at: p.state.index, of: plan.setAt, when: landing ? 0 : Date.now() };
+         dashboard and the home page read it as news ("Moved to a new list on
+         Tuesday", "New list: ..."). The first load under a plan writes a mark
+         where the student stands, even if that is the teacher's own `at`, with
+         when 0: a LANDING. A teacher who gives a sequence to students already
+         solid on its first lists puts them on a later list at once, which is
+         where they land, not something they did that week. Only a later move
+         (a mark for this plan already exists) carries the time. The mark has
+         to be there before the first finish: written only on moving, the first
+         list a student finished looked like a landing too, and was never news.
+         No extra write: the load's own save carries it. */
+      seqs[k] = { at: p.state.index, of: plan.setAt, when: known ? Date.now() : 0 };
       dirtySeqs[k] = true;
       scheduleSave();
     });
@@ -430,9 +439,9 @@ window.EIStore = (function(){
         seqs = marksOf(d);
         preview.name = (assignment && assignment.test === true) ? "Test student" : (d.name || d.email || "this student");
         var em = String(d.email || "").toLowerCase();
-        return em ? db.collection("roster").doc(em).get().then(function(r){
-          rosterRow = r.exists ? r.data() : null;
-        }).catch(function(){}) : null;
+        return em ? db.collection("roster").doc(em).get().catch(noRowIfRefused).then(function(r){
+          rosterRow = r && r.exists ? r.data() : null;
+        }) : null;
       });
     }).catch(function(){
       preview.failed = true;
@@ -444,6 +453,16 @@ window.EIStore = (function(){
   }
 
   /* ── loading ─────────────────────────────────────────────────────── */
+  /* The roster is the one optional read. A refusal is the rules for it not
+     being published (firestore.rules) and must look exactly like "not imported
+     yet". Anything else (offline, blocked) is a failed load: a student set up
+     before they ever signed in has their lists on that row only, and was told
+     they had none. */
+  function noRowIfRefused(e){
+    if(e && e.code === "permission-denied") return null;
+    throw e;
+  }
+
   function load(u){
     uid = u.uid; user = u;
     var pv = previewParam(location.search);
@@ -459,21 +478,18 @@ window.EIStore = (function(){
     return EIAuth.db().then(function(db){
       if(!db){ loadFailed = true; readyResolve({ offline:true }); return readyPromise; }
       var mine = db.collection("students").doc(uid);
-      /* The student's own document and their assignment are the reads
-         whose failure is a failure. A missing assignment DOCUMENT comes
-         back as exists:false, not as an error, so a rejection here is a
-         real one (offline, blocked) — swallowing it would show a student
-         "no games yet" for what is really a dead network. The roster is
-         the optional one: a student with no roster row is a student
-         nobody has imported, and effectiveLists has an answer for that.
-         The roster read in particular fails outright until the rules for
-         it are published — see firestore.rules — and that must look
-         exactly like "not imported yet", never like a broken account. */
+      /* All three reads fail the load when they fail. A missing DOCUMENT comes
+         back as exists:false, not as an error, so a rejection is a real one
+         (offline, blocked) — swallowing it would show a student "no games yet"
+         for what is really a dead network. A student with no roster row is a
+         student nobody has imported, and effectiveLists has an answer for that;
+         the one rejection of the roster read that means the same is a refusal
+         (noRowIfRefused), which it gets until the rules for it are published. */
       var email = String((u && u.email) || "").toLowerCase();
       return Promise.all([
         mine.get(),
         db.collection("assignments").doc(uid).get(),
-        email ? db.collection("roster").doc(email).get().catch(function(){ return null; })
+        email ? db.collection("roster").doc(email).get().catch(noRowIfRefused)
               : Promise.resolve(null)
       ]).then(function(snaps){
         var d = snaps[0] && snaps[0].exists ? snaps[0].data() : null;
@@ -589,7 +605,9 @@ window.EIStore = (function(){
   /* Merge-write, not overwrite: `set(..., {merge:true})` deep-merges map
      fields, so sending only the words that changed leaves every other
      word's history untouched. That matters on a shared Chromebook where
-     two tabs of the same account can be open at once. */
+     two tabs of the same account can be open at once. The word that IS sent
+     is sent whole, so a tab must not build it on an old record: see
+     otherTab, below. */
   function flush(){
     clearTimeout(saveTimer); saveTimer = null;
     if(loadFailed || preview || !uid || (user && user._dev)) return Promise.resolve();
@@ -702,6 +720,35 @@ window.EIStore = (function(){
     return tracked;
   }
 
+  /* ANOTHER TAB OF THE SAME STUDENT. A word's record is written whole, and
+     each tab holds the stats as it loaded them, so a tab left open since
+     yesterday wrote yesterday's record + 1 over everything done today: a solid
+     word fell back to box 1. The mirror is what the tabs share, and its
+     `storage` event says another one has written it: take every word whose
+     record there is ahead of ours (`ahead`, the test mergeUnsent uses). Our
+     own copies of it, this page's memory and the mirror it writes whole, are
+     then the newer ones. `dirty` and `unsent` are left alone.
+
+     A word this tab has not sent yet is taken too. The other tab had our
+     answer before it gave its own (it heard this same event, or loaded after
+     us), so its record holds ours and one more. If it did not (a page whose
+     load failed takes nothing), the record with more answers stands and a tie
+     keeps our own: two records cannot be added up, because box, the run of
+     right answers and the days right depend on the order.
+
+     Nothing is taken when the load failed (rule 1), when nothing is saved, or
+     when the copy was removed (a sign-out, a reset). Totals, finished rounds
+     (`recent`), what the mic heard and reading rates are not covered: last
+     writer wins (K1, tools/save-loop.mjs). Neither is a tab on another
+     computer, which has its own mirror. */
+  function otherTab(e){
+    if(!uid || loadFailed || savesNothing() || !e || e.key !== LOCAL_KEY + uid || e.newValue === null) return;
+    var words = parseMirror(e.newValue).words;
+    for(var k in words){
+      if(has(words, k) && ahead(words[k], has(stats, k) ? stats[k] : null)) stats[k] = words[k];
+    }
+  }
+
   /* The debounce means the last ~1.2 s of answers (5 s at most) are only in memory.
      Closing the tab or the Chromebook lid would drop them, so commit them
      the moment the page is hidden or going away. `pagehide` covers a
@@ -715,6 +762,7 @@ window.EIStore = (function(){
   }
   if(typeof window !== "undefined" && window.addEventListener){
     window.addEventListener("pagehide", function(){ flushOnHide("pagehide"); });
+    window.addEventListener("storage", otherTab);
   }
   if(typeof document !== "undefined" && document.addEventListener){
     document.addEventListener("visibilitychange", function(){
@@ -891,13 +939,16 @@ window.EIStore = (function(){
 
        `sequences` has one entry per sequence they have, Red Words first;
        `which` is 0 for Red Words, 1 for Other lists. Ids the library no
-       longer has are left out. */
+       longer has are left out. Each entry also has `movedAt` (when the
+       student's mark says they moved onto this list by finishing one, else 0)
+       and `untried` (nothing on this list has been answered yet). */
     plan: function(){
       if(!pos) return null;
       var alive = function(id){ return WordLists.exists(id); };
       var seqsOut = pos.positions.map(function(p){
         var n = Math.min(p.state.index, p.plan.steps.length), fin = 0, i;
         for(i=0;i<n;i++) if(p.plan.steps[i].ids.some(alive)) fin++;
+        var mark = seqs[p.which];
         return {
           which: p.which,
           setAt: p.plan.setAt,
@@ -905,7 +956,9 @@ window.EIStore = (function(){
           finished: p.state.finished, hold: p.state.hold,
           current: p.current.filter(alive),
           finishedIds: p.finishedIds.filter(alive),
-          finishedCount: fin
+          finishedCount: fin,
+          movedAt: mark && mark.of === p.plan.setAt && mark.at === p.state.index ? mark.when : 0,
+          untried: !p.step.some(function(id){ return Object.keys(Adaptive.statsForList(stats, id)).length > 0; })
         };
       });
       return {
@@ -944,6 +997,8 @@ window.EIStore = (function(){
       // Firestore. Reads the module's live state, so a test drives it
       // through the same recordHeard() a game calls.
       payload: payload,
+      load: load,
+      loadPreview: loadPreview,
       parseMirror: parseMirror,
       mergeUnsent: mergeUnsent,
       afterLoad: afterLoad,

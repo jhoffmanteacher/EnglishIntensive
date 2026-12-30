@@ -289,8 +289,10 @@ survives the commit that made them.
   can be checked.
 - **Making `totals` exact across two tabs of one student.** Known: it is `K1`
   in `tools/save-loop.mjs`, and the loop prints it as a known line, not a
-  failure. With two tabs of one student open, `totals` is last-writer-wins.
-  The per-word stats are unaffected. It affects 2-5 students a day.
+  failure. With two tabs of one student open, `totals` is last-writer-wins,
+  and so are the finished rounds (`recent`), what the mic heard and reading
+  rates. Word records are not: each tab takes the other's newer ones (README,
+  "Per-student tracking"). It affects 2-5 students a day.
 - **A Firebase SDK bump.** No visible benefit.
 - **Tightening what a student may write to their own document.** It needs a
   re-publish of `firestore.rules` (the console paste), and the site is

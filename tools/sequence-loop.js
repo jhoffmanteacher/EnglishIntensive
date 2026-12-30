@@ -56,7 +56,8 @@
    reached it; one way at a time (the first way of the step is open, the next when every way
    before it is finished so, or once it has been played) and the teaching order of each family; the walk (start at `at`; if the student's own mark is this plan's and further on,
    start there; if held, stop; else walk on while finished); the high-water mark (written by the student's own page
-   when the walk comes out further than what is stored for this plan); and each dashboard control as the README
+   on its first load under a plan, where it lands, and after that when the walk comes out further than what is stored
+   for this plan; only that later move is news); and each dashboard control as the README
    words it (Move on now, Go back, the percent, Add a list, ▲▼, Take out, a saved / ready-made / copied sequence
    replacing only the lists still to come, Save writing a changed sequence afresh at the step shown as Now and an
    unchanged one back exactly as stored, Stop, Give putting each kind where it belongs). The key keeps each student's
@@ -71,7 +72,9 @@
         open ways of each current list, the "Lists you finished (N)" fold and the notice ("New list: …", "New: Cards
         for …");
         each equals the answer key, and the dashboard's Now / Finished rows name the same lists as the home page's
-        tiles and fold. Also: what was stored is the plan the key expects (steps, percent, at, hold).
+        tiles and fold. Every third home page load has no note of what it last showed (signed out, or another
+        Chromebook): "New list: …" is then expected when the mark says they moved onto the list by finishing one and
+        nothing on it has been answered. Also: what was stored is the plan the key expects (steps, percent, at, hold).
      S2 only theirs. The home page never shows a list beyond the current step, a way of the current list not open
         yet, one never given, or one the teacher took out (unless the other sequence holds it).
      S3 independent. A step that touches one sequence (a practice batch on its lists; Move on now, Go back, the
@@ -93,7 +96,8 @@
      S8 the preview. Student view (index.html?preview=…) shows the same current tiles, fold and finished line as the
         student's own page, and writes nothing.
      S9 Say it on by default. Add a list and Assign activities show Say it ticked to start with, not locked (the
-        teacher can untick it, 2026-11-30), with the line that says why it matters. The harness plays a teacher who
+        teacher can untick it, 2026-11-30), with the line that says why it matters (on Nonsense Words, where Say it
+        does not listen, the line that says the student checks their own reading). The harness plays a teacher who
         keeps that default, so every step of every stored sequence and of every saved sequence holds its list's Say it
         id; the home page shows each current list's Say it tile once it is open; no step is walked past while its
         Say it is below the bar. Unticking it is pinned in tests.html.
@@ -637,6 +641,16 @@
   // Where sequence k is in the Students row: Red Words first, so Other lists is second only beside Red Words.
   Stu.prototype.disp = function(k){ return k === 1 && this.plans[0] ? 1 : 0; };
 
+  /* The mark a load leaves for sequence k (README "The high-water mark"): the first load under a plan marks where
+     they are, a landing; after that only a move further on rewrites it, and that one is news (`moved`). */
+  function markAfterLoad(s, k){
+    var p = s.plans[k], pos = s.pos(k), mark = s.marks[k];
+    var known = !!mark && mark.of === p.setAt;
+    var stored = known && mark.at > p.at ? mark.at : p.at;
+    return known && pos.index <= stored ? mark : { at: pos.index, of: p.setAt, moved: known };
+  }
+  function answeredAny(stats, ids){ return Object.keys(stats).some(function(key){ return ids.indexOf(key.split("|")[0]) !== -1; }); }
+
   /* What the home page should show. */
   function expectHome(s){
     var ps = s.plansList();
@@ -656,10 +670,14 @@
       }
       /* The notice, per sequence: "New list: …" the first load after moving on; "New: Cards for …" the first load
          that shows a way of the same list it had not shown before (the note remembers every way it has shown for
-         this list, so one that hid and came back is not said twice); nothing on the first load ever. */
+         this list, so one that hid and came back is not said twice); nothing on the first load ever. With no note
+         for this plan, "New list: …" when the mark says they moved onto it and nothing on it is answered yet. */
       var prev = s.seen[k], same = !!prev && prev.setAt === p.setAt;
       var seen = same && prev.index === pos.index && prev.open ? prev.open : null;
-      if(!pos.finished && same && prev.index < pos.index){ if(open.length) lines.push({ k: k, line: "New list: " + titleOf(open[0]) + "." }); }
+      var m = markAfterLoad(s, k);
+      var moved = same ? prev.index < pos.index
+                       : !pos.finished && !!m.moved && m.at === pos.index && !answeredAny(s.stats, p.steps[pos.index].ids);
+      if(!pos.finished && moved){ if(open.length) lines.push({ k: k, line: "New list: " + titleOf(open[0]) + "." }); }
       else if(!pos.finished && seen){
         var fresh = open.filter(function(id){ return seen.indexOf(id) === -1; });
         if(fresh.length) lines.push({ k: k, line: openedLine(fresh) });
@@ -1049,6 +1067,12 @@
      OBSERVING: the student's home page, the dashboard, the preview
      ════════════════════════════════════════════════════════════════════ */
   async function loadHome(c, s){
+    // Now and then the computer has no note of the last visit: signed out in between (that clears it), or another one.
+    if(c.n.homeLoads % 3 === 2){
+      localStorage.removeItem("ei.plan.seen:" + s.uid); localStorage.removeItem("ei.plan.seen2:" + s.uid);
+      s.seen = [null, null];
+      c.log("student " + s.letter + "'s computer has no note of the last visit");
+    }
     await navigate(s.frame, "/index.html");
     c.n.homeLoads++;
     var ok = await until(function(){ return homeReady(s.frame); }, 30000);
@@ -1063,9 +1087,7 @@
     var exp = expectHome(s);
     s.plans.forEach(function(p, k){
       if(!p) return;
-      var pos = s.pos(k), mark = s.marks[k];
-      var stored = (mark && mark.of === p.setAt && mark.at > p.at) ? mark.at : p.at;
-      if(pos.index > stored) s.marks[k] = { at: pos.index, of: p.setAt };
+      s.marks[k] = markAfterLoad(s, k);
       s.seen[k] = exp.seenNext[k];
     });
   }
@@ -1497,9 +1519,11 @@
   }
   // S9: in a sequence's choosers, Say it starts ticked and can be unticked, with the one line that says why it matters.
   var SAY_WHY = "Say it is the one activity that hears the student read. Untick it only if you mean to.";
-  function sayDefault(c, s, ed, sel, where){
+  // A list checked by the student has a Say it that listens to nothing, and its line says that instead.
+  var SAY_SELF = "On this list, Say it does not hear the student. They check their own reading.";
+  function sayDefault(c, s, ed, sel, sayId, where){
     var cb = ed && ed.querySelector(sel), why = ed && ed.querySelector(".seqSayWhy");
-    c.check("S9", where + " for " + s.letter + ": Say it", "ticked, can be unticked, and why: " + SAY_WHY,
+    c.check("S9", where + " for " + s.letter + ": Say it", "ticked, can be unticked, and why: " + (W.byId(sayId).config.selfCheck ? SAY_SELF : SAY_WHY),
       (cb ? (cb.checked ? "ticked" : "unticked") + ", " + (cb.disabled ? "locked" : "can be unticked") : "no Say it box") + ", and why: " + (why ? why.textContent : "(no line)"));
   }
 
@@ -1587,7 +1611,7 @@
         click(btn('[data-seq="ways"][data-i="' + wi + '"]'));
         ed = editorEl(c, k);
         var sayW = sayIdOf(d.steps[wi]);
-        if(sayW) sayDefault(c, s, ed, '[data-ways="' + sayW + '"]', "Assign activities on step " + (wi + 1));
+        if(sayW) sayDefault(c, s, ed, '[data-ways="' + sayW + '"]', sayW, "Assign activities on step " + (wi + 1));
         boxOrder(c, s, ed, "data-ways", "Assign activities on step " + (wi + 1));
         var others = Array.prototype.map.call(ed.querySelectorAll("[data-ways]"), function(cb){ return cb.getAttribute("data-ways"); })
           .filter(function(id){ return id !== sayW && !W.byId(id).retired; });
@@ -1620,7 +1644,7 @@
         change(c, selEl, L.key);
         ed = editorEl(c, k);
         var sayA = sayIdOf({ ids: L.ids });
-        if(sayA) sayDefault(c, s, ed, '[data-addway="' + sayA + '"]', "Add a list (" + L.key + ")");
+        if(sayA) sayDefault(c, s, ed, '[data-addway="' + sayA + '"]', sayA, "Add a list (" + L.key + ")");
         boxOrder(c, s, ed, "data-addway", "Add a list (" + L.key + ")");
         Array.prototype.forEach.call(ed.querySelectorAll("[data-addway]"), function(cb){
           var want = e.ids.indexOf(cb.getAttribute("data-addway")) !== -1 || cb.getAttribute("data-addway") === sayA;
