@@ -913,11 +913,11 @@ window.BlendGame = (function(){
         $("uiStreak").textContent = streak;
         renderCombo();
         if(milestone){
-          Core.popup($("popup"), streak + " in a row!", "#ffc94d", true);
+          Core.popup($("popup"), streak + " in a row!", "var(--accent)", true);
           Core.confettiBurst($("wordCard"), 18);
           snd.combo();
         } else {
-          Core.popup($("popup"), "✓ +" + pts, "#3ddc97");
+          Core.popup($("popup"), "✓ +" + pts, "var(--good)");
           snd.good();
         }
         advance = setTimeout(function(){ advance = null; busy = false; next(); }, 900);
@@ -931,7 +931,7 @@ window.BlendGame = (function(){
         // No scolding, and no "wrong": a word you didn't know yet is the
         // reason to be here, and it is coming back either way.
         $("uiMic").innerHTML = "<b>That one comes back.</b> Say it once more.";
-        Core.popup($("popup"), "✗", "#ff6b6b");
+        Core.popup($("popup"), "✗", "var(--bad)");
         snd.bad();
         advance = setTimeout(function(){ advance = null; busy = false; next(); }, 1600);
       }
@@ -1069,11 +1069,11 @@ window.BlendGame = (function(){
         // The full celebration: big banner, confetti in the
         // word card (it's already position:relative + overflow:hidden), and
         // a fanfare instead of the ordinary correct-beep.
-        Core.popup($("popup"), streak + " in a row!", "#ffc94d", true);
+        Core.popup($("popup"), streak + " in a row!", "var(--accent)", true);
         Core.confettiBurst($("wordCard"), 18);
         snd.combo();
       } else {
-        Core.popup($("popup"), "✓ +" + pts, "#3ddc97");
+        Core.popup($("popup"), "✓ +" + pts, "var(--good)");
         snd.good();
       }
       if(voiceOn){
@@ -1092,7 +1092,7 @@ window.BlendGame = (function(){
       renderCombo();
       tries++;
       $("wordCard").className = "wordcard wrong";
-      Core.popup($("popup"), "✗", "#ff6b6b");
+      Core.popup($("popup"), "✗", "var(--bad)");
       snd.bad();
       var target = queue[idx];
       var targetChunks = tries >= 2 ? chunksFor(target) : null;

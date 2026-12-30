@@ -68,11 +68,11 @@ window.BlendItGame = (function(){
   .dots{display:flex;justify-content:center;gap:14px;margin:10px 0 26px;min-height:26px}
   .dot{
     width:20px;height:20px;border-radius:50%;
-    background:var(--panel2);border:2px solid var(--line);
+    background:var(--panel2);border:2px solid var(--edge);
     transition:transform .12s ease, background .12s ease, border-color .12s ease;
   }
   .dot.on{background:var(--accent);border-color:var(--accent);transform:scale(1.35)}
-  .dot.done{background:var(--line);border-color:var(--line)}
+  .dot.done{background:var(--edge);border-color:var(--edge)}
 
   /* The word, hidden until the reveal. The letters light in the order the
      sounds play, so the student sees WHICH letters made the sound they
@@ -428,11 +428,11 @@ window.BlendItGame = (function(){
       $("uiStreak").textContent = streak;
       renderCombo();
       if(milestone){
-        Core.popup($("popup"), streak + " in a row!", "#ffc94d", true);
+        Core.popup($("popup"), streak + " in a row!", "var(--accent)", true);
         Core.confettiBurst($("wordCard"), 18);
         snd.combo();
       } else {
-        Core.popup($("popup"), "✓ +" + pts, "#3ddc97");
+        Core.popup($("popup"), "✓ +" + pts, "var(--good)");
         snd.good();
       }
       var r = round;
@@ -496,11 +496,11 @@ window.BlendItGame = (function(){
         $("uiStreak").textContent = streak;
         renderCombo();
         if(milestone){
-          Core.popup($("popup"), streak + " in a row!", "#ffc94d", true);
+          Core.popup($("popup"), streak + " in a row!", "var(--accent)", true);
           Core.confettiBurst($("wordCard"), 18);
           snd.combo();
         } else {
-          Core.popup($("popup"), "✓ +" + pts, "#3ddc97");
+          Core.popup($("popup"), "✓ +" + pts, "var(--good)");
           snd.good();
         }
         setTimeout(function(){ if(!sameRound(r)) return; busy = false; next(); }, 900);
@@ -513,7 +513,7 @@ window.BlendItGame = (function(){
         // No scolding: a word you didn't get yet is the reason to be here,
         // and it is coming back either way.
         $("uiMic").innerHTML = "<b>That one comes back.</b> Say it once more.";
-        Core.popup($("popup"), "✗", "#ff6b6b");
+        Core.popup($("popup"), "✗", "var(--bad)");
         snd.bad();
         setTimeout(function(){ if(!sameRound(r)) return; busy = false; next(); }, 1600);
       }
@@ -530,7 +530,7 @@ window.BlendItGame = (function(){
       var said = Core.normalize(heardText);
       reportHeard(word, said);
       $("wordCard").className = "wordcard wrong";
-      Core.popup($("popup"), "✗", "#ff6b6b");
+      Core.popup($("popup"), "✗", "var(--bad)");
       snd.bad();
 
       if(tries < 2){

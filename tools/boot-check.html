@@ -13,6 +13,9 @@
      — a listener bound to an element before the shell existed — which no
      amount of pure-function testing would have found.
 
+     Every scenario also checks contrast, on the dark card and the cream
+     one (boot-contrast.js).
+
      Run: tools/boot-check.sh -->
 <meta http-equiv="Content-Security-Policy" content="
   default-src 'self'; base-uri 'self'; object-src 'none';
@@ -21,6 +24,9 @@
 <title>engine boot check</title>
 <link rel="stylesheet" href="../site.css">
 <link rel="stylesheet" href="../blend-game.css">
+<!-- No CSS transitions here: a colour caught halfway through a fade is not
+     one anybody has to read, and the contrast check would fail on it. -->
+<style>*,*::before,*::after{transition:none !important}</style>
 </head>
 <body>
 <div id="app"></div>
@@ -42,6 +48,7 @@
 <script src="../match-game.js"></script>
 <script src="../fluency-game.js"></script>
 <script src="../blend-it-game.js"></script>
+<script src="boot-contrast.js"></script>
 <script>
 (function(){
   "use strict";
@@ -883,10 +890,35 @@
                       click(q("#btnCheck"));
                       if(q("#wordCard").className.indexOf("correct") === -1) throw new Error("aren’t (curly) was not accepted");
                     } },
-    "cards":      { engine: "CardGame",    list: "red-1-cards", drive: function(q, click){
+    "cards":      { engine: "CardGame",    list: "red-1-cards", drive: function(q, click, wait){
                       click(q("#btnStart"));
                       click(q("#btnFlip"));
                       click(q("#btnGot"));
+                      // "Not yet" holds the card: it stays red while it waits,
+                      // and the next card starts clean.
+                      return wait(1000).then(function(){
+                        click(q("#btnFlip"));
+                        click(q("#btnMiss"));
+                        must(q("#flipCard").classList.contains("rated-no"), "the waiting card lost its red edge: " + q("#flipCard").className);
+                        return wait(600);
+                      }).then(function(){
+                        click(q("#btnNext"));
+                        must(q("#uiCount").textContent === "3/8", "Next didn't move on: " + q("#uiCount").textContent);
+                        must(!/rated-/.test(q("#flipCard").className), "the next card kept a rating: " + q("#flipCard").className);
+                      });
+                    } },
+    /* A tap-to-hear piece turns gold while it plays, and a red heart letter
+       in it was red on gold. No list does this today (tap-to-hear is off on
+       the red lists), so this turns it on for one red word; the contrast
+       check looks while the piece is playing. */
+    "cards-heart-tap": { engine: "CardGame", list: "red-1-cards",
+                    cfg: function(c){ c.irregular = false; c.words = ["s{ai}d"]; clipsStandIn(30); },
+                    drive: function(q, click){
+                      click(q("#btnStart"));
+                      click(q("#btnFlip"));
+                      var piece = q("#uiWordBack .tapbit .heart").parentNode;
+                      click(piece);
+                      must(piece.classList.contains("playing"), "the piece wasn't playing when it was looked at");
                     } },
     /* The cards on the Nonsense list are a self-rating with no Listen
        (2026-12-16): the toggle is not offered, a "Listen: On" left in this
@@ -1601,6 +1633,7 @@
     results[index] = [{ transcript: text, confidence: confidence || 0 }];
     results[index].isFinal = !!isFinal;
     if(this.onresult) this.onresult({ resultIndex: index, results: results });
+    window.ContrastGuard.check();
   };
   window.FakeSR = FakeSR;
 
@@ -1609,10 +1642,22 @@
     return m ? decodeURIComponent(m[1]) : "";
   }
 
+  /* A colour that can't be read outranks whatever the drive said, even when
+     it shows up after the drive has finished. */
+  var guard = window.ContrastGuard, verdict = "";
   function say(text){
+    verdict = text;
+    var bad = guard.failures;
+    if(bad.length){
+      text = "FAILED: " + name + " contrast — " + bad.slice(0, 3).join(" | ") +
+        (bad.length > 3 ? " (and " + (bad.length - 3) + " more)" : "") +
+        (/^FAILED/.test(verdict) ? " | " + verdict : "");
+    }
     document.title = text;
-    document.getElementById("out").textContent = text + "\n\n" + Object.keys(GAMES).join("\n");
+    document.getElementById("out").textContent = text + "\n\n" + bad.join("\n") + "\n\n" + Object.keys(GAMES).join("\n");
   }
+  guard.onFail = function(){ say(verdict); };
+  function finish(text){ guard.check(); say(text); }
 
   var name = param();
   if(!name){ say("pick one: " + Object.keys(GAMES).join(", ")); return; }
@@ -1640,13 +1685,15 @@
   try{ engine.start(cfg); }
   catch(e){ say("FAILED: " + name + " start — " + e.message); return; }
 
-  if(!g.drive){ say("ok: " + name); return; }
+  if(!g.drive){ finish("ok: " + name); return; }
   function q(sel){
     var el = document.querySelector(sel);
     if(!el) throw new Error("no " + sel);
     return el;
   }
-  function click(el){ el.click(); }
+  // Looked at after each click too: two clicks in one go hide the first state
+  // from the observer.
+  function click(el){ el.click(); guard.check(); }
   /* A drive may return a promise. Some of these games hold the mic shut
      for a moment after a click sound, and a synchronous drive would fire
      into that gap and see nothing; --virtual-time-budget lets the timer
@@ -1655,8 +1702,8 @@
   say("running: " + name);
   Promise.resolve()
     .then(function(){ return g.drive(q, click, wait); })
-    .then(function(){ say("ok: " + name + " (driven)"); })
-    .catch(function(e){ say("FAILED: " + name + " drive — " + e.message); });
+    .then(function(){ finish("ok: " + name + " (driven)"); })
+    .catch(function(e){ finish("FAILED: " + name + " drive — " + e.message); });
 })();
 </script>
 </body>

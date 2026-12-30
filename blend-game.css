@@ -123,8 +123,8 @@ h1{font-size:clamp(28px,5vw,46px);margin:0 0 6px;letter-spacing:-.5px}
    list (where the student checks themselves: no microphone). Here rather
    than in card-game.js because three engines draw them. */
 .rate{display:flex;justify-content:center;gap:12px;margin-top:22px;flex-wrap:wrap}
-.btn.yes{background:var(--good);color:#08231a}
-.btn.no{background:var(--bad);color:#2a0a0a}
+.btn.yes{background:var(--good-fill);color:#08231a}
+.btn.no{background:var(--bad-fill);color:#2a0a0a}
 .rate .key{opacity:.7;font-weight:700;font-size:14px;margin-left:8px}
 /* A card the student marked "Not yet": red like the miss it is, without
    .wrong's shake. A self-rating is not a thing to be startled for. */
@@ -135,14 +135,14 @@ h1{font-size:clamp(28px,5vw,46px);margin:0 0 6px;letter-spacing:-.5px}
 .micwrap{display:flex;flex-direction:column;align-items:center;gap:10px;margin-top:8px}
 .mic{
   width:120px;height:120px;border-radius:50%;
-  background:var(--accent);color:#1a1206;
+  background:var(--accent-fill);color:#1a1206;
   display:grid;place-items:center;
   box-shadow:0 12px 30px rgba(255,201,77,.25);
   transition:transform .12s, background .2s;
 }
 .mic:active{transform:scale(.95)}
 .mic svg{width:52px;height:52px}
-.mic.listening{background:var(--good);animation:pulse 1.1s infinite}
+.mic.listening{background:var(--good-fill);animation:pulse 1.1s infinite}
 .mic.paused{background:var(--panel2);color:var(--muted);box-shadow:none}
 .mic.off{background:var(--panel2);color:var(--muted);box-shadow:none;opacity:.6}
 @keyframes pulse{
@@ -213,7 +213,15 @@ kbd,.kbd{background:var(--panel2);border:1px solid var(--line);border-bottom-wid
 }
 
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;margin:16px 0 4px}
-.chip{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px;text-align:center;font-size:22px;font-weight:700}
+/* The missed words are not in columns: a long one ("Wednesday") spilled out
+   of 120px. A chip is as wide as what is in it, 120px at least, never wider
+   than the row. The tag under a word counts: held to 120px, "dropped a
+   sound" took two lines and the end screen grew. */
+#uiMissed{display:flex;flex-wrap:wrap}
+#uiMissed > .chip{flex:none;min-width:120px;max-width:100%}
+/* The colour is said because some chips are buttons (a missed word you can
+   hear), and a button does not take its parent's: it was black on blue. */
+.chip{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px;text-align:center;font-size:22px;font-weight:700;color:var(--ink)}
 .chip .b{color:var(--accent)}
 /* The takeaway list says which words, and now also what kind of wrong. */
 .chip .kind{display:block;margin-top:4px;font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.3px;text-transform:uppercase}
