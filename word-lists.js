@@ -481,7 +481,8 @@ var DIGRAPH_SENTENCES = {
 };
 
 var SILENT_E_RULE =
-  '<p style="margin:0">The <b>e</b> at the end is silent. It makes the vowel say its name: <b>hop</b> → <b>hope</b>.</p>';
+  '<p style="margin:0">The <b>e</b> at the end is silent. It makes the vowel say its name: <b>hop</b> → <b>hope</b>.</p>' +
+  '<p class="tip">In <b>rude</b> and <b>flute</b>, the <b>u</b> says <b>oo</b>.</p>';
 var SILENT_E_SENTENCES = {
   plane: "The plane took off at noon.",
   prize: "She won first prize.",
@@ -1035,7 +1036,7 @@ window.LIST_FAMILIES = [
     pattern: "irregular",
     glyph: "bookmark",
     section: "sight",
-    note: "Ten screener lists of twenty sight words. Each list can be assigned as Say It, flash cards, Match it, or any mix.",
+    note: "Ten screener lists of twenty sight words. Each list can be given as Say it, Spell it, Cards, Match it, or any mix.",
     description: "Words that break the rules — said, would, Wednesday. You learn these by sight.",
     /* irregular: nothing on these lists is to be SOUNDED OUT by the
        machine. phonemes() is a set of regular spelling rules, and these

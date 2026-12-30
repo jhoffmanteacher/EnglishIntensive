@@ -4067,6 +4067,15 @@
       return l.mode === "spell" && !String(l.config.rule || "").replace(/<[^>]*>/g, "").trim();
     }).map(function(l){ return l.id; });
     eq("every Spell it has a rule box with words in it", ruleless.length, 0, ruleless.join(","));
+    // In rude and flute the u doesn't say its name, so the rule says so.
+    var silentStart = document.createElement("div");
+    silentStart.innerHTML = '<div class="rule">' + W.byId("silent-e-1-spell").config.rule + "</div>";
+    eq("Silent e's rule reads aloud with its tip",
+       window.GameCore.directionParts(silentStart).indexOf("In rude and flute, the u says oo.") !== -1, true);
+    // The teacher reads this on the Assign board: it names what can be given.
+    eq("the red family's note names every way to give a list",
+       W.offeredModesOf("red").filter(function(m){ return W.familyOf("red").note.indexOf(m.title) === -1; })
+        .map(function(m){ return m.title; }).join(","), "");
     eq("Nonsense Words has no Spell it (nothing to hear)", W.idFor("nonsense", 1, "spell"), null);
 
     /* Red Words · Spell it. Every red word a listener could spell another
