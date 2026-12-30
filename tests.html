@@ -2731,6 +2731,9 @@
       eq("inside a longer phrase (\"I heard\") it does not count", phrase.join(","), "");
       eq("an accepted spelling reads only its own word", other.join(","), "");
       eq("a filler in front is still that sound-alike", say(listWith("say", "herd"), "um heard", "herd"), true);
+      // Chrome writes the name for glen, so a right read was a miss (a recorded take).
+      eq("\"Glenn\" is a right read of glen, in Say it and in the cards' Listen",
+         say(listWith("say", "glen"), "Glenn", "glen") && J4("Glenn", "glen", null, false, PA), true);
 
       // Minimal pairs stay misses, at the level these lists play.
       [["hard","herd"],["plan","plane"],["wet","wait"],["rod","road"],["bred","bled"],["wish","which"],

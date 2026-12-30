@@ -552,6 +552,7 @@ var PATTERN_SOUNDALIKES = {
   "which":   ["witch"],
   // Starting Blends
   "plum":    ["plumb"],
+  "glen":    ["glenn"],   // Chrome writes the name (a recorded take, 0.97)
   // Endings
   "fishing": ["phishing"],
   "resting": ["wresting"]

@@ -1136,7 +1136,9 @@ Endings, never to Match it. It is safe because each pair is the same sounds
 (checked against a pronunciation dictionary), so accepting both can't hide a
 reading mistake: *hard* for *herd*, *plan* for *plane* and *wet* for *wait*
 are still misses, and "I heard" is not *herd*. It must never hold a near
-miss, or a spelling that is a word on the same list.
+miss, or a spelling that is a word on the same list. A name counts as a
+spelling when it is the same sounds: Chrome writes "Glenn" for *glen* (it did
+on a recorded take), so a right read of *glen* was a miss.
 
 It is **one map, not one per family**, because a finished list's words come
 back inside another family's round (`canShare`) and are judged by that
