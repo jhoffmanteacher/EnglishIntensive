@@ -11074,9 +11074,11 @@
     var SW = window.EIAuth._internals.settleWithin;
     window.__pendingTests = window.__pendingTests || [];
     var t0 = Date.now();
-    var settled = SW(Promise.resolve("x"), 5000).then(function(won){
+    // A limit far above the check: t0 is taken while the page's long synchronous
+    // part is still running, and that time counts against it.
+    var settled = SW(Promise.resolve("x"), 60000).then(function(won){
       eq("settleWithin: a promise that settles first wins", won, true);
-      eq("…without waiting out the timer", Date.now() - t0 < 1000, true);
+      eq("…without waiting out the timer", Date.now() - t0 < 30000, true);
     });
     var failed = SW(Promise.reject(new Error("denied")), 5000).then(function(won){
       eq("settleWithin: a rejection counts as settled, and is not passed on", won, true);
@@ -13486,6 +13488,16 @@
   summary.className = pass === results.length ? "pass" : "fail";
   summary.textContent = pass + "/" + results.length + " passing";
   }
+  // run-tests.sh reads the page with --dump-dom, which writes it out right after
+  // `load`. An open iframe document holds `load` back until the summary is
+  // drawn. Let go after 60 s anyway: a test that never settles then still gives
+  // a dump, with no summary, which reads as a failure.
+  var hold = document.body.appendChild(document.createElement("iframe"));
+  hold.hidden = true;
+  hold.contentDocument.open();
+  function release(){ hold.contentDocument.close(); }
+  setTimeout(release, 60000);
+  function finish(){ try{ renderResults(); } finally{ release(); } }
   Promise.all(window.__pendingTests || []).then(function(){
     // One at a time: each of these stands in for window-wide things (fetch,
     // the clock) while it runs.
@@ -13494,7 +13506,7 @@
         results.push({ pass:false, desc: "an after-test threw", detail: String(e && e.stack || e) });
       });
     }, Promise.resolve());
-  }).then(renderResults, renderResults);
+  }).then(finish, finish);
 })();
 </script>
 </body>

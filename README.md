@@ -1467,7 +1467,9 @@ Run `tests.html` (served like the games) to check the matcher and everything
 shared in `game-core.js` (scoring, stars, the comeback deck, the progress
 graphics, the sound contract the mic games rely on), the syllable parser,
 the spelling checker, the flash-card deck builders and the matching game's
-distractor picker. It renders a pass/fail table with a summary line.
+distractor picker. It renders a pass/fail table with a summary line, and holds
+its `load` event until then (60 s at most): headless Chrome's `--dump-dom`
+reads the page right after `load`, before the async tests have finished.
 
 Three scripts in `tools/` run the checks headlessly, against a plain
 `python3 -m http.server`:
