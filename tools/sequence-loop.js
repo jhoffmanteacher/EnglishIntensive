@@ -96,7 +96,8 @@
      S8 the preview. Student view (index.html?preview=…) shows the same current tiles, fold and finished line as the
         student's own page, and writes nothing.
      S9 Say it on by default. Add a list and Assign activities show Say it ticked to start with, not locked (the
-        teacher can untick it, 2026-11-30), with the line that says why it matters. The harness plays a teacher who
+        teacher can untick it, 2026-11-30), with the line that says why it matters (on Nonsense Words, where Say it
+        does not listen, the line that says the student checks their own reading). The harness plays a teacher who
         keeps that default, so every step of every stored sequence and of every saved sequence holds its list's Say it
         id; the home page shows each current list's Say it tile once it is open; no step is walked past while its
         Say it is below the bar. Unticking it is pinned in tests.html.
@@ -1518,9 +1519,11 @@
   }
   // S9: in a sequence's choosers, Say it starts ticked and can be unticked, with the one line that says why it matters.
   var SAY_WHY = "Say it is the one activity that hears the student read. Untick it only if you mean to.";
-  function sayDefault(c, s, ed, sel, where){
+  // A list checked by the student has a Say it that listens to nothing, and its line says that instead.
+  var SAY_SELF = "On this list, Say it does not hear the student. They check their own reading.";
+  function sayDefault(c, s, ed, sel, sayId, where){
     var cb = ed && ed.querySelector(sel), why = ed && ed.querySelector(".seqSayWhy");
-    c.check("S9", where + " for " + s.letter + ": Say it", "ticked, can be unticked, and why: " + SAY_WHY,
+    c.check("S9", where + " for " + s.letter + ": Say it", "ticked, can be unticked, and why: " + (W.byId(sayId).config.selfCheck ? SAY_SELF : SAY_WHY),
       (cb ? (cb.checked ? "ticked" : "unticked") + ", " + (cb.disabled ? "locked" : "can be unticked") : "no Say it box") + ", and why: " + (why ? why.textContent : "(no line)"));
   }
 
@@ -1608,7 +1611,7 @@
         click(btn('[data-seq="ways"][data-i="' + wi + '"]'));
         ed = editorEl(c, k);
         var sayW = sayIdOf(d.steps[wi]);
-        if(sayW) sayDefault(c, s, ed, '[data-ways="' + sayW + '"]', "Assign activities on step " + (wi + 1));
+        if(sayW) sayDefault(c, s, ed, '[data-ways="' + sayW + '"]', sayW, "Assign activities on step " + (wi + 1));
         boxOrder(c, s, ed, "data-ways", "Assign activities on step " + (wi + 1));
         var others = Array.prototype.map.call(ed.querySelectorAll("[data-ways]"), function(cb){ return cb.getAttribute("data-ways"); })
           .filter(function(id){ return id !== sayW && !W.byId(id).retired; });
@@ -1641,7 +1644,7 @@
         change(c, selEl, L.key);
         ed = editorEl(c, k);
         var sayA = sayIdOf({ ids: L.ids });
-        if(sayA) sayDefault(c, s, ed, '[data-addway="' + sayA + '"]', "Add a list (" + L.key + ")");
+        if(sayA) sayDefault(c, s, ed, '[data-addway="' + sayA + '"]', sayA, "Add a list (" + L.key + ")");
         boxOrder(c, s, ed, "data-addway", "Add a list (" + L.key + ")");
         Array.prototype.forEach.call(ed.querySelectorAll("[data-addway]"), function(cb){
           var want = e.ids.indexOf(cb.getAttribute("data-addway")) !== -1 || cb.getAttribute("data-addway") === sayA;
