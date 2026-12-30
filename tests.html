@@ -5243,6 +5243,33 @@
       eq("35 students keep their height beside a student's page, and the list scrolls", squeezed + " " + scrolls, "0 true");
     })();
 
+    // Rename takes the same care as Create: no second class of mine by one name.
+    (function(){
+      var realPrompt = window.prompt, writes = 0, page = document.getElementById("tBody");
+      T.feed({ me: ME, students: [], assignments: {}, roster: {
+          "400001@seq.org": { email:"400001@seq.org", id:"400001", name:"Four", classId: "c3", teachers: [ME] }
+        }, classes: { c3: { name: "Period 3", teachers: [ME], archived: { "roster:400001@seq.org": true } },
+                      c5: { name: "Period 5", teachers: [ME] } } });
+      // A write that never answers: nothing redraws the page after this test.
+      T.setDb({ collection: function(){ return { doc: function(){ return { set: function(){ writes++; return new Promise(function(){}); } }; } }; } });
+      T.renderGroups();
+      window.prompt = function(){ return " period 3 "; };
+      page.querySelector('[data-rename="c5"]').click();
+      eq("renaming a class to another of my classes' names is refused, and nothing is written",
+         page.querySelector("#tClassNote").textContent + " | " + writes, "You already have a class called that. | 0");
+      window.prompt = function(){ return "PERIOD 5"; };
+      page.querySelector('[data-rename="c5"]').click();
+      eq("…but its own name in new letters is fine", writes, 1);
+      window.prompt = realPrompt;
+      // An archived student: Add by ID says they are hidden, and where to bring them back.
+      T.renderRoster();
+      page.querySelector("#tQuickId").value = "400001";
+      page.querySelector("#tQuickBtn").click();
+      eq("Add by ID names an archived student and where to bring them back",
+         page.querySelector("#tQuickNote").textContent, "Archived (bring back under Manage → Archived): 400001");
+      T.setDb(null); page.innerHTML = "";
+    })();
+
     // The admin can read every row, so the answer comes from the row itself.
     T.feed({ me: ADMIN, admin: true, classes: CLASSES(), students: [], assignments: {}, roster: {
         "6@seq.org": { email:"6@seq.org", name:"Six", classId: "y", teachers: [B] }

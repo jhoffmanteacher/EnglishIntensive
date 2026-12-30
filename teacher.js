@@ -4795,6 +4795,11 @@
         var rid = b.getAttribute("data-rename");
         var name = window.prompt("New name for " + shownName(rid) + ":", classes[rid].name);
         if(name == null || !name.trim()) return;
+        // As Create does: no two classes of mine by one name.
+        if(allClasses().filter(teachesClass).some(function(o){ return o !== rid && low(className(o)) === low(name.trim()); })){
+          say("You already have a class called that.");
+          return;
+        }
         db.collection("classes").doc(rid).set({ name: name.trim() }, { merge:true }).then(function(){
           classes[rid].name = name.trim(); render();
         }, fail);
@@ -4867,14 +4872,19 @@
     if(!text){ say("Type an ID number first.", true); return; }
 
     var p = GameCore.parseRoster(text);
-    var skipped = [];
+    var skipped = [], away = [], hidden = archivedMap();
     var rows = p.rows.filter(function(r){
-      if(isImported(roster[r.email])){ skipped.push(r.id); return false; }
+      // An archived student stays hidden however often they are added, so say so.
+      var gone = isArchived(everyone.filter(function(s){ return low(s.email) === r.email; })[0] || { email: r.email }, hidden);
+      if(gone) away.push(r.id);
+      if(isImported(roster[r.email])){ if(!gone) skipped.push(r.id); return false; }
       return true;
     });
     var bad = p.errors.map(function(e){ return e.message; });
+    var archivedText = away.length ? "Archived (bring back under Manage → Archived): " + away.join(", ") : "";
     if(!rows.length){
-      say(bad.length ? bad.join(" · ") : "Already on the roster: " + skipped.join(", "), true);
+      var why = bad.length ? bad : skipped.length ? ["Already on the roster: " + skipped.join(", ")] : [];
+      say(why.concat(archivedText || []).join(" · "), true);
       return;
     }
 
@@ -4884,6 +4894,7 @@
       var added = rows.length - taken.length;
       var head = added ? "Added " + added + (added === 1 ? " student" : " students") : "Nobody added";
       var rest = (skipped.length ? " · already on the roster: " + skipped.join(", ") : "") +
+        (archivedText ? " · " + archivedText : "") +
         (bad.length ? " · left out: " + bad.join("; ") : "") +
         (taken.length ? " · " + skippedText(taken) : "");
       function land(text, err){

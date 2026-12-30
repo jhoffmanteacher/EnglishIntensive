@@ -171,10 +171,14 @@ in every class (`placeableClasses()`), so the admin's menus hold them all.
 The class menus and the import's *Class* column therefore name the teachers
 of a class the account does not teach, or of one whose name matches another
 in the same list, ignoring case: *Period 3 (Bea T)*, or *Period 3 (you)* for
-your own (`classLabel()`). A teacher with no look-alikes sees plain names.
+your own (`classLabel()`). Two of your own with one name (you made one, a
+co-teacher added you to theirs) name who made the other: *Period 5 (Cal T)*
+beside *Period 5 (you)*, which the class chips and the class cards show too
+(`shownName()`), and an import by period picks the one you made. A teacher
+with no look-alikes sees plain names.
 *Add by student ID* lists your own classes first with the first one picked;
-an admin who teaches none gets *a new class* picked. *Create class* refuses
-a name only when a class *you teach* has it.
+an admin who teaches none gets *a new class* picked. *Create class* and
+*Rename* refuse a name only when a class *you teach* has it.
 
 **Linked co-teachers** share the classes each of them *made*, not one at a
 time. A link is
@@ -4461,7 +4465,8 @@ a typed source, into the class picked beside it: the IDs go through
 `parseRoster` and `importBody` exactly as a file's rows would. It skips any ID already on the roster rather than
 updating it, because a typed ID has no name and there is nothing to update
 (`importBody` leaves a blank name out of the document, so even an update could
-not blank the one the import stored).
+not blank the one the import stored). An archived student's ID is answered
+with where to bring them back, since adding can't unhide them.
 
 The join is the ID number. Students sign in as `<student id>@seq.org`, so
 the address is knowable in August and a uid is not — the roster is
