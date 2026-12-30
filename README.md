@@ -2195,7 +2195,8 @@ MatchGame.start({
   choices: 6,                            // tiles per word (default 6)
   decks: [{ name: "List 1", words: [ … ] }, …],
   homophones: [["to","two"], …],         // never shown together
-  sentences: { to: "I need to finish my homework." }
+  sentences: { to: "I need to finish my homework." },
+  pairs: { hope: ["hop"], … }            // close partners (see Close pairs)
 });
 </script>
 ```
@@ -2241,8 +2242,9 @@ two lists 40 times over and fails if any tile set holds two words that sound
 alike.
 
 Distractors normally come from the round's own list, so the wrong answers are
-words the student is working on. A round too short to fill its tiles (a
-three-word comeback deck) widens to the whole word list.
+words the student is working on (the pattern lists add *Close pairs*, below).
+A round too short to fill its tiles (a three-word comeback deck) widens to the
+whole word list.
 
 `match-game.html` serves every family's Match it mode except the nonsense
 words, which have none — the game works by *saying* the word, and there is
@@ -2253,6 +2255,35 @@ tile out from its distractors.
 Cards and Match it on the same list keep **separate** ids, stats and
 comeback decks, on purpose: knowing a word on sight and picking it out of
 five look-alikes are different days' work.
+
+### Close pairs
+
+The round's own list can't supply the near miss a pattern list needs: every
+word on Silent e has a silent e, so *hope* never sat beside *hop*, and a
+student could answer without looking at the thing being taught.
+`CLOSE_PAIRS` in `word-lists.js` gives every word on the nine pattern lists
+one or two real words that differ in exactly what its list teaches (*hope* /
+*hop*, *ship* / *sip*, *jumped* / *jump*), passed to the engine as `pairs`.
+The word lists are the teacher's and don't change. Red Words passes none: its
+lists already hold look-alikes.
+
+- **A set is three pairs, not one** (`pairedTiles`). If only the answer had
+  its twin on screen, the twin would give the answer away.
+- **Partners are asked for too** (`withPartnerTurns`). A partner that was only
+  ever a wrong answer would teach "always pick the one with the e". So a full
+  round gets one extra turn for every six list words, asking for a partner:
+  never first, never within two turns of its own list word, never two in a
+  row. *Words you missed* and *Practice missed words* add none.
+- **Partners are not list words.** An extra turn scores, counts on the
+  student's end screen and can be practiced again if missed, but it is never
+  reported to the record, saved to the comeback deck or counted in the round
+  total the teacher sees.
+
+To add one: never a word that sounds the same as its list word, or as anything
+else that can share the screen (one map serves every family, because finished
+lists' words come back in other rounds), never a heteronym, nothing crude.
+`tests.html` compares sounds with `phonemes()`, which can't tell *car* from
+*care* or *her* from *here*; it names those two as known.
 
 ### Words in context
 
