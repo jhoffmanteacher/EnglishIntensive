@@ -24,7 +24,8 @@
  * With cfg.split the same engine runs "Split it" instead: the word shows
  * with clickable gaps and the student marks where it comes apart, which
  * is the one thing about a long word that can be checked without a mic
- * and without typing. Same deck, same scoring, same screens.
+ * and without typing. Same deck, same scoring, same screens. There is no
+ * Listen there: the mic only suggests Got it or Not yet.
  *
  * The optional "Listen" toggle (listen.js) does not change that. With it on
  * the mic keeps whatever the student said while the card was face up and
@@ -85,6 +86,9 @@ window.CardGame = (function(){
      split marked over the student's own, before the card turns. It used to
      turn in the same instant, so nobody saw the marks. */
   var SPLIT_HOLD_MS = 2000;
+  // Split it's front note, under the word. A Check with nothing marked
+  // changes it; the next click on a gap puts it back.
+  var SPLIT_NOTE = "Then check the split.";
 
   /* ---- which flips are timed ----
      A flip's time goes into the word's running average, and a word whose
@@ -143,7 +147,7 @@ window.CardGame = (function(){
   }
 
   var SPEECH_SETTLE_MS = 400;   // let the speakers stop before listening again
-  var NEXT_GUARD_MS = 500;      // after Not yet or a missed split, a press this soon is a double press
+  var NEXT_GUARD_MS = 500;      // after Not yet, or a checked split, a press this soon is a double press
 
   /* ---------------- judging a spoken answer (pure, testable) ----------------
      Deliberately generous, and deliberately not the score. This decides
@@ -422,7 +426,7 @@ window.CardGame = (function(){
       <button class="btn" id="btnFlip" type="button">${Core.icon("rotate-cw")}Flip the card</button>
       <button class="btn yes" id="btnGot" type="button" style="display:none">✓ Got it<span class="key">1</span></button>
       <button class="btn no" id="btnMiss" type="button" style="display:none">✗ Not yet<span class="key">2</span></button>
-      <button class="btn" id="btnNext" type="button" style="display:none">Next ▸<span class="key">Space</span></button>
+      <button class="btn" id="btnNext" type="button" style="display:none">Next ▸<span class="key">${cfg.split ? "Enter" : "Space"}</span></button>
     </div>
     <div class="keyhint" style="margin-top:14px" id="uiKeyhint">Press <kbd>Space</kbd> to flip the card.</div>
 
@@ -659,11 +663,12 @@ window.CardGame = (function(){
     var SPLIT = !!cfg.split;
     var splitAt = [];        // the dividers the student has placed
     var splitDone = false;   // checked, showing the answer
+    var splitRight = false;  // …and the split matched
     /* A missed split waits face up before it turns (SPLIT_HOLD_MS), and
-       holdTimer is set for exactly that long. heldAt and turnedAt are for
-       NEXT_GUARD_MS: a double press on Check must not turn the card, and a
-       press meant to turn it must not move past it. */
-    var holdTimer = null, heldAt = 0, turnedAt = null;
+       holdTimer is set for exactly that long. heldAt is for NEXT_GUARD_MS:
+       a double press on Check must not turn the card. Once it has turned,
+       right or missed, the card waits for Next like a Not yet. */
+    var holdTimer = null, heldAt = 0;
     // The phoneme clips, if they are on the server. Everything built on
     // them checks for null and simply doesn't appear — a missing folder
     // must never mean a card that plays silence at a student.
@@ -694,7 +699,7 @@ window.CardGame = (function(){
        Enabled with the Listen toggle and nowhere else: that is where the
        microphone prompt happens, and a game that asked for the mic on its
        own would be asking for it from a student who chose not to use it. */
-    var selfRec = SELF_CHECK ? null : Core.selfRecorder();
+    var selfRec = SELF_CHECK || SPLIT ? null : Core.selfRecorder();
     var haveSelf = false;
     // Counts only the cards that COULD have shown a sentence, so "one in
     // three" means one in three of those and not one in three of the round.
@@ -719,6 +724,7 @@ window.CardGame = (function(){
       var i = splitAt.indexOf(at);
       if(i === -1) splitAt.push(at); else splitAt.splice(i, 1);
       t.classList.toggle("on", i === -1);
+      $("uiFrontNote").textContent = SPLIT_NOTE;
       snd.click();
     });
 
@@ -865,8 +871,8 @@ window.CardGame = (function(){
     function renderFace(){
       // Only a "Not yet" waits, so say its rating again: this rewrites the
       // class, and the red edge was gone before anyone saw it.
-      $("flipCard").className = "flip" + (flipped ? " flipped" : "") + (waiting ? " rated-no" : "") +
-        (holdTimer ? " held" : "");
+      $("flipCard").className = "flip" + (flipped ? " flipped" : "") +
+        (waiting ? (splitRight ? " rated-yes" : " rated-no") : "") + (holdTimer ? " held" : "");
       $("flipBack").setAttribute("aria-hidden", flipped ? "false" : "true");
       // Invisible while face down: that also keeps its button from Tab and
       // from a screen reader, which the turned-away face alone does not.
@@ -880,6 +886,7 @@ window.CardGame = (function(){
         $("btnFlip").innerHTML = Core.icon("scissors") + "Check the split";
         $("btnGot").style.display  = "none";
         $("btnMiss").style.display = "none";
+        $("btnNext").style.display = waiting ? "" : "none";
         $("rateRow").setAttribute("aria-label", holdTimer ? "Turn the card" : flipped ? "Next word" : "Check the split");
         $("btnHear").style.display = (flipped && SPEAK) ? "" : "none";
         $("uiKeyhint").innerHTML = holdTimer
@@ -927,7 +934,7 @@ window.CardGame = (function(){
       else loadWords();
       flipped = false;
       waiting = false;
-      turnedAt = null;
+      splitRight = false;
       // textContent, not innerHTML — these lists carry apostrophes and
       // periods (they'd, Mrs.) and nothing here needs markup.
       if(SPLIT){
@@ -936,7 +943,7 @@ window.CardGame = (function(){
         renderSplit();
         $("uiFrontHint").textContent = "Where does it split?";
         // There is no flip in Split it; the button below is the check.
-        $("uiFrontNote").textContent = "Then check the split.";
+        $("uiFrontNote").textContent = SPLIT_NOTE;
       } else {
       var sentence = contextFor(w);
       if(sentence){
@@ -959,8 +966,8 @@ window.CardGame = (function(){
       var heart = heartOf(w);
       /* What it means, under the word on the back. Filled now, so the card
          doesn't grow as it turns; renderFace() keeps it invisible until the
-         flip. Not in the speed round (about pace) or Split it (moves on by a
-         timer). */
+         flip. Not in the speed round (about pace) or Split it (about where
+         the word breaks). */
       $("flipInner").classList.toggle("hasmeaning",
         Core.showMeaning($("uiMeaning"), speedRound || SPLIT ? null : MEANINGS, w));
       /* With the clips available the back of the card is pressable: each
@@ -1112,7 +1119,10 @@ window.CardGame = (function(){
        about syllables. A word with no dots has the perfectly good answer
        "no splits", which is why this compares SETS of positions rather
        than strings. A right split turns the card at once. A wrong one is
-       scored at once too, but the card waits (turnHeld). */
+       scored at once too, but the card waits (turnHeld). Either way the
+       turned card then waits for Next: reading the parts at the slow rate
+       takes longer than the old timer, and the card asks the student to say
+       the word out loud. */
     function chunksOf(word){
       return Object.prototype.hasOwnProperty.call(CHUNKS, word) ? CHUNKS[word] : null;
     }
@@ -1121,8 +1131,16 @@ window.CardGame = (function(){
       if(busy || splitDone) return;
       var word = queue[idx];
       var want = boundariesOf(chunksOf(word) || [word]);
+      /* Nothing marked on a word that has parts is not an answer. It was
+         scored and saved as a miss, often for a word nobody had read yet:
+         an Enter meant for the word before. */
+      if(want.length && !splitAt.length){
+        $("uiFrontNote").textContent = "Click between the letters first.";
+        return;
+      }
       var ok = sameSplit(splitAt, want);
       splitDone = true;
+      splitRight = ok;
       busy = true;
       flipped = ok;
       if(!ok){
@@ -1157,7 +1175,7 @@ window.CardGame = (function(){
           snd.good();
         }
         readSplit(word);
-        scheduleNext(1800);
+        waitForNext();
       } else {
         streak = 0;
         $("uiStreak").textContent = 0;
@@ -1184,11 +1202,10 @@ window.CardGame = (function(){
     function turnHeld(){
       dropHold();
       flipped = true;
-      turnedAt = now();
-      renderFace();
-      $("flipCard").className = "flip flipped rated-no held";
       readSplit(queue[idx]);
-      scheduleNext(2600);
+      waitForNext();
+      // The front keeps its red edge as it turns away.
+      $("flipCard").className += " held";
     }
 
     function pressTurn(){
@@ -1449,7 +1466,9 @@ window.CardGame = (function(){
        Off by default and remembered per device, like Shuffle and Voice.
        Off is not a degraded mode: it is what this game has always been,
        and everything about the flip works the same without a mic. */
-    function listenAvailable(){ return !SELF_CHECK && !!(window.EIListen && window.EIListen.available()); }
+    // Not in Split it either: a Listen left on from the cards started the mic
+    // there, and there is no Got it or Not yet for it to point at.
+    function listenAvailable(){ return !SELF_CHECK && !SPLIT && !!(window.EIListen && window.EIListen.available()); }
 
     function listenNote(text, bad){
       var el = $("listenNote");
@@ -1614,7 +1633,8 @@ window.CardGame = (function(){
     // A skipped card counts as missed: the student didn't know it, whatever
     // the reason, so it belongs in the comeback deck.
     $("btnSkip").addEventListener("click", function(){
-      // After Not yet the card is already rated, so Skip is just Next.
+      // After Not yet, or a checked split, the card is already rated, so
+      // Skip is just Next.
       if(waiting){ goNext(); return; }
       // So is a missed split that hasn't turned: it must not turn, or speak,
       // over the next word.
@@ -1674,12 +1694,8 @@ window.CardGame = (function(){
         if(onButton && !(onGap && e.key === "Enter")) return;
         e.preventDefault();
         if(holdTimer){ pressTurn(); return; }
-        if(SPLIT && flipped){
-          // Just turned from a miss: this press was on its way to turn it.
-          if(turnedAt !== null && now() - turnedAt < NEXT_GUARD_MS) return;
-          if(pending){ clearTimeout(pending); pending = null; busy = false; next(); }
-          return;
-        }
+        // pressNext also ignores a press that was on its way to turn a
+        // missed split, which had just turned by itself.
         if(waiting){ pressNext(); return; }
         if(!flipped) flip();
         return;

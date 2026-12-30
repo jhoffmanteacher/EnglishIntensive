@@ -944,7 +944,7 @@ and never before they have tried it.
 
 | Activity | When |
 |---|---|
-| Cards | on the back, under the word, from the flip. It stays through rating and the *Not yet* wait. Not in the speed round (that round is about pace) or in Split it (a timer moves it on). |
+| Cards | on the back, under the word, from the flip. It stays through rating and the *Not yet* wait. Not in the speed round (that round is about pace) or in Split it (that activity is about where a word breaks). |
 | Match it | after the second miss, while the gold word waits for a click |
 | Spell it | after the second miss, while they copy the word; gone on the next word |
 
@@ -1333,8 +1333,8 @@ on for them, so the answer went past whether they had looked or not.
 - **Cards:** after **Not yet** a **Next** button takes the place of the
   rating buttons (`waitForNext()`), so they can say the word again with it
   in front of them. Click, Space or Enter. The speed round still moves on by
-  itself, because that round is about pace, and Split it has its own wait
-  (*Split it*, below).
+  itself, because that round is about pace. Split it shows Next after every
+  check, right or missed (*Split it*, below).
 
 It is practice only, the same rule as Say it's *Saying it back*: the miss
 was reported when the word was revealed (or rated), and nothing afterwards
@@ -2518,6 +2518,9 @@ Turning it on is where Chrome asks for the microphone, so the prompt
 happens on the start screen, not mid-card. A blocked mic snaps the toggle
 back to Off with the same message Say It gives, and the cards carry on.
 
+**Not offered in Split it** (*Split it*), which has nothing for it to point
+at.
+
 **Not offered on Nonsense Words** (2026-12-16): a list that sets `selfCheck`
 has no Listen toggle, never pulses a button and never starts the recogniser,
 and a `cardListen=1` left in `localStorage` from before is ignored there
@@ -2907,9 +2910,27 @@ turn in the same instant, so the marks were on a face nobody could see. The
 miss is scored and reported at the check, not at the turn, so leaving during
 the wait loses nothing. Enter, Space or a click on the card turns it sooner,
 but not within half a second of the check (`NEXT_GUARD_MS`, so a double press
-can't). For half a second after the turn Enter and Space don't move on either:
-a press meant to turn the card can land just after it turned by itself. Skip,
-End practice and leaving the page all drop the pending turn.
+can't). Skip, End practice and leaving the page all drop the pending turn.
+
+Once the card has turned, right or missed, it waits: **Next** takes the Check
+button's place and Enter, Space or a click on it goes on, as after **Not yet**
+on the cards (`waitForNext()`). For half a second after the turn those don't:
+a press meant to turn the card can land just after it turned by itself, and a
+double press on Check must not pass the answer. Until 30 December 2026 a timer
+moved on (1.8 s after a right split, 2.6 s after a missed one turned) while the
+card told the student to press Enter for the next word. Reading a three-part
+word at the slow rate takes longer than that, the card asks them to say it out
+loud, and an Enter just after the timer checked the next word with nothing
+marked: a stored miss for a word nobody had read.
+
+For the same reason a **Check with nothing marked, on a word that has parts**,
+does nothing: no score, no report, and the front says "Click between the
+letters first." until the next click on a gap. A one-part word's right answer
+is still "no splits".
+
+There is no **Listen** in Split it, and no recorder (`listenAvailable()`): the
+mic only suggests Got it or Not yet, and Split it has neither. A Listen left on
+from the cards used to start the mic there. The setting itself is left alone.
 
 The answer key is the list itself: the entry's own syllable dots. Splits are
 compared as **sets of positions**, which is what lets a one-syllable word

@@ -11164,7 +11164,9 @@
         localStorage.setItem("spellShuffle", "0");
         localStorage.setItem("matchShuffle", "0");
         localStorage.setItem("cardShuffle", "0");
-        localStorage.setItem("cardListen", "0");
+        localStorage.setItem("cardListen", cfg.listen ? "1" : "0");
+        // Anything else this test needs stored; put back with the rest.
+        if(cfg.before) cfg.before();
         cfg.mount = "engineTest";
         cfg.title = "test";
         cfg.listId = "test-fix-miss";
@@ -11468,6 +11470,87 @@
       t.eq("Practice again starts with no Next", t.shown("#btnNext"), false);
       miss();
       t.eq("…and waits again on a miss", t.shown("#btnNext"), true);
+    });
+
+    // ---- Split it: nothing marked, and no timer after the turn ----
+    engineTest("split it, nothing marked", window.CardGame, { words: ["nap·kin","cat"], split: true }, function(t){
+      function front(){ return t.text("#uiFrontNote"); }
+      var ASK = "Click between the letters first.";
+      t.click("#btnFlip");
+      t.eq("Check with nothing marked asks for a split", front(), ASK);
+      t.eq("…and scores and reports nothing", t.log() + "|" + t.q("#flipCard").className + "|" + t.text("#uiScore"), "|flip|0");
+      t.click('#uiWord [data-gap="3"]');
+      t.eq("the next click on a gap puts the note back", front(), "Then check the split.");
+      t.click('#uiWord [data-gap="3"]');
+      document.activeElement.blur();
+      t.key("Enter");
+      t.eq("taken out again, Enter asks too", front() + " " + t.log(), ASK + " ");
+      t.click('#uiWord [data-gap="3"]');
+      t.click("#btnFlip");
+      t.eq("with the split marked it is checked", t.log(), "napkin+");
+      t.click("#btnNext");
+      t.eq("a double click on Check doesn't pass the answer", t.text("#uiCount"), "1/2");
+      t.tick(600); t.click("#btnNext");
+      t.click("#btnFlip");
+      t.eq("a one-part word's right answer is still no splits", t.log(), "napkin+ cat+");
+    });
+    engineTest("split it waits", window.CardGame, { words: ["nap·kin","fan·tas·tic","pub·lic"], split: true }, function(t){
+      function at(){ return t.text("#uiCount"); }
+      function check(gaps){ gaps.forEach(function(g){ t.click('#uiWord [data-gap="' + g + '"]'); }); t.click("#btnFlip"); }
+      check([3]);
+      t.eq("a right split shows Next", t.shown("#btnNext") + " " + t.text("#btnNext"), "true Next ▸Enter");
+      t.eq("…with the card green", t.q("#flipCard").className, "flip flipped rated-yes");
+      t.key(" "); t.key("Enter");
+      t.eq("a press at once doesn't pass it", at(), "1/3");
+      t.tick(60000);
+      t.eq("no timer moves on", at(), "1/3");
+      t.key("Enter", true);
+      t.eq("a held key doesn't go on", at(), "1/3");
+      t.key("Enter");
+      t.eq("Enter goes on, to a fresh card", at() + " " + t.shown("#btnNext") + " " + t.shown("#btnFlip"), "2/3 false true");
+
+      check([1]);
+      t.eq("no Next while the miss is held", t.shown("#btnNext"), false);
+      t.tick(2000);
+      t.eq("turned: Next, and the red edge", t.shown("#btnNext") + " " + t.q("#flipCard").className, "true flip flipped rated-no held");
+      t.key("Enter");
+      t.eq("a press meant to turn it doesn't move past", at(), "2/3");
+      t.tick(60000);
+      t.eq("no timer after a miss either", at(), "2/3");
+      t.key(" ");
+      t.eq("Space goes on", at(), "3/3");
+
+      check([3]);
+      t.click("#btnQuit");
+      t.eq("End practice while waiting counts the word once",
+        t.finished + " " + t.log(), "2/3 napkin+ fantastic- public+");
+    });
+
+    /* Split it has no Got it or Not yet for the mic to point at, so no
+       Listen: a "Listen: On" left by the cards started the mic there. */
+    function withMic(cfg, body){
+      var realListen = window.EIListen, realRec = C.selfRecorder;
+      var mic = { listens: 0, recorders: 0, enables: 0, starts: 0, armed: false, ready: null };
+      window.EIListen = { available: function(){ return true; }, start: function(){ mic.listens++; return true; },
+        stop: function(){}, hold: function(){}, clear: function(){}, onTranscript: function(){}, onError: function(){} };
+      C.selfRecorder = function(){
+        mic.recorders++;
+        return {
+          // Answers when the test says so, as getUserMedia does.
+          enable: function(){ mic.enables++; return { then: function(fn){ mic.ready = function(){ mic.armed = true; fn(true); }; } }; },
+          available: function(){ return mic.armed; },
+          start: function(){ mic.starts++; },
+          stop: function(){ return { then: function(){} }; },
+          drop: function(){}, release: function(){}, play: function(){}
+        };
+      };
+      try{ engineTest(cfg.name, window.CardGame, cfg, function(t){ body(t, mic); }); }
+      finally{ window.EIListen = realListen; C.selfRecorder = realRec; }
+    }
+    withMic({ name: "split it, Listen left on", words: ["nap·kin"], split: true, listen: true }, function(t, mic){
+      t.eq("Split it offers no Listen", t.shown("#btnListen"), false);
+      t.eq("…and starts no mic and makes no recorder", mic.listens + " " + mic.recorders + " " + mic.enables, "0 0 0");
+      t.eq("…leaving the cards' setting alone", localStorage.getItem("cardListen"), "1");
     });
 
     // ---- the deck is stored mid-round, before any end screen ----
@@ -11804,8 +11887,10 @@
     engineTest("split it meaning", window.CardGame,
       { words: ["nap·kin"], split: true, meanings: { napkin: "you wipe your mouth with it" } }, function(t){
       t.eq("none before the check", empty(t), "true|");
+      t.click('#uiWord [data-gap="3"]');
       t.click("#btnFlip");
-      t.eq("…or after it: Split it moves on by a timer", empty(t), "true|");
+      t.eq("…or after it: Split it is about where the word breaks",
+        t.q("#flipCard").classList.contains("flipped") + " " + empty(t), "true true|");
     });
 
     if(window.speechSynthesis) engineTest("match meaning", window.MatchGame,
