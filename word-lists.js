@@ -1076,7 +1076,10 @@ window.LIST_FAMILIES = [
         note: RED_NOTE_SAY, homophones: RED_HOMOPHONES, soundalikes: RED_SOUNDALIKES,
         intro: "Read each word out loud. The computer listens and tells you if you're right.<br>These are read by sight, so say the whole word."
       },
-      spell: { rule: RED_SPELL_RULE, sentences: RED_SPELL_SENTENCES },
+      // longForms: said "mister" and "missus", spelled short. Typing one of
+      // these is not a miss (spell-game.js).
+      spell: { rule: RED_SPELL_RULE, sentences: RED_SPELL_SENTENCES,
+               longForms: { "Mr.": ["mister"], "Mrs.": ["missus", "misses", "missis"] } },
       // The homophone groups are here for the same reason Match it has
       // them: with the Listen toggle on, the cards judge a spoken answer,
       // and no recogniser separates "to" from "two".

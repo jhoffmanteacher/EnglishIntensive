@@ -11195,7 +11195,8 @@
 
     // ---- Spell it: copy the word ----
     function type(t, value){ t.q("#uiInput").value = value; t.click("#btnCheck"); }
-    function missTwice(t){ type(t, "zz"); type(t, "zz"); }
+    // Two different answers: the same one twice at once is a double press.
+    function missTwice(t){ type(t, "zz"); type(t, "zy"); }
 
     engineTest("spell copy", window.SpellGame, { words: ["cat","dog","pig","sun"] }, function(t){
       var input = t.q("#uiInput");
@@ -11264,7 +11265,7 @@
     engineTest("spell copy, sound boxes", window.SpellGame, { words: ["coin","boy"], boxes: true }, function(t){
       function boxes(){ return Array.prototype.slice.call(t.q("#uiBoxes").querySelectorAll(".sbox")); }
       function fill(v){ boxes().forEach(function(b, i){ b.value = v[i] || ""; }); t.click("#btnCheck"); }
-      fill(["c","o","n"]); fill(["c","o","n"]);
+      fill(["c","o","n"]); fill(["c","o","m"]);
       t.eq("every box is empty, open and uncoloured", boxes().map(function(b){ return b.value + ":" + b.disabled + ":" + b.className; }).join(" "),
         ":false:sbox :false:sbox :false:sbox");
       t.eq("…the first has the focus", document.activeElement === boxes()[0], true);
@@ -11276,6 +11277,102 @@
       t.eq("a right copy", t.text("#uiMsg"), "Good. That's the word.");
       t.tick(900);
       t.eq("then the next word, reported once", t.text("#uiCount") + " " + t.log(), "2/2 coin-");
+    });
+
+    /* Enter in a sound box. The document's own Enter handler caught it,
+       checked the word and then moved the cursor off the red box, so the
+       correction typed next went nowhere (30 Dec review). */
+    engineTest("spell boxes after a miss", window.SpellGame, { words: ["luck","goal","coin"], boxes: true }, function(t){
+      function box(i){ return t.q("#sbox" + i); }
+      function on(){ return document.activeElement.id; }
+      function typeBox(i, v){ box(i).value = v; box(i).dispatchEvent(new Event("input", { bubbles: true })); }
+      function fill(a){ a.forEach(function(v, i){ box(i).value = v; }); t.click("#btnCheck"); }
+      typeBox(0, "l");
+      t.eq("a first try moves on a box, as before", on(), "sbox1");
+      typeBox(1, "u"); box(2).value = "xx"; box(2).focus();
+      var e = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+      box(2).dispatchEvent(e);
+      t.eq("Enter in a sound box is left to the form", e.defaultPrevented + " " + t.text("#uiMsg").split(" ")[0], "false One");
+      t.q("#spellForm").requestSubmit();      // what the browser does next
+      t.eq("…so the focus is on the red box, and stays there", on(), "sbox2");
+      typeBox(2, "ck"); t.click("#btnCheck");
+      t.eq("…and the correction is checked", t.log() + " " + t.text("#uiMsg").split("!")[0], "luck- Correct");
+      t.tick(1100);
+
+      fill(["c","oa","d"]);                    // g and l wrong, oa right
+      t.eq("two red boxes: the first has the focus", on(), "sbox0");
+      typeBox(0, "g");
+      t.eq("typing it goes past the green box", on(), "sbox2");
+      t.eq("…with what was there selected", box(2).selectionStart + "-" + box(2).selectionEnd, "0-1");
+      typeBox(2, "l");
+      t.eq("no box left to fix: the cursor stays", on(), "sbox2");
+      t.click("#btnCheck");
+      t.tick(1100);
+
+      fill(["k","oi","n"]);
+      typeBox(0, "c");
+      t.eq("only the first box red: it doesn't land in a full green one", on(), "sbox0");
+    });
+
+    /* One press, one try. A double press on Enter or Check, and a held
+       Enter, sent the same answer twice and showed the word to a student
+       who never got a second try. */
+    engineTest("spell double press", window.SpellGame, { words: ["cat","dog","pig"] }, function(t){
+      var input = t.q("#uiInput");
+      type(t, "zz"); type(t, "zz");
+      t.eq("the same answer twice at once is one try", t.log() + "|" + t.text("#uiMsg"), "|Not quite — listen again.");
+      t.q("#btnCheck").focus();               // a double click lands there
+      t.click("#btnCheck");
+      t.eq("…and the focus goes back to the answer", document.activeElement === input, true);
+      t.tick(699); type(t, "zz");
+      t.eq("still one try after 699 ms", t.log(), "");
+      t.tick(1); type(t, "zz");
+      t.eq("after 700 ms it is a second try", t.log(), "cat-");
+      type(t, "cat"); t.tick(900);
+
+      type(t, "zz"); type(t, "zy");
+      t.eq("a different answer counts at once", t.log(), "cat- dog-");
+      type(t, "dog"); t.tick(900);
+
+      input.value = "zz";
+      var e = new KeyboardEvent("keydown", { key: "Enter", repeat: true, bubbles: true, cancelable: true });
+      input.dispatchEvent(e);
+      t.eq("a held Enter never submits from the box", e.defaultPrevented, true);
+      document.activeElement.blur();
+      t.key("Enter", true);
+      t.eq("…nor from anywhere else", t.text("#uiMsg") + "|" + t.log(), "Listen, then type it.|cat- dog-");
+      t.key("Enter");
+      t.eq("a fresh press still checks", t.text("#uiMsg"), "Not quite — listen again.");
+    });
+
+    /* "Mr." is heard "mister". Typing that means the word was heard right:
+       no try used, nothing reported. The list's own config says which. */
+    var RED_SPELL = window.WordLists.byId("red-2-spell").config;
+    engineTest("spell mister and missus", window.SpellGame, { words: ["Mr.","Mrs."], longForms: RED_SPELL.longForms }, function(t){
+      var input = t.q("#uiInput"), SHORT = "That's the word. Now type the short way to write it.";
+      function state(){ return t.text("#uiMsg") + " | " + t.log(); }
+      type(t, "mister");
+      t.eq("mister is not a miss", state(), SHORT + " | ");
+      t.eq("…and is left selected to type over",
+        (document.activeElement === input) + " " + input.selectionStart + "-" + input.selectionEnd, "true 0-6");
+      type(t, "Mister"); type(t, "mister");
+      type(t, "mr");
+      t.eq("…so the short way is still a first try", t.log(), "Mr.+");
+      t.tick(1100);
+      ["missus", "Misses", "missis "].forEach(function(v){
+        type(t, v);
+        t.eq(v + " is not a miss either", state(), SHORT + " | Mr.+");
+      });
+      type(t, "mister");
+      t.eq("mister is no long way to write Mrs.", t.text("#uiMsg"), "Not quite — listen again.");
+      type(t, "misses");
+      t.eq("a long form after a miss uses no second try", state(), SHORT + " | Mr.+");
+      type(t, "zz");
+      t.eq("…so the next wrong one is the second miss", t.log(), "Mr.+ Mrs.-");
+      type(t, "missus");
+      t.eq("and while copying it says the same", t.text("#uiMsg"), SHORT);
+      type(t, "Mrs.");
+      t.eq("the short way finishes the copy", t.text("#uiMsg"), "Good. That's the word.");
     });
 
     // ---- Match it: click the gold word ----
@@ -11719,7 +11816,7 @@
       t.eq("none before a try", empty(t), "true|");
       type(t, "zz");
       t.eq("none after the first miss", empty(t), "true|");
-      type(t, "zz");
+      type(t, "zy");
       t.eq("after the second miss, with the word showing", seen(t), "a pet that purrs");
       t.eq("…directly under it", t.q("#uiWord").nextElementSibling.id, "uiMeaning");
       type(t, "cot");
@@ -11741,8 +11838,8 @@
     });
     if(window.speechSynthesis) engineTest("spell meaning, sound boxes", window.SpellGame,
       { words: ["coin"], boxes: true, meanings: { coin: "round metal money" } }, function(t){
-      function miss(){ t.q("#sbox0").value = "z"; t.click("#btnCheck"); }
-      miss(); miss();
+      function miss(v){ t.q("#sbox0").value = v; t.click("#btnCheck"); }
+      miss("z"); miss("y");
       t.eq("the meaning is there with boxes too", seen(t), "round metal money");
       t.q("#sbox0").value = "c";
       t.q("#sbox1").value = "o";

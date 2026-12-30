@@ -962,9 +962,10 @@
                         throw new Error("Say it again left the focus on " + (at && (at.id || at.tagName)) + ", not on a sound box");
                       }
                       // Two wrong answers, to reach the sound-box reveal.
+                      // Different ones: the same one at once is a double press.
                       q("#sbox0").value = "z";
                       click(q("#btnCheck"));
-                      q("#sbox0").value = "z";
+                      q("#sbox0").value = "y";
                       click(q("#btnCheck"));
                     } },
     /* The shared spelling page's lists: one box, and the words arrive as
@@ -976,7 +977,7 @@
                       if(!q("#uiBoxes").hidden) throw new Error("sound boxes on a one-box list");
                       q("#uiInput").value = "fantastik";
                       click(q("#btnCheck"));
-                      q("#uiInput").value = "fantastik";
+                      q("#uiInput").value = "fantastick";
                       click(q("#btnCheck"));
                       if(q("#uiWord").textContent !== "fantastic") throw new Error("the reveal shows \"" + q("#uiWord").textContent + "\", not the plain word");
                       if(q("#uiMsg").textContent.indexOf("Syllables: fan·tas·tic") === -1) throw new Error("no syllables on the reveal");
@@ -993,7 +994,7 @@
                       if(q(".rule").textContent.indexOf("st") === -1) throw new Error("no rule box");
                       q("#uiInput").value = "zz";
                       click(q("#btnCheck"));
-                      q("#uiInput").value = "zz";
+                      q("#uiInput").value = "zy";
                       click(q("#btnCheck"));
                     } },
     /* Red Words · Spell it: the heart letters on the reveal, in red, and
@@ -1003,7 +1004,7 @@
                       click(q("#btnStart"));
                       q("#uiInput").value = "there";
                       click(q("#btnCheck"));
-                      q("#uiInput").value = "there";
+                      q("#uiInput").value = "thare";
                       click(q("#btnCheck"));
                       if(q("#uiWord").textContent !== "their") throw new Error("the reveal shows \"" + q("#uiWord").textContent + "\"");
                       if(q("#uiMsg .heart").textContent !== "eir") throw new Error("no red letters on the reveal");

@@ -1294,7 +1294,7 @@ behind *Change these activities*, and a teacher ticks it.
 **Red Words** spell on the same page (`red-1-spell` … `red-10-spell`). The
 red-word rule that sounding out teaches the wrong thing is about
 *reading*; spelling a red word is mostly by sound plus the heart letters,
-and that is the rule box (`RED_SPELL_RULE`). Two things are red-only:
+and that is the rule box (`RED_SPELL_RULE`). Three things are red-only:
 
 - every red word a listener could spell another way is said with a
   sentence — each member of `RED_HOMOPHONES` and each key of
@@ -1306,6 +1306,17 @@ and that is the rule box (`RED_SPELL_RULE`). Two things are red-only:
 - the reveal adds the word with its heart letters in red (`partsLine`),
   as on the card back. The cards' front-first rule doesn't apply: the
   student hasn't seen the word until the reveal.
+- typing the long way is not a miss. *Mr.* and *Mrs.* are heard "mister" and
+  "missus", so *mister* for *Mr.*, and *missus*, *misses* or *missis* for
+  *Mrs.* (`longForms` in the family's `modeConfig.spell`), mean the word was
+  heard right: no try is used, nothing is reported, the card says "That's the
+  word. Now type the short way to write it." and what they typed stays
+  selected.
+
+**One press, one try.** A held Enter (`e.repeat`) never submits, and after a
+first miss the very same text sent again within 700 ms (`SAME_AGAIN_MS`) is
+ignored: a double press on Enter or Check used up both tries on one answer and
+showed the word to a student who never got a second go.
 
 ### Fixing a missed word
 
@@ -2860,8 +2871,14 @@ what they would get wrong. Typing auto-advances when a box is as long as the
 sound it holds — that length is the scaffold, as the width of a drawn box is
 on paper — and Backspace out of an empty box goes back.
 
-The first miss marks the wrong boxes red and says how many; the student types
-over them. The second shows the word above with the missed letters in gold
+The first miss marks the wrong boxes red and says how many, and puts the
+cursor in the first of them; the student types over them. The boxes already
+right stay green, and auto-advance goes past them to the next box that isn't,
+selecting its letters; with none left it stays. (It used to move into a full
+green box, where the next letters were lost.) Enter in a box is the form's own
+Enter: the document's stray-Enter handler leaves `.sbox` alone as it does
+`#uiInput`, or it checks the word and then moves the cursor off the red box.
+The second shows the word above with the missed letters in gold
 and empties every box for them to type it (*Fixing a missed word*); the boxes
 keep no colour from the miss. When exactly **one** box is wrong there is a
 single thing to point at, so `diagnose()` says what it is and the voice reads
