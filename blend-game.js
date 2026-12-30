@@ -558,6 +558,12 @@ window.BlendGame = (function(){
     /* audio-output gate: the mic is held off while the computer makes sound so
        it never hears its own beeps or the "Hear it" voice. */
     var holdUntil = 0, speaking = false;
+    /* "Hear yourself" playing: the student's own voice is coming out of the
+       speakers and must not be judged as a new try. A flag rather than a
+       holdMic() length, because a hold can only be made longer and this one
+       has to end when the clip does. SELF_MAX is for a browser that never
+       says it did. */
+    var clipPlaying = null, SELF_MAX = 20000;
 
     var $ = function(id){ return document.getElementById(id); };
     var now = function(){ return Date.now(); };
@@ -658,6 +664,8 @@ window.BlendGame = (function(){
        has already happened by then, so this never causes a second one. */
     var selfRec = Core.selfRecorder();
     var haveSelf = false;
+    // A fresh recording, for the try the student is about to make.
+    function recordTry(){ if(selfRec && selfRec.available() && playing()) selfRec.start(); }
 
     /* Homophone groups, where the list carries them. Only the red words do
        — and only they need to: their near-misses are words that sound
@@ -855,7 +863,8 @@ window.BlendGame = (function(){
       // kept: nothing here is worth keeping past the card it belongs to.
       haveSelf = false;
       if($("btnSelf")) $("btnSelf").style.display = "none";
-      if(selfRec && selfRec.available()){ selfRec.drop(); selfRec.start(); }
+      // drop() also stops the last card's clip if it is still playing.
+      if(selfRec){ selfRec.drop(); recordTry(); }
       $("uiScore").textContent = score;
       $("uiStreak").textContent = streak;
       renderCombo();
@@ -1034,6 +1043,7 @@ window.BlendGame = (function(){
       if(advance){ clearTimeout(advance); advance = null; }
       hush();
       cardNo++;
+      if(selfRec) selfRec.drop();   // the clip doesn't outlive its card
       endSayBack();
       busy = false;
       micOn = false;
@@ -1102,9 +1112,13 @@ window.BlendGame = (function(){
     // hear themselves, and one who didn't may not want to in a full room.
     function keepRecording(){
       if(!selfRec || !selfRec.available()) return;
+      var card = cardNo;
+      // Never back to false on the same card: a retry that recorded
+      // nothing leaves the clip before it to be heard.
       selfRec.stop().then(function(ok){
-        haveSelf = !!ok;
-        if(ok && playing()) $("btnSelf").style.display = "";
+        if(!ok || card !== cardNo) return;
+        haveSelf = true;
+        if(playing()) $("btnSelf").style.display = "";
       });
     }
 
@@ -1227,7 +1241,13 @@ window.BlendGame = (function(){
         }
         startSayBack();
       } else {
-        setTimeout(function(){ busy = false; $("wordCard").className = "wordcard"; }, 900);
+        var card = cardNo;
+        setTimeout(function(){
+          if(card !== cardNo) return;
+          busy = false;
+          $("wordCard").className = "wordcard";
+          recordTry();   // the retry is what they will most want to hear
+        }, 900);
       }
     }
 
@@ -1294,7 +1314,7 @@ window.BlendGame = (function(){
        continuously and only goes quiet while the computer is making sound
        (beeps or the "Hear it" voice), then comes back by itself. */
 
-    function audioBusy(){ return speaking || now() < holdUntil; }
+    function audioBusy(){ return speaking || !!clipPlaying || now() < holdUntil; }
 
     // keepAlive: leave an already-running recognizer alone (used for the
     // short UI beeps) instead of aborting it — abort only for real speech
@@ -1325,6 +1345,9 @@ window.BlendGame = (function(){
       } else if(listening){
         b.classList.add("listening");
         s.textContent = "Listening — say the word" + (SPEAK ? " (press H to hear it)" : "");
+      } else if(clipPlaying){
+        b.classList.add("paused");
+        s.textContent = "Mic paused while you listen…";
       } else if(audioBusy()){
         b.classList.add("paused");
         s.textContent = "Mic paused while the computer talks…";
@@ -1653,18 +1676,30 @@ window.BlendGame = (function(){
     if($("btnSelf")) $("btnSelf").addEventListener("click", function(){
       if(!haveSelf || !selfRec) return;
       $("btnSelf").disabled = true;
-      holdMic(4000);
       // The word the recording is of. Pressed during the feedback after a
       // right answer, the next word can be up by the time it finishes,
       // and reading THAT one aloud would hand the student its first try.
-      var at = idx, word = queue[idx];
-      selfRec.play().then(function(){
+      var card = cardNo, word = queue[idx], mine = {}, cap;
+      // No listening until the clip is over (clipPlaying), then the usual
+      // moment for the speakers to settle.
+      clipPlaying = mine;
+      stopListening();
+      updateMicUI();
+      function done(){
+        if(clipPlaying !== mine) return;
+        clipPlaying = null;
+        clearTimeout(cap);
         $("btnSelf").disabled = false;
+        holdMic(350);
+      }
+      cap = setTimeout(done, SELF_MAX);
+      selfRec.play().then(function(){
+        done();
         // Always, whatever the Voice setting says: the point of the
         // button is the comparison, and half of it is the correct read.
         // A list the computer can't say has no correct read to offer, so
         // there the recording plays on its own.
-        if(SPEAK && playing() && idx === at && queue[idx] === word) say(word, { rate: 0.85 });
+        if(SPEAK && playing() && cardNo === card) say(word, { rate: 0.85 });
       });
     });
 
@@ -1685,7 +1720,9 @@ window.BlendGame = (function(){
         // The permission prompt has just been answered, so asking for a
         // second stream costs nothing and prompts nobody. If it fails, the
         // button simply never appears.
-        if(selfRec) selfRec.enable();
+        // The stream arrives after the first word is up, so that word's
+        // recording starts here.
+        if(selfRec) selfRec.enable().then(function(){ if(!busy && !sayBack) recordTry(); });
         startGame(pendingList);
       });
       $("btnBack").addEventListener("click", function(){ stopMicCheck(); show("s-start"); });

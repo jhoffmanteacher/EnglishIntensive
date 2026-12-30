@@ -2885,6 +2885,16 @@ time. "Hear yourself" plays the last few seconds back, then reads the word
 properly: the comparison the button exists for. There is no arguing with the
 recording.
 
+What plays is the end of the recording, about six seconds (`LAST_SECS`): the
+recorder runs from when the student may start, so the front of it is thinking
+time. In Say it a recording starts with each word and again when the retry
+opens, and the one before stays playable until a newer one has sound in it.
+It used to start only with the word, so after a second miss, when it is
+wanted most, the button did nothing. While it plays, Say it does not listen,
+however long it runs (20 s at most, in case the browser never says it
+finished), so the student's own voice from the speakers is never judged. A
+new card stops it.
+
 **In memory only.** The clip is a blob URL, alive only while its card is on
 screen and revoked when the next arrives. Nothing is stored or uploaded: a
 recording of a fifteen-year-old struggling to read is not a thing to keep,
@@ -2892,7 +2902,8 @@ and the moment it is kept somebody has to decide who may hear it.
 
 Feature-detected (`MediaRecorder`), and only enabled where the microphone
 prompt has already been answered — after Say It's mic check, or when the
-cards' Listen toggle is switched on. It never causes a prompt of its own,
+cards' Listen toggle is switched on. The stream arrives a moment after the
+first word of a page load is up, so Say it starts that word's recording then. It never causes a prompt of its own,
 and where there is no permission the button never appears.
 
 ## Adaptive practice

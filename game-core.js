@@ -1260,6 +1260,9 @@ window.GameCore = (function(){
      from "the computer is broken" to "oh — I said *bred*", and it is the
      one piece of feedback on this site that needs no interpreting at all.
 
+     Only the end of a recording is played (LAST_SECS): the recorder runs
+     from when the student may start, so the front of it is thinking time.
+
      In MEMORY ONLY. The clip lives as a blob URL for exactly as long as
      the card is on screen and is revoked when the next one arrives.
      Nothing is stored and nothing is uploaded: a recording of a
@@ -1274,7 +1277,12 @@ window.GameCore = (function(){
     if(!window.MediaRecorder || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return null;
 
     var stream = null, rec = null, parts = [], url = null, armed = false;
-    var audio = null;
+    var audio = null, settle = null;   // settle ends the playback now running
+    /* `gen` moves on with every drop(), so a stop() still on its way for an
+       older card can't bring that card's recording back. The two times are
+       how long the clip is, for a browser whose audio doesn't say. */
+    var gen = 0, startedAt = 0, clipSecs = 0;
+    var LAST_SECS = 6;
     /* getUserMedia can resolve long after the caller has moved on. The
        epoch moves on every release(); a stream that arrives under an old
        epoch belongs to nobody and is shut on arrival, or the mic light
@@ -1282,7 +1290,12 @@ window.GameCore = (function(){
        share the first request instead of opening (and leaking) another. */
     var epoch = 0, pending = null;
 
+    // Everything: the recording now running, the finished clip, and the
+    // playing of it.
     function drop(){
+      gen++;
+      if(rec){ try{ rec.stop(); }catch(e){} rec = null; }
+      if(settle) settle(false);
       if(url){ try{ URL.revokeObjectURL(url); }catch(e){} url = null; }
       parts = [];
     }
@@ -1312,49 +1325,73 @@ window.GameCore = (function(){
       },
       available: function(){ return armed; },
 
+      // A new recording. The finished clip stays playable until this one
+      // has stopped with sound in it.
       start: function(){
         if(!armed || !stream || rec) return;
-        drop();
+        var mine = parts = [];
         try{
           rec = new MediaRecorder(stream);
-          rec.ondataavailable = function(e){ if(e.data && e.data.size) parts.push(e.data); };
+          rec.ondataavailable = function(e){ if(e.data && e.data.size) mine.push(e.data); };
           rec.start();
+          startedAt = Date.now();
         }catch(e){ rec = null; }
       },
 
-      // Resolves to true if there is now something to play back.
+      // Resolves to true if there is now something to play back: this
+      // recording, or else the one before it.
       stop: function(){
-        if(!rec) return Promise.resolve(false);
-        var r = rec;
+        if(!rec) return Promise.resolve(!!url);
+        var r = rec, mine = parts, was = gen, secs = (Date.now() - startedAt) / 1000;
         rec = null;
         return new Promise(function(resolve){
           r.onstop = function(){
-            if(!parts.length){ resolve(false); return; }
-            try{
-              url = URL.createObjectURL(new Blob(parts, { type: parts[0].type || "audio/webm" }));
-              resolve(true);
-            }catch(e){ resolve(false); }
+            if(was !== gen){ resolve(false); return; }   // dropped meanwhile
+            if(mine.length){
+              try{
+                var next = URL.createObjectURL(new Blob(mine, { type: mine[0].type || "audio/webm" }));
+                if(url) URL.revokeObjectURL(url);
+                url = next;
+                clipSecs = secs;
+              }catch(e){}
+            }
+            resolve(!!url);
           };
-          try{ r.stop(); }catch(e){ resolve(false); }
+          try{ r.stop(); }catch(e){ resolve(!!url); }
         });
       },
 
       has: function(){ return !!url; },
 
-      // Resolves when the playback finishes, so a caller can follow it
-      // with the correct read of the word — which is the comparison the
-      // whole feature exists to make.
+      /* Plays the last LAST_SECS of the clip. Resolves when the playback
+         finishes, so a caller can follow it with the correct read of the
+         word — which is the comparison the whole feature exists to make.
+         It also resolves (false) if drop() cuts it off, so nothing a caller
+         held for the playback stays held. */
       play: function(){
+        if(settle) settle(false);
         if(!url) return Promise.resolve(false);
         return new Promise(function(resolve){
+          function done(ok){
+            if(settle !== done) return;
+            settle = null;
+            audio.onended = audio.onerror = audio.onloadedmetadata = null;
+            if(!ok){ try{ audio.pause(); }catch(e){} }
+            resolve(ok);
+          }
+          settle = done;
           try{
             if(!audio) audio = new Audio();
+            audio.onended = function(){ done(true); };
+            audio.onerror = function(){ done(false); };
+            audio.onloadedmetadata = function(){
+              var len = isFinite(audio.duration) ? audio.duration : clipSecs;
+              if(len > LAST_SECS){ try{ audio.currentTime = len - LAST_SECS; }catch(e){} }
+            };
             audio.src = url;
-            audio.onended = function(){ resolve(true); };
-            audio.onerror = function(){ resolve(false); };
             var p = audio.play();
-            if(p && p.catch) p.catch(function(){ resolve(false); });
-          }catch(e){ resolve(false); }
+            if(p && p.catch) p.catch(function(){ done(false); });
+          }catch(e){ done(false); }
         });
       },
 
@@ -1363,7 +1400,6 @@ window.GameCore = (function(){
       release: function(){
         epoch++; pending = null;
         drop();
-        if(rec){ try{ rec.stop(); }catch(e){} rec = null; }
         if(stream){ try{ stream.getTracks().forEach(function(t){ t.stop(); }); }catch(e){} stream = null; }
         armed = false;
       }

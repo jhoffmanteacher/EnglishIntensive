@@ -11857,6 +11857,49 @@
         t.tick(10000);
       });
     });
+
+    micTest("say hear yourself", window.BlendGame, { words: ["crop","flub","clam"] }, function(t, mic){
+      var r = mic.recorder;
+      r.ready();   // the stream arrives after the first word is up
+      t.eq("the first word of a page load is recorded", r.recording, true);
+      t.tick(500); mic.hear("banana");
+      t.eq("a first miss offers the recording", t.shown("#btnSelf"), true);
+      t.tick(900);
+      t.eq("the retry is recorded too", r.recording, true);
+      t.tick(500);
+      t.click("#btnSelf");
+      t.eq("no listening while it plays", !!mic.live(), false);
+      t.eq("…and the status says why", t.text("#uiMicState"), "Mic paused while you listen…");
+      t.tick(9000);
+      t.eq("…however long it runs", !!mic.live(), false);
+      r.end();
+      t.tick(3000);   // the word is read after it, then the mic comes back
+      t.eq("the word is read after the recording", t.said[t.said.length - 1], "crop");
+      t.eq("…and then it listens again", !!mic.live(), true);
+      r.nothing = true;
+      mic.hear("banana");
+      t.eq("a retry that records nothing keeps the button", t.shown("#btnSelf"), true);
+      t.tick(8000);
+      var plays = r.plays;
+      t.click("#btnSelf");
+      t.eq("…and it still plays", r.plays, plays + 1);
+      t.tick(20000);
+      t.eq("a playback that never ends is not waited on for ever", t.q("#btnSelf").disabled, false);
+      t.click("#btnSkip");   // the say-back has moved on by now; this is the next word
+      t.click("#btnQuit");
+      t.click("#btnAgain");
+      t.tick(500); mic.hear("banana");
+      r.nothing = false; t.tick(900); mic.hear("banana"); t.tick(900);
+      t.click("#btnSelf");
+      var said = t.said.length;
+      t.click("#btnSkip");
+      t.eq("a new card stops the recording", t.q("#btnSelf").disabled + " " + r.clips, "false 0");
+      t.eq("…without reading the old word over it", t.said.length, said);
+      t.tick(10000);
+      t.eq("…and listening is back", !!mic.live(), true);
+      t.click("#btnQuit");
+      t.eq("End practice drops the recording", r.recording, false);
+    });
   })();
 
   /* ══════════════════════════════════════════════════════════════════
@@ -12358,6 +12401,83 @@
         eq("meanings: Nonsense Words is handed none, in any mode",
            MADE.length + " " + MADE.filter(function(id){ return !got[id] || "meanings" in got[id]; }).join(" "), "4 ");
       }).then(restore, function(e){ restore(); results.push({ pass:false, desc: "meanings through play() — threw", detail: String(e && e.stack || e) }); });
+    });
+  })();
+
+  /* ---- "Hear yourself": the recorder itself (game-core.js) ----
+     The microphone, MediaRecorder and the audio element are stand-ins. */
+  (function(){
+    window.__afterTests = window.__afterTests || [];
+    window.__afterTests.push(function(){
+      var C = window.GameCore, devices = navigator.mediaDevices;
+      var realMR = window.MediaRecorder, realAudio = window.Audio, realMedia = devices && devices.getUserMedia;
+      var realMake = URL.createObjectURL, realRevoke = URL.revokeObjectURL, realNow = Date.now, clock = 0;
+      var made = 0, revoked = 0, sound = "x", recorders = [], audio = null, length = 14;
+      function restore(){
+        window.MediaRecorder = realMR; window.Audio = realAudio; if(devices) devices.getUserMedia = realMedia;
+        URL.createObjectURL = realMake; URL.revokeObjectURL = realRevoke; Date.now = realNow;
+      }
+      window.MediaRecorder = function(){
+        var me = this;
+        recorders.push(me);
+        me.state = "inactive";
+        me.start = function(){ me.state = "recording"; };
+        me.stop = function(){
+          me.state = "inactive";
+          var data = new Blob([sound]);
+          setTimeout(function(){ if(me.ondataavailable) me.ondataavailable({ data: data }); if(me.onstop) me.onstop(); }, 0);
+        };
+      };
+      window.Audio = function(){
+        var me = audio = this;
+        me.paused = true; me.currentTime = 0;
+        me.play = function(){ me.paused = false; me.currentTime = 0; me.duration = length; if(me.onloadedmetadata) me.onloadedmetadata(); return Promise.resolve(); };
+        me.pause = function(){ me.paused = true; };
+      };
+      if(devices) devices.getUserMedia = function(){ return Promise.resolve({ getTracks: function(){ return []; } }); };
+      URL.createObjectURL = function(){ return "blob:" + (++made); };
+      URL.revokeObjectURL = function(){ revoked++; };
+      Date.now = function(){ return clock; };
+      var r = C.selfRecorder(), ended = [];
+      if(!r){ restore(); return; }
+      return r.enable().then(function(){
+        r.start(); clock += 14000;
+        return r.stop();
+      }).then(function(ok){
+        eq("recorder: a recording with sound in it can be played", ok + " " + made, "true 1");
+        r.start(); sound = "";
+        return r.stop();
+      }).then(function(ok){
+        eq("recorder: one with nothing in it leaves the one before", ok + " " + made + " " + revoked, "true 1 0");
+        sound = "x"; r.start();
+        eq("recorder: a new recording does not take the finished one away", r.has(), true);
+        return r.stop();
+      }).then(function(ok){
+        eq("recorder: a newer recording replaces it", ok + " " + made + " " + revoked, "true 2 1");
+        r.play().then(function(v){ ended.push(v); });
+        eq("recorder: only the last six seconds are played", audio.currentTime, 8);
+        audio.onended();
+        length = Infinity;
+        r.start(); clock += 10000;
+        return r.stop();
+      }).then(function(){
+        r.play().then(function(v){ ended.push(v); });
+        eq("recorder: …timed by the clock where the browser gives no length", audio.currentTime, 4);
+        r.drop();
+        eq("recorder: drop() stops a clip that is playing", audio.paused + " " + r.has(), "true false");
+        r.start();
+        var late = r.stop();
+        r.drop();
+        return late;
+      }).then(function(ok){
+        eq("recorder: play() settles when it ends and when it is cut off", ended.join(), "true,false");
+        eq("recorder: a stop() overtaken by drop() brings nothing back", ok + " " + r.has(), "false false");
+        r.start();
+        var running = recorders[recorders.length - 1];
+        r.drop();
+        eq("recorder: drop() stops a recording that is running", running.state, "inactive");
+        r.release();
+      }).then(restore, function(e){ restore(); results.push({ pass:false, desc: "recorder — threw", detail: String(e && e.stack || e) }); });
     });
   })();
 
