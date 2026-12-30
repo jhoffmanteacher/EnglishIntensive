@@ -253,6 +253,7 @@ window.BlendItGame = (function(){
        round, as in Say it. No miss, no chip, and not in the total. */
     var unheard = 0;
     var audio = null;                 // the clip player, or null
+    var soundRun = 0;                 // the newest playSounds (see there)
     var snd = Core.sounds({ onPlay: function(ms){ holdMic(ms + 120); } });
 
     /* ---------------- the word recordings ---------------- */
@@ -323,10 +324,11 @@ window.BlendItGame = (function(){
       spans.forEach(function(s, k){
         Core.expandPhonemes([s.ph]).forEach(function(){ clipSpan.push(k); });
       });
-      // A run cut off by End practice can still be playing when Practice again
-      // has drawn the next round's dots; it must not light them, or put
-      // the old word's letters on a card that is meant to be blank.
-      var r = round;
+      // A run from a round that has ended must not light the next round's
+      // dots, or put the old word's letters on a card meant to be blank.
+      // A newer run (Sounds again, pressed twice) cuts this one off at once,
+      // and from then on the dots and the mic hold are the newer one's.
+      var r = round, run = ++soundRun;
       litDot(-1, "reset");
       holdMic(audio.estimate(tokens, gap));
       return audio.play(tokens, gap, function(i){
@@ -336,7 +338,7 @@ window.BlendItGame = (function(){
         litDot(k);
         if(showLetters) litLetters(word, spans, k);
       }).then(function(ok){
-        if(r !== round) return false;
+        if(r !== round || run !== soundRun) return false;
         litDot(-1);
         if(showLetters) litLetters(word, spans, -1);
         holdMic(MIC_SETTLE);

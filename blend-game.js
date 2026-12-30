@@ -448,10 +448,8 @@ window.BlendGame = (function(){
       function(piece, i, el){
         if(!phAudio) return;
         var tapped = cardNo;
-        el.classList.add("playing");
         holdMic(phAudio.estimate(piece.tokens, 220) + 900);
-        phAudio.play(piece.tokens, 220).then(function(ok){
-          el.classList.remove("playing");
+        Core.playLit(phAudio, el, piece.tokens, 220, function(ok){
           // The part, then the whole — a piece on its own is only useful
           // next to the thing it is part of.
           // (Not on a list the computer can't say: the sounds are recorded
@@ -938,11 +936,7 @@ window.BlendGame = (function(){
         return chain.then(function(go){
           if(!go || mine !== cardNo || !playing()) return false;
           var el = $("uiWord").querySelector('[data-tap="' + i + '"]');
-          if(el) el.classList.add("playing");
-          return phAudio.play(piece.tokens, 500).then(function(ok){
-            if(el) el.classList.remove("playing");
-            return ok;
-          });
+          return el ? Core.playLit(phAudio, el, piece.tokens, 500) : phAudio.play(piece.tokens, 500);
         });
       }, Promise.resolve(true));
     }

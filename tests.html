@@ -1276,6 +1276,8 @@
          headless page is dumped before a timer fires. */
       var realFetch = window.fetch, RealAudio = window.Audio, realTimeout = window.setTimeout, realClear = window.clearTimeout;
       var calls = 0, failFirst = true;
+      // The phoneme player keeps the elements it makes, by token: these are they.
+      var phEls = {};
 
       /* The word clips, on a clock moved by hand: a cancel during the
          delay has to be able to take the timer back, and nothing may be
@@ -1318,7 +1320,7 @@
           sounds.push(a);
           return a;
         };
-        var w, ph, vab, rup, r, r2, ran;
+        var w, ph, vab, rup, r, r2, ran, b, ae, el, plays, pauses;
         return C.wordAudio().then(function(first){
           eq("word clips: a failed manifest fetch resolves to null", first, null);
           return C.wordAudio();
@@ -1431,6 +1433,102 @@
           return flush();
         }).then(function(){ tick(2000); return flush(); }).then(function(){
           eq("the word player's cancel() stops the sounds", ran.v, false);
+          // The other way about: the sound that is on is paused at once too.
+          b = phEls.B; ae = phEls.AE; b.held = true;
+          ran = result(ph.play(["B","AE"], 500));
+          return flush();
+        }).then(function(){
+          plays = ae.plays;
+          w.play("rup");
+          eq("starting a word pauses the sound that is on", b.paused, true);
+          return flush();
+        }).then(function(){
+          eq("…and that play resolves false at once, with no gap or safety timer to sit out", ran.v, false);
+          tick(3000);
+          return flush();
+        }).then(function(){
+          eq("…and its next sound never starts", ae.plays, plays);
+          ran = result(ph.play(["B","AE"], 500));
+          return flush();
+        }).then(function(){
+          b.onended();                 // /b/ is over and its 500 ms gap is running
+          w.cancel();
+          return flush();
+        }).then(function(){
+          eq("a cancel in the gap between sounds doesn't sit the gap out", ran.v, false);
+          tick(3000);
+          return flush();
+        }).then(function(){
+          eq("…nor start the next sound", ae.plays, plays);
+          // Replay: the same element again, inside the first run's 1400 ms.
+          r = result(ph.play(["B"], 0));
+          return flush();
+        }).then(function(){
+          tick(1000);
+          plays = b.plays; pauses = b.pauses;
+          r2 = result(ph.play(["B"], 0));
+          return flush();
+        }).then(function(){
+          eq("replaying the sound that is on pauses it and starts it again",
+             (b.pauses - pauses) + " " + (b.plays - plays) + " " + b.paused, "1 1 false");
+          eq("…the first resolving false and the second still on", r.v + " " + r2.v, "false pending");
+          tick(500);                   // past the first run's 1400 ms safety timer
+          return flush();
+        }).then(function(){
+          eq("…no timer of the first run pauses it, or takes its handler off",
+             b.paused + " " + typeof b.onended, "false function");
+          if(b.onended) b.onended();
+          return flush();
+        }).then(function(){ tick(0); return flush(); }).then(function(){
+          eq("…so the replay's own end is heard, and it resolves true", r2.v, true);
+          // Paused while still loading: the first play() is rejected, late.
+          b.loading = true;
+          r = result(ph.play(["B"], 0));
+          return flush();
+        }).then(function(){
+          r2 = result(ph.play(["B"], 0));
+          return flush();
+        }).then(function(){
+          tick(0);
+          return flush();
+        }).then(function(){
+          eq("a rejected play() of the run cut off doesn't finish the new one", r.v + " " + r2.v, "false pending");
+          if(b.onended) b.onended();
+          return flush();
+        }).then(function(){ tick(0); return flush(); }).then(function(){
+          eq("…which resolves true on its own end", r2.v, true);
+          b.loading = false;
+          r = result(ph.play(["B"], 0));
+          return flush();
+        }).then(function(){
+          tick(1399);
+          eq("a sound that never says it ended is still waited for at 1.4 s", b.paused + " " + r.v, "false pending");
+          tick(1);
+          return flush();
+        }).then(function(){ tick(0); return flush(); }).then(function(){
+          eq("…then given up on, and paused so it can't sound late", b.paused + " " + r.v, "true true");
+          // A pressed piece is lit for as long as its own play is on.
+          el = document.createElement("span");
+          C.playLit(ph, el, ["B"], 0);
+          return flush();
+        }).then(function(){
+          eq("a pressed piece is lit while its sound plays", el.classList.contains("playing"), true);
+          w.play("rup");
+          return flush();
+        }).then(function(){
+          eq("…and goes out at once when the sound is cut off", el.classList.contains("playing"), false);
+          C.playLit(ph, el, ["B"], 0);
+          return flush();
+        }).then(function(){
+          C.playLit(ph, el, ["B"], 0);
+          return flush();
+        }).then(function(){
+          eq("pressed again while it plays, it stays lit for the new one", el.classList.contains("playing"), true);
+          b.onended();
+          return flush();
+        }).then(function(){ tick(0); return flush(); }).then(function(){
+          eq("…until that one ends", el.classList.contains("playing"), false);
+          b.held = false;
         });
       }
       window.fetch = function(){
@@ -1441,8 +1539,22 @@
         } });
       };
       window.Audio = function(src){
-        var a = { src: src, currentTime: 0, onended: null, onerror: null };
-        a.play = function(){ setTimeout(function(){ if(a.onended) a.onended(); }, 1); return Promise.resolve(); };
+        var a = { src: src, currentTime: 0, onended: null, onerror: null,
+                  paused: true, pauses: 0, plays: 0, held: false, loading: false, abort: null };
+        a.play = function(){
+          a.plays++; a.paused = false;
+          /* Held: a clip the test ends by hand. Still loading, too, if its
+             play() is pending — which pause() rejects, as a real element
+             does. */
+          if(!a.held) setTimeout(function(){ if(a.onended) a.onended(); }, 1);
+          else if(a.loading) return new Promise(function(ok, no){ a.abort = no; });
+          return Promise.resolve();
+        };
+        a.pause = function(){
+          a.paused = true; a.pauses++;
+          if(a.abort){ var no = a.abort; a.abort = null; no(new Error("AbortError")); }
+        };
+        phEls[String(src).replace(/^audio\/ph\/|\.mp3$/g, "")] = a;
         return a;
       };
       window.__afterTests = window.__afterTests || [];

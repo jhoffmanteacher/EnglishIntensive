@@ -2320,6 +2320,32 @@
       });
     }),
 
+    /* Sounds again, pressed while the sounds are playing: the first run is
+       cut off at once, and hears back after the second has lit its first
+       dot. It must leave that dot alone. */
+    "blendit-word-sounds-twice": wordCase("BlendItGame", "nonsense-1-blendit", ["rup", "sug"], {}, function(q, click, wait){
+      function ready(){ return !q("#btnCheck").disabled && shown(q, "#btnCheck"); }
+      function lit(){
+        return [].map.call(document.querySelectorAll("#uiDots .dot"), function(d){ return d.classList.contains("on") ? 1 : 0; }).join("");
+      }
+      return until(function(){ return !q("#btnStart").disabled; }, 500, "Start never came on").then(function(){
+        click(q("#btnStart"));
+        return until(ready, 5000, "Check never came on");
+      }).then(function(){
+        click(q("#btnHear"));
+        return wait(2);                     // the first sound is on
+      }).then(function(){
+        must(lit() === "100", "too late to test: the dots read " + lit());
+        window.__cut.length = 0;
+        click(q("#btnHear"));
+        return wait(2);
+      }).then(function(){
+        must(window.__cut.length === 1, "the sound that was on wasn't paused: " + cuts());
+        must(lit() === "100", "the first run put out the second one's dot: " + lit());
+        silentSynth();
+      });
+    }),
+
     "blendit-word-missing": wordCase("BlendItGame", "nonsense-1-blendit", ["rup", "sug"], { noWords: true }, function(q, click, wait){
       return until(function(){ return !q("#btnStart").disabled; }, 500, "Start never came on").then(function(){
         click(q("#btnStart"));

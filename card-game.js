@@ -713,12 +713,10 @@ window.CardGame = (function(){
 
     Core.wireTaps($("uiWordBack"), function(){ return tapList; }, function(piece, i, el){
       if(!phAudio) return;
-      el.classList.add("playing");
       var at = idx, w = tapWord, tapped = cardNo;
       // The piece, then the whole word — the part on its own is only
       // useful next to the thing it is part of.
-      phAudio.play(piece.tokens, 220).then(function(ok){
-        el.classList.remove("playing");
+      Core.playLit(phAudio, el, piece.tokens, 220, function(ok){
         if(!ok || !w) return;
         if(!SPEAK){
           // A recording waits inside its player, so a new card stops it.

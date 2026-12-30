@@ -2584,7 +2584,8 @@ needs it. `tools/boot-check.sh` reports a clip too small to hold a sound
 length, update the per-clip figure in `phonemeAudio().estimate()` (now
 450 ms; mean clip 0.455 s, longest 0.57 s), which sets how long the
 microphone stays shut, and check the 1400 ms per-clip safety timeout still
-exceeds the longest clip.
+exceeds the longest clip. A clip that timeout gives up on is paused, so one
+still loading can't sound over whatever comes next.
 
 `GameCore.phonemeAudio()` fetches `audio/ph/manifest.json` once per page and
 resolves to a player — `play(tokens, gapMs, onClip)`, `has()`, `estimate()`,
@@ -2600,9 +2601,18 @@ on it) and are expanded to two clips only here.
 
 There is **one speaker** for every recorded clip: a single run counter in
 `game-core.js`, shared with the word clips. Starting a phoneme run or a word
-cuts off whichever was going, and either player's `cancel()` stops both. A
-phoneme clip already sounding runs out (half a second); a word clip is paused
-at once.
+cuts off whichever was going, and either player's `cancel()` stops both. The
+clip that is on, sound or word, is **paused at once** and its `play()`
+resolves false straight away, with no gap to sit out. Nothing is left to run
+out: pressing *Hear it again* or *Not yet* while the sounds were playing would
+otherwise start the word, which is the student's answer key, on top of a
+sound.
+
+So a cut-off run's caller hears back while the run that cut it is just
+starting, and it must not clear the newer run's lights. A pressed piece is lit
+by `GameCore.playLit()`, which leaves the light alone if the same piece has
+been pressed again, and Blend It's `playSounds()` leaves the dots and the mic
+hold to a newer run.
 
 Playing goes through the same microphone hold the spoken coach uses, so the
 recogniser never transcribes the computer's own sounds as the student's.
