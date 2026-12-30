@@ -12654,6 +12654,40 @@
       results.push({ pass:false, desc: "the device's copy — threw", detail: String(e && e.stack || e) });
     }finally{ I._feed({}); }
 
+    // ---- another tab of the same student has written the mirror ----
+    var OT = "eiStats:tab-uid", L3 = "red-1-say", realTeacher = window.EIAuth.isTeacher;
+    function K3(w){ return L3 + "|" + w; }
+    function words(o){ var out = {}, w; for(w in o) out[K3(w)] = st.apply(null, o[w]); return out; }
+    // Fires the page's own listener, as the browser does for another tab's write.
+    function otherWrote(text, key){ window.dispatchEvent(new StorageEvent("storage", { key: key || OT, newValue: text })); }
+    var theirs = JSON.stringify({ words: words({ bat: [6,6,200], cat: [3,3,300], hat: [5,5,400], map: [1,1,50], rat: [1,1,900] }) });
+    function myStats(){ return words({ bat: [1,1,100], cat: [3,2,300], hat: [2,2,500], rat: [2,2,100] }); }
+    function tabNs(){ var a = window.EIStore.allStats(); return ["bat","cat","hat","map","rat"].map(function(w){ return a[K3(w)] ? a[K3(w)].n + ":" + a[K3(w)].r : "-"; }).join(" "); }
+    try{
+      var dk = {}; dk[K3("cat")] = true;
+      I._feed({ uid: "tab-uid", stats: myStats(), dirty: dk });
+      otherWrote(theirs);
+      eq("another tab's records that are ahead are taken (more answers, no older); a tie, an older one and fewer answers are not",
+         tabNs(), "6:6 3:2 2:2 1:1 2:2");
+      eq("…without marking anything to send: only what this tab changed goes out", keys(I.payload().words), K3("cat"));
+      window.EIStore.record(L3, "bat", true);
+      eq("an answer here then builds on the newer record", window.EIStore.allStats()[K3("bat")].n, 7);
+      eq("…and the mirror this tab writes whole keeps the other tab's records",
+         (function(){ var m = JSON.parse(localStorage.getItem(OT)); return m.words[K3("bat")].n + " " + m.words[K3("map")].n; })(), "7 1");
+
+      function untouched(o){ I._feed(o); otherWrote(o.text === undefined ? theirs : o.text, o.key); return tabNs(); }
+      var BEFORE = "1:1 3:2 2:2 - 2:2";
+      eq("a page whose load failed takes nothing (rule 1)", untouched({ uid: "tab-uid", stats: myStats(), loadFailed: true }), BEFORE);
+      eq("…nor a preview", untouched({ uid: "tab-uid", stats: myStats(), preview: { id: "u", name: "A" } }), BEFORE);
+      window.EIAuth.isTeacher = function(){ return true; };
+      eq("…nor teacher view, which saves nothing", untouched({ uid: "tab-uid", stats: myStats() }), BEFORE);
+      window.EIAuth.isTeacher = realTeacher;
+      eq("a removed copy (a sign-out, a reset) takes nothing away", untouched({ uid: "tab-uid", stats: myStats(), text: null }), BEFORE);
+      eq("another student's copy is never read", untouched({ uid: "tab-uid", stats: myStats(), key: "eiStats:other-uid" }), BEFORE);
+    }catch(e){
+      results.push({ pass:false, desc: "another tab's mirror — threw", detail: String(e && e.stack || e) });
+    }finally{ window.EIAuth.isTeacher = realTeacher; localStorage.removeItem(OT); I._feed({}); }
+
     // ---- when a word stops being unsent ----
     var MIRROR2 = "eiStats:ack-uid", L2 = "red-1-say";
     window.__pendingTests = window.__pendingTests || [];

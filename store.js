@@ -217,6 +217,10 @@ window.EIStore = (function(){
     }catch(e){}
   }
 
+  /* Is `L`, another copy of a word's stat, ahead of `S`? More answers AND its
+     last one no older; where there is no `S`, when `L` has any answer. */
+  function ahead(L, S){ return S ? L.n > S.n && L.last >= S.last : L.n > 0; }
+
   /* Which of the mirror's unsent words the server does not have. Pure. A
      word is taken when the server has none of it, or the mirror has more
      answers AND its last one is no older: anything else means the write
@@ -229,7 +233,7 @@ window.EIStore = (function(){
     for(k in unsent){
       if(!has(unsent, k) || !has(local, k)) continue;
       var L = local[k], S = has(server, k) ? server[k] : null;
-      if(S ? !(L.n > S.n && L.last >= S.last) : !(L.n > 0)) continue;
+      if(!ahead(L, S)) continue;
       out[k] = L; keys.push(k);
       n += L.n - (S ? S.n : 0);
       r += Math.max(0, L.r - (S ? S.r : 0));
@@ -589,7 +593,9 @@ window.EIStore = (function(){
   /* Merge-write, not overwrite: `set(..., {merge:true})` deep-merges map
      fields, so sending only the words that changed leaves every other
      word's history untouched. That matters on a shared Chromebook where
-     two tabs of the same account can be open at once. */
+     two tabs of the same account can be open at once. The word that IS sent
+     is sent whole, so a tab must not build it on an old record: see
+     otherTab, below. */
   function flush(){
     clearTimeout(saveTimer); saveTimer = null;
     if(loadFailed || preview || !uid || (user && user._dev)) return Promise.resolve();
@@ -702,6 +708,35 @@ window.EIStore = (function(){
     return tracked;
   }
 
+  /* ANOTHER TAB OF THE SAME STUDENT. A word's record is written whole, and
+     each tab holds the stats as it loaded them, so a tab left open since
+     yesterday wrote yesterday's record + 1 over everything done today: a solid
+     word fell back to box 1. The mirror is what the tabs share, and its
+     `storage` event says another one has written it: take every word whose
+     record there is ahead of ours (`ahead`, the test mergeUnsent uses). Our
+     own copies of it, this page's memory and the mirror it writes whole, are
+     then the newer ones. `dirty` and `unsent` are left alone.
+
+     A word this tab has not sent yet is taken too. The other tab had our
+     answer before it gave its own (it heard this same event, or loaded after
+     us), so its record holds ours and one more. If it did not (a page whose
+     load failed takes nothing), the record with more answers stands and a tie
+     keeps our own: two records cannot be added up, because box, the run of
+     right answers and the days right depend on the order.
+
+     Nothing is taken when the load failed (rule 1), when nothing is saved, or
+     when the copy was removed (a sign-out, a reset). Totals, finished rounds
+     (`recent`), what the mic heard and reading rates are not covered: last
+     writer wins (K1, tools/save-loop.mjs). Neither is a tab on another
+     computer, which has its own mirror. */
+  function otherTab(e){
+    if(!uid || loadFailed || savesNothing() || !e || e.key !== LOCAL_KEY + uid || e.newValue === null) return;
+    var words = parseMirror(e.newValue).words;
+    for(var k in words){
+      if(has(words, k) && ahead(words[k], has(stats, k) ? stats[k] : null)) stats[k] = words[k];
+    }
+  }
+
   /* The debounce means the last ~1.2 s of answers (5 s at most) are only in memory.
      Closing the tab or the Chromebook lid would drop them, so commit them
      the moment the page is hidden or going away. `pagehide` covers a
@@ -715,6 +750,7 @@ window.EIStore = (function(){
   }
   if(typeof window !== "undefined" && window.addEventListener){
     window.addEventListener("pagehide", function(){ flushOnHide("pagehide"); });
+    window.addEventListener("storage", otherTab);
   }
   if(typeof document !== "undefined" && document.addEventListener){
     document.addEventListener("visibilitychange", function(){

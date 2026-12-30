@@ -1514,7 +1514,7 @@ unless a case says to drop it (`close-fast` half the time, `lost-write`): a
 real browser may never send it (no keepalive), and what is checked then is
 that the next page does.
 
-It plays eight families of seeded schedules (`--list`), then seven directed
+It plays eight families of seeded schedules (`--list`), then eight directed
 cases (`first-fails`: two writes outstanding, the first refused, the second
 landing, and the retry must not put anything back; `class-refused`: the
 roster row changes after the page loads, the first save's class stamp is
@@ -1525,7 +1525,9 @@ that lands with no reply heard and a word answered again while on the wire;
 after the student signs in again; `deleted`: a computer's copy does not bring
 a deleted record back; `failed-history`: words answered on a failed-load page
 leave the server's history of them alone; `second-tab`: a sign-out and another
-student's sign-in in one tab reload the other), and compares the
+student's sign-in in one tab reload the other; `old-tab`: a tab left open
+answers a word another tab has since practised, and the newer record
+survives), and compares the
 stored documents with its own ledger of what each virtual student did:
 
 - **C1 saved** — an answer on a page that loaded, followed by 6 s open with
@@ -3264,6 +3266,19 @@ moment it ends, with the page still there, and in the same test those were
 stored every time). And there is one mirror per student, written whole, so
 with two tabs of one student open, one tab's unsent words drop out of it when
 the other writes: only a single tab's answers are sure to be recovered.
+
+**Two tabs of one student.** A word's record is written whole, and each tab
+holds the stats as it loaded them, so a tab left open since yesterday wrote
+yesterday's record + 1 over everything done today: a solid word fell back to
+box 1. Each tab now listens for the mirror's `storage` event (`otherTab` in
+`store.js`) and takes every word whose record there has more answers and a last
+answer no older (`ahead`, the same test `mergeUnsent` uses). `dirty` and
+`unsent` are left alone, and a page whose load failed takes nothing. When both
+tabs answer one word the answers chain, because each tab builds on what it just
+took. Still last writer wins: totals and finished rounds (`K1` in
+`tools/save-loop.mjs`), what the mic heard and reading rates. Not covered
+either: a tab on another computer, which has its own mirror, and two tabs both
+offline with writes of one word waiting, which can land in either order.
 
 Sign-out removes the mirror, along with the "new list"
 notes (`ei.plan.seen:<uid>`, `ei.plan.seen2:<uid>`, practice.js) and the games'

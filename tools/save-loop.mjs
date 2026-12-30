@@ -39,7 +39,7 @@
    lets the microtasks run, then kills the page. The debounce, the flush and its writes, the retry, rule 1, settle() and
    the high-water mark all run as written, on the virtual clock.
 
-   WHAT IS FAKE (self-tested at the start of every run: T1-T11).
+   WHAT IS FAKE (self-tested at the start of every run: T1-T12).
    - The clock: virtual. setTimeout/clearTimeout/setInterval, Date.now() and new Date() inside the pages run on it.
      After each timer the tool drains microtasks (one real setImmediate), so promise chains advance in a fixed order.
    - The DOM: stub elements that take any property. getElementById/querySelector('#id') find elements by id; an
@@ -48,7 +48,8 @@
    - location: hostname jhoffmanteacher.github.io (the localhost dev bypass stays off); reload() marks the page, and
      the tool then fires its hide events, kills it and boots a fresh page in the same tab 300 ms later.
    - A device (a Chromebook): ONE localStorage shared by every tab and every student (the leak channel), one
-     sessionStorage per tab that survives a reload, ONE Firebase Auth user shared by its tabs, one network.
+     sessionStorage per tab that survives a reload, ONE Firebase Auth user shared by its tabs, one network. A
+     page's write to localStorage that changes a value fires `storage` on the device's OTHER pages 1 ms later.
    - firebase.auth(): onAuthStateChanged fires 30 ms after it is registered, and on every page of the device when
      the user changes (1 ms on the page that changed it, 20-300 ms on the others); signInWithPopup resolves 1.5 s
      later with the chosen student; signOut() resolves locally, network or not.
@@ -71,7 +72,8 @@
 
    THE FAMILIES (round robin): plain, offline, close-fast, signout-ok, signout-stalled, failed-load, two-tabs,
    sequence — see FAMILY below; each says what it plays. Then each DIRECTED case once, for schedules chance does not
-   reach: first-fails, class-refused, lost-write, dead-signout, deleted, failed-history, second-tab; see DIRECTED below.
+   reach: first-fails, class-refused, lost-write, dead-signout, deleted, failed-history, second-tab, old-tab; see
+   DIRECTED below.
 
    THE CHECKS. The answer key is the tool's own ledger of every answer (student, key, right first try, page, time)
    and of every tab event, network change and page load; it never asks store.js what was saved.
@@ -115,10 +117,14 @@
         them, leave the server's history of them exactly as it was.
      D7 directed second-tab: one tab signs out and another student signs in there; the other tab reloads, and no
         page is left open for the first student.
+     D8 directed old-tab: a tab left open answers a word again after a second tab answered it; the second tab's
+        answers are kept (C1), and the copy the old tab writes to the device still holds them.
 
    KNOWN (printed as "~ known", not failed).
-     K1 two-tabs: totals are last-writer-wins. Each tab sends its own running totals whole, so the stored totals are
-        whichever tab wrote last. Words are not affected (each tab sends only the words it changed).
+     K1 two tabs: totals and `recent` are last-writer-wins. Each tab sends its own running totals and finished
+        rounds whole, so the stored ones are whichever tab wrote last. A word's record is sent whole too, by the tab
+        that answered it: each tab takes the other's newer records off the mirror's `storage` event (D8). Two tabs
+        whose writes of one word are both waiting on a dead network can still land in either order.
 
    EXPECTED AT 4d4b834. Two families fail: signout-stalled fails C3 (auth.js signOut() waits on EIStore.flush() with
    no time limit, and a write made offline never settles), and close-fast fails C1 and C6 (store.js debounces saves
@@ -127,7 +133,8 @@
    NOT MODELLED. A write issued at pagehide or on a closed lid is, here, on the wire and lands even if its tab
    closes; a real browser may never let it leave the machine (Firestore's write has no keepalive, and the page's
    process can be gone before the request is sent). That loss happens here only where a case asks for it
-   (page.dropWrites: close-fast half the time, lost-write). Recovery with two tabs of one student open. The Firestore
+   (page.dropWrites: close-fast half the time, lost-write). Recovery with two tabs of one student open. A page the
+   browser's Back brings back from memory (practice.js reloads it). The Firestore
    memory cache (a get() offline never answers from it); a stalled get() that fails after a while (here it waits
    for the network, like the real one); clock skew; the browser's 'online'/'offline' events (the site has no
    listener); the teacher's pages, preview and the test student; recordHeard and recordFluency.
@@ -140,7 +147,9 @@ import { fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FAMILIES = ["plain", "offline", "close-fast", "signout-ok", "signout-stalled", "failed-load", "two-tabs", "sequence"];
-const DIRECTED_NAMES = ["first-fails", "class-refused", "lost-write", "dead-signout", "deleted", "failed-history", "second-tab"];   // run once each after the round robin — see DIRECTED below
+const DIRECTED_NAMES = ["first-fails", "class-refused", "lost-write", "dead-signout", "deleted", "failed-history", "second-tab", "old-tab"];   // run once each after the round robin — see DIRECTED below
+// Two tabs of one student open at once: the totals are K1, and one mirror can't promise every unsent answer.
+const TWO_TABS = ["two-tabs", "old-tab"];
 const FAKE_FAULTS = {
   merge: "set(…, {merge:true}) replaces top-level maps instead of merging them (a save of one word wipes the rest)",
   clock: "the pages get the real clock (real setTimeout and Date), so the debounce never fires inside a case",
@@ -284,6 +293,26 @@ class Device {
                           netLog: [{ t: w.now, s: "ok" }], tabs: [], nextStudent: null });
   }
   newTab() { const t = { device: this, name: `${this.name}/T${this.tabs.length + 1}`, session: new Storage(), page: null, n: 0 }; this.tabs.push(t); return t; }
+  /* The device's localStorage as one page sees it: a write that changes a value fires `storage` on every other live
+     page of the device, a moment later, and never on the writer, as a browser does. */
+  storageFor(writer) {
+    const local = this.local, dev = this;
+    const tell = (key, oldValue) => {
+      const newValue = local.getItem(key);
+      if (newValue === oldValue) return;
+      for (const t of dev.tabs) {
+        const q = t.page;
+        if (!q || q === writer || q.dead) continue;
+        dev.w.at(dev.w.now + 1, () => q.fire("window", "storage", { key, oldValue, newValue }), q);
+      }
+    };
+    return {
+      getItem: (k) => local.getItem(k), key: (i) => local.key(i), get length() { return local.length; },
+      setItem(k, v) { const was = local.getItem(k); local.setItem(k, v); tell(String(k), was); },
+      removeItem(k) { const was = local.getItem(k); local.removeItem(k); tell(String(k), was); },
+      clear() { const all = [...Array(local.length).keys()].map((i) => [local.key(i), local.getItem(local.key(i))]); local.clear(); for (const [k, was] of all) tell(k, was); },
+    };
+  }
   setUser(u, origin) {
     this.user = u;
     this.w.log(`${this.name} auth user → ${u ? u.email : "null"}`);
@@ -371,7 +400,7 @@ class Page {
             page.timers.set(id, w.at(w.now + Math.max(0, +ms || 0), () => { page.timers.delete(id); fn(...a); }, page)); return id; },
       clearTimeout: realClock ? (h) => clearTimeout(h) : (id) => { const ev = page.timers.get(id); if (ev) ev.dead = true; page.timers.delete(id); },
       setInterval: () => 0, clearInterval() {},
-      localStorage: dev.local, sessionStorage: tab.session, document: doc, navigator: { onLine: true, userAgent: "save-loop" },
+      localStorage: dev.storageFor(this), sessionStorage: tab.session, document: doc, navigator: { onLine: true, userAgent: "save-loop" },
       location: { hostname: "jhoffmanteacher.github.io", search: "", hash: "", pathname: "/EnglishIntensive/index.html",
                   href: "https://jhoffmanteacher.github.io/EnglishIntensive/index.html", reload: () => page.siteReload() },
       firebase: this.firebaseFor(),
@@ -488,9 +517,9 @@ class Page {
       else this.send(op);
     }
   }
-  fire(target, type) {
+  fire(target, type, more) {
     const hs = target === "window" ? this.winHandlers[type] : this.doc.handlers[type];
-    for (const f of hs || []) { try { f.call(this.ctx, { type, persisted: false }); } catch (e) { this.errors.push(e.message); } }
+    for (const f of hs || []) { try { f.call(this.ctx, { type, persisted: false, ...more }); } catch (e) { this.errors.push(e.message); } }
   }
   hideEvents() {
     this.doc.visibilityState = "hidden"; this.doc.hidden = true;
@@ -686,7 +715,7 @@ class Case {
     if (dev.okWindow(a.t, end)) return true;
     if (p.events.some((e) => e.t >= a.t && dev.netAt(e.t) === "ok")) return true;
     // A later page sends what the mirror still holds as unsent (not promised with two tabs: one mirror between them).
-    return this.fam !== "two-tabs" && this.pages.some((q) => q.openAt > a.t && q.dev === dev && q.student === a.uid &&
+    return !TWO_TABS.includes(this.fam) && this.pages.some((q) => q.openAt > a.t && q.dev === dev && q.student === a.uid &&
       q.ready && q.ready.ok && dev.okWindow(q.readyAt, q.endAt ?? this.w.now));
   }
   finish() {
@@ -722,7 +751,7 @@ class Case {
         const n = mine.length, r = mine.filter((a) => a.correct).length, t = doc.totals || {};
         const step = `totals of ${S.uid} after ${n} owed answers`;
         if (t.n === n && t.r === r) this.ok("C6", `${S.uid} totals n=${n} r=${r}`);
-        else if (this.fam === "two-tabs") this.known.push({ id: "K1", step, expected: `n=${n} r=${r}`, stored: `n=${t.n} r=${t.r}` });
+        else if (TWO_TABS.includes(this.fam)) this.known.push({ id: "K1", step, expected: `n=${n} r=${r}`, stored: `n=${t.n} r=${t.r}` });
         else this.fail("C6", step, `n=${n} r=${r}`, `n=${t.n} r=${t.r}`);
       }
     }
@@ -1025,6 +1054,28 @@ const DIRECTED = {
     await c.practise(q, 3, { gap: [300, 900] });
     await c.w.advance(OWED_OPEN_MS);
   },
+  /* OLD TAB. A tab left open from before; the same word answered six times in a second tab; then once more in the
+     first. A record is written whole, so a first tab that had not heard of the second's answers wrote its own old
+     record + 1 over them. C1 judges the counts; D8 also reads the copy the first tab writes to the device. */
+  async "old-tab"(c) {
+    const S = c.student("lists"), d = c.device(), p1 = await c.signIn(d.newTab(), S);
+    const id = c.myLists(p1).find((x) => p1.ctx.WordLists.exists(x)), ws = Array.from(p1.ctx.WordLists.wordsOf(id));
+    const say = (p, k) => c.answer(p, { lists: [id], word: ws[k], correct: true });
+    await say(p1, 0);
+    await c.w.advance(OWED_OPEN_MS);
+    const p2 = await c.signIn(d.newTab(), S);
+    for (let k = 0; k < 6; k++) { await say(p2, 0); await c.w.advance(400); }
+    await say(p2, 1);
+    await c.w.advance(OWED_OPEN_MS);
+    await say(p1, 0);                              // back to the old tab
+    await say(p1, 2);
+    await c.w.advance(OWED_OPEN_MS);
+    const key = (k) => p1.ctx.Adaptive.keyFor(id, p1.ctx.WordLists.plain(ws[k]));
+    const mirror = (JSON.parse(d.local.getItem(`eiStats:${S.uid}`)) || {}).words || {};
+    const got = [0, 1, 2].map((k) => (mirror[key(k)] || {}).n || 0).join();
+    if (got === "8,1,1") c.ok("D8", "the old tab's copy on the device holds the second tab's records");
+    else c.fail("D8", "the old tab writes the device's copy", "answers per word 8,1,1", got);
+  },
 };
 
 /* ── the self-test of the fake (T1-T11) ──────────────────────────────── */
@@ -1081,6 +1132,13 @@ async function selfTest(fault) {
   db5.collection("students").doc("u1").set({ d: 1 }, { merge: true }).then(() => (dr = "ok"), () => (dr = "rejected"));
   await w.advance(1000);
   t("T11", "a page told to drop its writes: the write never lands and never settles", dr === "pending" && s.read("students/u1").d === undefined);
+  const d2 = c.device(), a1 = new Page(c, d2.newTab(), true), a2 = new Page(c, d2.newTab(), true), got = [];
+  for (const [q, name] of [[a1, "a1"], [a2, "a2"]]) q.ctx.addEventListener("storage", (e) => got.push(`${name} ${e.key}=${e.newValue}`));
+  a1.ctx.localStorage.setItem("k", "1"); await w.advance(10);
+  a1.ctx.localStorage.setItem("k", "1"); await w.advance(10);
+  a2.ctx.localStorage.removeItem("k"); await w.advance(10);
+  t("T12", "a change to localStorage fires `storage` on the device's other pages only, and no change fires none",
+    got.join() === "a2 k=1,a1 k=null");
   return out;
 }
 
