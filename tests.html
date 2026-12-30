@@ -11900,6 +11900,97 @@
       t.click("#btnQuit");
       t.eq("End practice drops the recording", r.recording, false);
     });
+
+    micTest("say hidden tab", window.BlendGame, { words: ["crop","flub","clam"] }, function(t, mic){
+      t.tick(500);
+      t.eq("listening", !!mic.live(), true);
+      mic.hide(true);
+      t.eq("another tab: not listening", !!mic.live(), false);
+      t.tick(30000);
+      t.eq("…however long", !!mic.live(), false);
+      mic.hide(false);
+      t.tick(500);
+      t.eq("back: listening again", !!mic.live(), true);
+      t.click("#btnMic");
+      mic.hide(true); mic.hide(false); t.tick(1000);
+      t.eq("a mic the student turned off stays off", !!mic.live(), false);
+      t.click("#btnMic");
+      missWord(t, mic, "banana");
+      t.tick(900);
+      mic.hide(true);
+      t.tick(30000);
+      t.eq("the say-back clock stops too", t.text("#uiCount"), "1/3");
+      mic.hide(false);
+      t.tick(9900);
+      t.eq("…and starts again in full", t.text("#uiCount"), "1/3");
+      t.tick(1300);
+      t.eq("…then moves on", t.text("#uiCount"), "2/3");
+    });
+
+    micTest("say say-back clock", window.BlendGame,
+      { words: ["crop","flub","clam"], phonemes: clipsStub() }, function(t, mic){
+      mic.recorder.ready();
+      missWord(t, mic, "banana");
+      t.tick(8000);
+      t.click("#btnHear");
+      t.tick(8000);
+      t.eq("Hear it starts the ten seconds again", t.text("#uiCount"), "1/3");
+      mic.hear("banana");
+      t.tick(8000);
+      t.eq("so does a wrong say-back", t.text("#uiCount"), "1/3");
+      t.click("#uiWord [data-tap]");
+      t.tick(8000);
+      t.eq("so does a tapped sound", t.text("#uiCount"), "1/3");
+      t.click("#btnSelf");
+      t.tick(8000);
+      mic.recorder.end();
+      t.tick(8000);
+      t.eq("so does Hear yourself, from the end of the recording", t.text("#uiCount"), "1/3");
+      t.tick(2000);
+      t.eq("left alone, it still moves on", t.text("#uiMic"), "Let's move on.");
+    });
+
+    micTest("say ending on word 1", window.BlendGame, { words: ["crop","flub"] }, function(t){
+      t.click("#btnQuit");
+      t.eq("is not a mic problem", t.text("#uiTitle") + "|" + t.text("#uiSummary"), "Good practice!|");
+    });
+    micTest("say mic down", window.BlendGame, { words: ["crop","flub"] }, function(t, mic){
+      t.tick(500);
+      mic.live().onerror({ error: "not-allowed" });
+      t.click("#btnSkip");
+      t.click("#btnQuit");
+      t.eq("a word the mic lost still says so", t.text("#uiTitle"), "Mic problem");
+    });
+
+    micTest("blend it listening", window.BlendItGame,
+      { words: ["cat","dog"], phonemes: clipsStub() }, function(t, mic){
+      t.tick(1000);
+      t.eq("listening", !!mic.live(), true);
+      mic.hide(true);
+      t.tick(30000);
+      t.eq("another tab: not listening", !!mic.live(), false);
+      mic.hide(false);
+      t.tick(1000);
+      t.eq("back: listening again", !!mic.live(), true);
+      t.click("#btnQuit");
+      t.eq("ending on word 1 is not a mic problem", t.text("#uiTitle") + "|" + t.text("#uiSummary"), "Good practice!|");
+    });
+
+    var plays = { n: 0 };
+    micTest("blend it H", window.BlendItGame,
+      { words: ["vab","rup"], selfCheck: true, speak: false, phonemes: clipsStub(plays) }, function(t){
+      t.eq("after the sounds, Check has the focus", document.activeElement === t.q("#btnCheck"), true);
+      var before = plays.n;
+      t.key("h");
+      t.eq("H plays the sounds again from there", plays.n - before, 1);
+      t.q("#btnHear").focus();
+      t.click("#btnHear");
+      t.eq("after Sounds again the focus is back on Check, so Space checks", document.activeElement === t.q("#btnCheck"), true);
+      before = plays.n;
+      t.q("#btnSkip").focus();
+      t.key("h");
+      t.eq("H works from any button", plays.n - before, 1);
+    });
   })();
 
   /* ══════════════════════════════════════════════════════════════════

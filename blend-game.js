@@ -447,6 +447,7 @@ window.BlendGame = (function(){
     Core.wireTaps(document.getElementById("uiWord"), function(){ return revealPieces; },
       function(piece, i, el){
         if(!phAudio) return;
+        sayBackClock();
         var tapped = cardNo;
         holdMic(phAudio.estimate(piece.tokens, 220) + 900);
         Core.playLit(phAudio, el, piece.tokens, 220, function(ok){
@@ -489,6 +490,20 @@ window.BlendGame = (function(){
        a Skip, or SAYBACK_MS without a match moves on, so it never traps. */
     var sayBack = false, sayBackMisses = 0, sayBackTimer = null;
     var SAYBACK_MS = 10000;
+    /* The ten seconds, from now. Started again by anything that shows the
+       student is still working on the word (a tapped sound, Hear it, Hear
+       yourself, a wrong say-back): it moved on in the middle of a tap. It
+       doesn't run while the page is hidden. */
+    function sayBackClock(){
+      if(!sayBack) return;
+      if(sayBackTimer) clearTimeout(sayBackTimer);
+      sayBackTimer = null;
+      if(document.hidden) return;
+      sayBackTimer = setTimeout(function(){
+        sayBackTimer = null;
+        if(sayBack && playing()) moveOnFromSayBack("Let's move on.");
+      }, SAYBACK_MS);
+    }
 
     var shuffleOn = true;
     try{
@@ -1058,7 +1073,9 @@ window.BlendGame = (function(){
       $("uiFStreak").textContent = best;
       var pct = total ? Math.round(right/total*100) : 0;
       var perfect = total > 0 && right === total;
-      $("uiTitle").textContent = !total ? (SELF_CHECK ? "Good practice!" : "Mic problem")
+      // "Mic problem" only when the mic really did lose words. A student who
+      // ends on the first word gets no scolding and no false alarm.
+      $("uiTitle").textContent = !total ? (unheard > 0 ? "Mic problem" : "Good practice!")
                                : perfect ? "Perfect round!"
                                : pct >= 90 ? "Great reading!"
                                : pct >= 70 ? "Nice work!"
@@ -1275,10 +1292,7 @@ window.BlendGame = (function(){
         busy = false;
         $("wordCard").className = "wordcard";
       }, 900);
-      sayBackTimer = setTimeout(function(){
-        sayBackTimer = null;
-        if(sayBack && playing()) moveOnFromSayBack("Let's move on.");
-      }, SAYBACK_MS);
+      sayBackClock();
     }
 
     function moveOnFromSayBack(html){
@@ -1298,6 +1312,7 @@ window.BlendGame = (function(){
       }
       sayBackMisses++;
       if(sayBackMisses >= 2){ moveOnFromSayBack("Let's move on."); return; }
+      sayBackClock();
       $("uiMic").innerHTML = "Not quite. <b>Say it one more time.</b>" +
         '<br><span class="heard">I heard: ' + Core.escapeHtml(normalize(heard)) + "</span>";
       if(SPEAK){ say(queue[idx], { rate: 0.85 }); return; }
@@ -1369,7 +1384,8 @@ window.BlendGame = (function(){
     function armMic(){
       if(SELF_CHECK) return;      // never: see SELF_CHECK, above
       if(!SR || !micOn || listening || busy) return;
-      if(!playing() || audioBusy()) return;
+      // Not in another tab: whatever is said there is not a try at the word.
+      if(!playing() || audioBusy() || document.hidden) return;
 
       try{ rec = new SR(); }
       catch(e){ rec = null; micFailed("Microphone not available."); updateMicUI(); return; }
@@ -1580,6 +1596,7 @@ window.BlendGame = (function(){
       if(!SPEAK) return;
       // Help is fine; it just isn't a first try. render() clears it.
       helped = true;
+      sayBackClock();
       say(queue[idx], { rate: 0.85 });
     }
 
@@ -1685,12 +1702,14 @@ window.BlendGame = (function(){
       clipPlaying = mine;
       stopListening();
       updateMicUI();
+      sayBackClock();
       function done(){
         if(clipPlaying !== mine) return;
         clipPlaying = null;
         clearTimeout(cap);
         $("btnSelf").disabled = false;
         holdMic(350);
+        sayBackClock();   // the ten seconds are for saying it, after hearing it
       }
       cap = setTimeout(done, SELF_MAX);
       selfRec.play().then(function(){
@@ -1839,6 +1858,25 @@ window.BlendGame = (function(){
         e.preventDefault();
         hearIt();
       }
+    });
+
+    /* Another tab, or the lid shut: stop listening and stop the say-back
+       clock. The recogniser carried on, and chatter there was judged and
+       saved as misses (2026-12-30 review). micOn is left alone, so a student
+       who switched the mic off comes back to it off. */
+    document.addEventListener("visibilitychange", function(){
+      if(SELF_CHECK || !playing()) return;
+      if(document.hidden){
+        stopListening();
+        if(sayBackTimer){ clearTimeout(sayBackTimer); sayBackTimer = null; }
+        return;
+      }
+      // As a say-back starts: nothing already heard counts, and a short
+      // hold so the tail of what was being said isn't judged.
+      gate.nextItem();
+      lastInterim = null;
+      holdMic(350);
+      sayBackClock();
     });
 
     window.addEventListener("beforeunload", function(){

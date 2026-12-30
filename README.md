@@ -1032,6 +1032,12 @@ student turns the mic back on with the mic button or Space once the
 headset is in; the round carries on. (`say-nomic`, `blendit-nomic`,
 `fluency-nomic`)
 
+**Another tab is not listening** (2026-12-30). Say it and Blend it stop the
+recogniser when the page is hidden (another tab, the lid shut) and open a new
+one when it is back, after the usual short hold. It used to carry on, and what
+a student said in another tab was judged and saved as misses. The mic button's
+state is left as the student set it, and the say-back's ten seconds wait too.
+
 **Skip with the mic down is not a miss** (2026-12-03 review, M3). In Say
 It and Blend it, a Skip while the mic is off because of one of those
 errors, or because the connection gave out, or while a dropped connection
@@ -1049,7 +1055,9 @@ clears it, and a mic still broken just says so again. A new round also
 resets the connection's retry count, as One minute's `begin()` always did,
 so a round that ended mid-*Reconnecting…* doesn't hand the next one free
 Skips. A round where every word was skipped this way is titled "Mic
-problem", plays no win sound and isn't saved as a round. (`say-skip`,
+problem", plays no win sound and isn't saved as a round. A round ended before
+any word was answered, with nothing lost to the mic, is "Good practice!" with
+no summary line: it used to say "Mic problem" too. (`say-skip`,
 `say-skip-missed`, `blendit-skip`)
 
 Chrome also offers on-device recognition (`processLocally`, with
@@ -2030,7 +2038,9 @@ out, then closer). The student says the whole word and presses **Check**
 (enabled once the sounds have played). The word appears with its sounds lit,
 as in Blend it's reveal, is then spoken from its recording, and then the same
 Got it / Not yet pair appears, with **Hear it again** (the button, or H).
-**Sounds again** before Check plays only the sounds. It is not timed: the
+**Sounds again** before Check plays only the sounds; H does the same whatever
+has the focus, and after a click the focus goes back to Check, so Space still
+checks. It is not timed: the
 clock would include the prompt and the blending.
 
 **The flow, Cards** (`card-game.js`): the cards already were self-rated. Only
@@ -2163,7 +2173,11 @@ is **crab**. Now you say it." The mic judges the say-back with the same
 matcher as an answer, except that an unsure read of the right word is good
 enough. Right: "Good." and on. Wrong: the word is read again and they get one
 more go. Two wrong say-backs, a Skip, or ten seconds with no match moves on,
-so it never traps a student.
+so it never traps a student. The ten seconds start again when the student taps
+a sound, presses Hear it or Hear yourself (and once more when the recording
+ends), or gets a wrong say-back: they are for a student who has stopped, and
+it used to move on in the middle of a tap. They don't run while the page is
+hidden.
 
 The say-back is practice, not an answer. The miss was already reported with
 the reveal, and nothing in the say-back touches the score, the streak, the
