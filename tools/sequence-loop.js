@@ -72,7 +72,9 @@
         open ways of each current list, the "Lists you finished (N)" fold and the notice ("New list: …", "New: Cards
         for …");
         each equals the answer key, and the dashboard's Now / Finished rows name the same lists as the home page's
-        tiles and fold. Also: what was stored is the plan the key expects (steps, percent, at, hold).
+        tiles and fold. Every third home page load has no note of what it last showed (signed out, or another
+        Chromebook): "New list: …" is then expected when the mark says they moved onto the list by finishing one and
+        nothing on it has been answered. Also: what was stored is the plan the key expects (steps, percent, at, hold).
      S2 only theirs. The home page never shows a list beyond the current step, a way of the current list not open
         yet, one never given, or one the teacher took out (unless the other sequence holds it).
      S3 independent. A step that touches one sequence (a practice batch on its lists; Move on now, Go back, the
@@ -646,6 +648,8 @@
     var stored = known && mark.at > p.at ? mark.at : p.at;
     return known && pos.index <= stored ? mark : { at: pos.index, of: p.setAt, moved: known };
   }
+  function answeredAny(stats, ids){ return Object.keys(stats).some(function(key){ return ids.indexOf(key.split("|")[0]) !== -1; }); }
+
   /* What the home page should show. */
   function expectHome(s){
     var ps = s.plansList();
@@ -665,10 +669,14 @@
       }
       /* The notice, per sequence: "New list: …" the first load after moving on; "New: Cards for …" the first load
          that shows a way of the same list it had not shown before (the note remembers every way it has shown for
-         this list, so one that hid and came back is not said twice); nothing on the first load ever. */
+         this list, so one that hid and came back is not said twice); nothing on the first load ever. With no note
+         for this plan, "New list: …" when the mark says they moved onto it and nothing on it is answered yet. */
       var prev = s.seen[k], same = !!prev && prev.setAt === p.setAt;
       var seen = same && prev.index === pos.index && prev.open ? prev.open : null;
-      if(!pos.finished && same && prev.index < pos.index){ if(open.length) lines.push({ k: k, line: "New list: " + titleOf(open[0]) + "." }); }
+      var m = markAfterLoad(s, k);
+      var moved = same ? prev.index < pos.index
+                       : !pos.finished && !!m.moved && m.at === pos.index && !answeredAny(s.stats, p.steps[pos.index].ids);
+      if(!pos.finished && moved){ if(open.length) lines.push({ k: k, line: "New list: " + titleOf(open[0]) + "." }); }
       else if(!pos.finished && seen){
         var fresh = open.filter(function(id){ return seen.indexOf(id) === -1; });
         if(fresh.length) lines.push({ k: k, line: openedLine(fresh) });
@@ -1058,6 +1066,12 @@
      OBSERVING: the student's home page, the dashboard, the preview
      ════════════════════════════════════════════════════════════════════ */
   async function loadHome(c, s){
+    // Now and then the computer has no note of the last visit: signed out in between (that clears it), or another one.
+    if(c.n.homeLoads % 3 === 2){
+      localStorage.removeItem("ei.plan.seen:" + s.uid); localStorage.removeItem("ei.plan.seen2:" + s.uid);
+      s.seen = [null, null];
+      c.log("student " + s.letter + "'s computer has no note of the last visit");
+    }
     await navigate(s.frame, "/index.html");
     c.n.homeLoads++;
     var ok = await until(function(){ return homeReady(s.frame); }, 30000);

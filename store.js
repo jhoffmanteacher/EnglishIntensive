@@ -932,13 +932,16 @@ window.EIStore = (function(){
 
        `sequences` has one entry per sequence they have, Red Words first;
        `which` is 0 for Red Words, 1 for Other lists. Ids the library no
-       longer has are left out. */
+       longer has are left out. Each entry also has `movedAt` (when the
+       student's mark says they moved onto this list by finishing one, else 0)
+       and `untried` (nothing on this list has been answered yet). */
     plan: function(){
       if(!pos) return null;
       var alive = function(id){ return WordLists.exists(id); };
       var seqsOut = pos.positions.map(function(p){
         var n = Math.min(p.state.index, p.plan.steps.length), fin = 0, i;
         for(i=0;i<n;i++) if(p.plan.steps[i].ids.some(alive)) fin++;
+        var mark = seqs[p.which];
         return {
           which: p.which,
           setAt: p.plan.setAt,
@@ -946,7 +949,9 @@ window.EIStore = (function(){
           finished: p.state.finished, hold: p.state.hold,
           current: p.current.filter(alive),
           finishedIds: p.finishedIds.filter(alive),
-          finishedCount: fin
+          finishedCount: fin,
+          movedAt: mark && mark.of === p.plan.setAt && mark.at === p.state.index ? mark.when : 0,
+          untried: !p.step.some(function(id){ return Object.keys(Adaptive.statsForList(stats, id)).length > 0; })
         };
       });
       return {

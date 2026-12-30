@@ -5911,7 +5911,50 @@
       eq("a teacher's preview says nothing about a new list", N(pl(2, false, ["red-3-say"], 99), { id: "u" }), "");
       eq("…but still says everything is finished", N(pl(3, true, [], 99), { id: "u" }), "You finished all your lists. Ask your teacher what comes next.");
       try{ localStorage.removeItem(KEY); }catch(e){}
+
+      // No note here (signed out at the bell, another Chromebook): the student's mark says they moved.
+      var KF = "ei.plan.seen:notice-fresh", DAYMS = 86400000, NOW = Date.now();
+      function fresh(movedAt, untried, setAt){
+        try{ localStorage.removeItem(KF); }catch(e){}
+        return mv(movedAt, untried, setAt);
+      }
+      function mv(movedAt, untried, setAt){
+        var p = pl(1, false, ["red-2-say"], setAt, "notice-fresh");
+        p.sequences[0].movedAt = movedAt; p.sequences[0].untried = untried;
+        return p;
+      }
+      eq("with no note here, a list they moved to by finishing one is still named", N(fresh(NOW - DAYMS, true), null), "New list: Red Words · List 2.");
+      eq("…once on this computer", N(mv(NOW - DAYMS, true), null), "");
+      eq("a landing says nothing", N(fresh(0, true), null), "");
+      eq("nor a move more than 14 days old", N(fresh(NOW - 15 * DAYMS, true), null), "");
+      eq("…13 days is still news", N(fresh(NOW - 13 * DAYMS, true), null), "New list: Red Words · List 2.");
+      eq("nor a list they have already started", N(fresh(NOW - DAYMS, false), null), "");
+      eq("a preview still says nothing", N(fresh(NOW - DAYMS, true), { id: "u" }), "");
+      try{ localStorage.setItem(KF, JSON.stringify({ setAt: 1, index: 1, open: ["red-2-say"] })); }catch(e){}
+      eq("a note from an older save of the plan is no note", N(mv(NOW - DAYMS, true, 2), null), "New list: Red Words · List 2.");
+      try{ localStorage.removeItem(KF); }catch(e){}
     });
+
+    /* ---- …from the store's own mark, through plan() ---- */
+    guard("a move with no note on this computer, end to end", function(){
+      var ST = window.EIStore, I = ST._internals, N = window.EIPractice._internals.planNotice, K = window.EIPractice._internals.seenKey;
+      var P3 = { steps: [{ ids: ["red-1-say"] }, { ids: ["red-2-say", "red-2-cards"] }], bar: 0.9, at: 0, hold: false, setAt: 778 };
+      function load(stats, seq){
+        I._feed({ uid: "moved-kid", assignment: { plan: P3 }, stats: stats, seq: seq }); I.settle();
+        try{ localStorage.removeItem(K("moved-kid", 0)); }catch(e){}   // signed out since
+        return N(ST.plan(), null);
+      }
+      var done = solid("red-1-say", 18);
+      eq("the move is marked with its time and the line is said", load(done, { at: 0, of: 778, when: 0 }), "New list: Red Words · List 2.");
+      eq("…plan() carries when, and that nothing on it is answered yet",
+         (ST.plan().sequences[0].movedAt > 0) + "/" + ST.plan().sequences[0].untried, "true/true");
+      eq("…still said at the next sign-in", load(done, I.seq()), "New list: Red Words · List 2.");
+      eq("…until something on the new list is answered, in any of its ways",
+         load(merge(done, { "red-2-cards|x": { n: 1 } }), { at: 1, of: 778, when: Date.now() - 1000 }), "");
+      eq("a student who lands on it (no mark before) is told nothing", load(done, null), "");
+      eq("…and movedAt is 0 for them", ST.plan().sequences[0].movedAt, 0);
+      try{ localStorage.removeItem(K("moved-kid", 0)); }catch(e){}
+    }, function(){ window.EIStore._internals._feed({}); });
 
     /* ---- Back can restore a page from memory without running it ---- */
     guard("a page restored by Back", function(){

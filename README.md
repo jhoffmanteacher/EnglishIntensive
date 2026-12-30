@@ -1660,7 +1660,9 @@ student:
   each current list, *Lists you finished (N)* and the notice (*New list*,
   *New: Cards for …*); the dashboard's Now and Finished rows name the home page's tiles;
   Give's warning says what the key counts; and what was stored in `plan` and
-  `plan2` is the plan the key expects.
+  `plan2` is the plan the key expects. Every third home page load has had its
+  notes removed first (a sign-out, another Chromebook), so *New list* is also
+  read from the mark alone.
 - **S2 only theirs** — the home page never shows a later list, a way of the
   current list not open yet, one never given, or one taken out (unless the
   other sequence holds it).
@@ -3783,12 +3785,20 @@ beside one still going says nothing, and the list still going is simply there.
 finishedCount, finished, sequences: [...] }`: the first five across both
 (`finished` only when all are; `current` is the open ways of each current
 list), and one entry per sequence with its `which` (0 Red Words, 1 Other
-lists), `setAt`, `index`, `count`, `finished`, `hold`, `current`, `finishedIds`
-and `finishedCount`. The notes behind *"New list"* and *"New: …"* are kept per
+lists), `setAt`, `index`, `count`, `finished`, `hold`, `current`, `finishedIds`,
+`finishedCount`, `movedAt` (when the student's mark says they moved onto this
+list by finishing one, else 0) and `untried` (nothing on this list answered
+yet). The notes behind *"New list"* and *"New: …"* are kept per
 sequence (`ei.plan.seen:<uid>` for Red Words, `ei.plan.seen2:<uid>` for Other
 lists) as `{ setAt, index, open }`: `open` is every way the page has shown on
 that list, so a way that was shown, hid again and came back is not announced
 twice. A teacher previewing reads and writes neither.
+
+The note is often not there: signing out removes it (a shared Chromebook), and
+another Chromebook never had it. So with no note for this plan, the home page
+still says *"New list: …"* when `movedAt` is within the last 14 days and the
+list is `untried`. A landing has no time and says nothing. *"New: …"* needs the
+note.
 
 **What is stored.** Each in its own fixed field of `assignments/{uid}` — or of
 `roster/{email}` for a student who has not signed in — next to `lists`:

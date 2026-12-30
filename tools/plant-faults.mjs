@@ -12,7 +12,7 @@
 
    The emulator faults need the emulators (GitHub runs them); the sequence
    loop's need only a Chrome (--only=played-way-closes,ways-out-of-order,solid-never-forgives,
-   removed-words-count,hard-words-uncapped runs them anywhere). --list only checks that every `find` still occurs once and
+   removed-words-count,hard-words-uncapped,first-finish-not-news,new-list-needs-the-note runs them anywhere). --list only checks that every `find` still occurs once and
    runs nothing.
    Exit 1 if anything got through or is stale, or a loop fails unplanted. */
 import fs from "node:fs";
@@ -173,6 +173,9 @@ const FAULTS = [
   { id: "first-finish-not-news", expect: "S4", file: "store.js", run: seq,
     find: "if(known && p.state.index <= stored) return;", replace: "if(p.state.index <= stored) return;",
     why: "no mark until a student moves, so the first list they finish looks like where they were put and is never news" },
+  { id: "new-list-needs-the-note", expect: "S1", file: "practice.js", run: seq,
+    find: ": sq.movedAt > 0 && Date.now() - sq.movedAt < NEWS_MS && !!sq.untried;", replace: ": false;",
+    why: "a student who signed out before going Home meets a new list with no word about it" },
   { id: "ways-out-of-order", expect: "teaching order", file: "word-lists.js", run: seq,
     find: "    var list = Array.isArray(ids) ? ids.slice() : [];\n    return list.map(", replace: "    var list = Array.isArray(ids) ? ids.slice() : [];\n    return list; list.map(",
     why: "the dashboard writes a step's ways in the order they were ticked, not the order the student should meet them" },

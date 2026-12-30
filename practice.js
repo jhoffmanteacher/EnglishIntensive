@@ -406,6 +406,13 @@ window.EIPractice = (function(){
      sequence starts it afresh, and the first ever load announces nothing).
      A teacher previewing a student reads nothing and writes nothing.
 
+     The note is often not there: signing out clears it (a shared
+     Chromebook), and another Chromebook never had it. With no note for this
+     plan here, "New list" is still said when the student's own mark says they
+     moved onto it by finishing a list in the last 14 days and nothing on it
+     has been answered yet (EIStore.plan()'s movedAt and untried). A landing
+     (movedAt 0) says nothing. "New: …" needs the note.
+
      A student with two sequences hears about each on its own: a sentence
      per sequence that moved ("New list: Red Words · List 3. New list: oi /
      oy."), and "You finished all your lists" only when BOTH are finished —
@@ -422,6 +429,7 @@ window.EIPractice = (function(){
      was played) and came back is not announced twice. Arriving on a new list
      says only "New list: …". */
   var FINISHED_ALL = "You finished all your lists. Ask your teacher what comes next.";
+  var NEWS_MS = 14 * 86400000;   // how long a move is still news with no note here
   function seenKey(uid, k){ return (k ? "ei.plan.seen2:" : "ei.plan.seen:") + uid; }
   // "Cards", "Cards and Say it", "Match it, Cards and Say it".
   function andList(words){
@@ -441,7 +449,9 @@ window.EIPractice = (function(){
       var same = !!prev && prev.setAt === sq.setAt;
       var seen = same && prev.index === sq.index && Array.isArray(prev.open) ? prev.open : null;
       var going = !pl.finished && !sq.finished;
-      if(going && same && prev.index < sq.index){
+      var moved = same ? prev.index < sq.index
+                       : sq.movedAt > 0 && Date.now() - sq.movedAt < NEWS_MS && !!sq.untried;
+      if(going && moved){
         var first = WordLists.byId(sq.current[0]);
         if(first) lines.push("New list: " + first.listTitle + ".");
       } else if(going && seen){
