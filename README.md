@@ -1237,7 +1237,8 @@ on for them, so the answer went past whether they had looked or not.
 - **Cards:** after **Not yet** a **Next** button takes the place of the
   rating buttons (`waitForNext()`), so they can say the word again with it
   in front of them. Click, Space or Enter. The speed round still moves on by
-  itself, because that round is about pace, and Split it is unchanged.
+  itself, because that round is about pace, and Split it has its own wait
+  (*Split it*, below).
 
 It is practice only, the same rule as Say it's *Saying it back*: the miss
 was reported when the word was revealed (or rated), and nothing afterwards
@@ -2668,6 +2669,17 @@ A variant inside the flash-card engine — same deck, same scoring, same
 screens — where the word shows with a clickable gap between every pair of
 letters. The student marks where it comes apart and presses Enter. Their
 extra splits go red where they put them; the ones they missed slide in gold.
+
+A right split turns the card at once. A wrong one does not: the front stays
+up for 2 s (`SPLIT_HOLD_MS`) with those marks, a red edge and "The gold lines
+show the split.", and only then turns over and reads the syllables. It used to
+turn in the same instant, so the marks were on a face nobody could see. The
+miss is scored and reported at the check, not at the turn, so leaving during
+the wait loses nothing. Enter, Space or a click on the card turns it sooner,
+but not within half a second of the check (`NEXT_GUARD_MS`, so a double press
+can't). For half a second after the turn Enter and Space don't move on either:
+a press meant to turn the card can land just after it turned by itself. Skip,
+End practice and leaving the page all drop the pending turn.
 
 The answer key is the list itself: the entry's own syllable dots. Splits are
 compared as **sets of positions**, which is what lets a one-syllable word
