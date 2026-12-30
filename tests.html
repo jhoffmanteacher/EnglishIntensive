@@ -2107,6 +2107,20 @@
       eq("an email column with other addresses is not an ID column",
          P("Email,Name\nana@gmail.com,Ana Ruiz").rows.length, 0);
 
+      var only = P("102345@seq.org\n102346@SEQ.org");
+      eq("addresses alone, with no header, give the IDs", ids(only) + " " + only.errors.length, "102345,102346 0");
+      eq("…one address too", ids(P("102345@seq.org")), "102345");
+      var staff = P("Email,Name\n102345@seq.org,Ana Ruiz\njsmith@seq.org,Mr Smith\n102346@seq.org,Sam Lee");
+      eq("a teacher's address skips that row and no other",
+         ids(staff) + "|" + staff.errors.map(function(e){ return e.line + " " + e.message; }).join(";"),
+         "102345,102346|3 Not a student address: jsmith@seq.org");
+      var bare = P("teacher@seq.org,Mr Smith\n102345@seq.org,Ana Ruiz\n102346@seq.org,Sam Lee");
+      eq("…with no header too, even as the first line, and even one called teacher@",
+         ids(bare) + "|" + bare.errors.length + "|" + bare.hadHeader, "102345,102346|1|false");
+      eq("…an address beats a column of row numbers",
+         ids(P("1001,102345@seq.org\n1002,102346@seq.org")), "102345,102346");
+      eq("…but a column of staff addresses is not an ID column", P("jsmith@seq.org\nbdoe@seq.org").rows.length, 0);
+
       // The safety rules.
       var f = P("Locker,Pupil Number,Name\n2345,102345,Ana Ruiz\n2346,102346,Sam Lee");
       eq("two ID-shaped columns: the one whose header sounds like an ID wins", ids(f), "102345,102346");

@@ -2077,7 +2077,10 @@ window.GameCore = (function(){
     var width = 0;
     rows.forEach(function(r){ if(r.length > width) width = r.length; });
     var out = {}, c, i, vals;
+    // An address says whose it is, so it is taken before any column of digits.
+    for(c=0;c<width && !has(out, "id");c++) if(isAddressColumn(bodyValues(rows, c))) out.id = c;
     for(c=0;c<width;c++){
+      if(c === out.id) continue;
       vals = [];
       for(i=0;i<rows.length;i++) if(!rows[i].bad && rows[i][c]) vals.push(rows[i][c]);
       if(!vals.length) continue;
@@ -2228,6 +2231,13 @@ window.GameCore = (function(){
   var FIRST_WORD = hdrWords("first|given|forename");
   var PERIOD_HINT = hdrWords("hour|per|period|pd|prd");
   var SEQ_EMAIL = /^\d+@seq\.org$/i;
+  var ANY_SEQ = /^[^@\s]+@seq\.org$/i;
+  /* A column of school addresses: every value one, at least half of them
+     <ID>@seq.org. The others are a teacher's, and are left out one by one. */
+  function isAddressColumn(vals){
+    return vals.length > 0 && vals.every(function(v){ return ANY_SEQ.test(v); }) &&
+      vals.filter(function(v){ return SEQ_EMAIL.test(v); }).length * 2 >= vals.length;
+  }
 
   function bodyValues(body, c){
     var vals = [];
@@ -2254,7 +2264,7 @@ window.GameCore = (function(){
       if(h && (ID_EXCLUDED.test(h) || /^(no|num)$/.test(h))) continue;
       vals = bodyValues(body, c);
       if(!vals.length) continue;
-      email = vals.every(function(v){ return SEQ_EMAIL.test(v); });
+      email = isAddressColumn(vals);
       if(!email && !vals.every(function(v){ return /^\d{4,}$/.test(stripHash(v)); })) continue;
       ids = vals.map(function(v){ return email ? v.replace(/@seq\.org$/i, "") : stripHash(v); });
       seen = {};
@@ -2296,7 +2306,7 @@ window.GameCore = (function(){
     var cands = idCandidates(head, body, {});
     if(cands.some(function(c){
       var t = String(head[c.col] == null ? "" : head[c.col]).trim();
-      return t && /[A-Za-z]/.test(t) && !/\d/.test(t);
+      return t && /[A-Za-z]/.test(t) && !/\d/.test(t) && !ANY_SEQ.test(t);
     })) return true;
     function digits(c){ return /^\d+$/.test(stripHash(c)); }
     if(body.length < 2 || head.some(digits)) return false;
@@ -2418,7 +2428,7 @@ window.GameCore = (function(){
   }
   // The header again (page 2), or a title / footer line, with no ID in it.
   function isNoiseRow(r, head){
-    if(r.bad || hasIdShape(r)) return false;
+    if(r.bad || hasIdShape(r) || ANY_SEQ.test(firstCell(r))) return false;
     if(head){
       var a = r.map(normHeader).filter(Boolean).join("|"), b = head.map(normHeader).filter(Boolean).join("|");
       if(a && a === b) return true;
@@ -2491,6 +2501,7 @@ window.GameCore = (function(){
       body = rows.filter(function(r){ return !isNoiseRow(r, null); });
       cols = guessColumns(body);
       Object.keys(cols).forEach(function(k){ out.guessed[k] = "column " + (cols[k] + 1); });
+      idEmail = has(cols, "id") && body.some(function(r){ return ANY_SEQ.test(cellAt(r, cols, "id")); });
     }
     out.columns = cols;
 
@@ -2541,6 +2552,10 @@ window.GameCore = (function(){
         r = fixed;
       }
       var id = stripHash(cellAt(r, cols, "id")).replace(/\s+/g, "");
+      if(idEmail && ANY_SEQ.test(id) && !SEQ_EMAIL.test(id)){
+        out.errors.push({ line: line, name: clip(cellAt(r, cols, "name")), message: "Not a student address: " + clip(id) });
+        return;
+      }
       if(idEmail) id = id.replace(/@seq\.org$/i, "");
       var name = stripLead(cellAt(r, cols, "name"));
       if(!name && (has(cols, "last") || has(cols, "first"))){
