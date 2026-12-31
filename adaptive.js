@@ -1097,12 +1097,13 @@ window.Adaptive = (function(){
       /* Inside a sequence the ways of a list open one at a time in the site's
          order, so "try Say It" or "Match it first" is advice the teacher
          cannot take: the plain line only. */
+      // And never advice to add what they already have on these words.
+      var lacks = function(id){ return !lists.some(function(x){ return x.id === id; }); };
       if(!info.plan && l.hasSay && l.sayId){
-        return { rule: "stuck", listId: l.id, addId: l.sayId,
+        if(lacks(l.sayId)) return { rule: "stuck", listId: l.id, addId: l.sayId,
           text: "Stuck on " + l.title + " — " + Math.round(l.share * 100) +
                 "% solid after " + l.attempts + " answers. Try Say It on the same words." };
-      }
-      if(!info.plan && l.hasMatch && l.matchId){
+      } else if(!info.plan && l.hasMatch && l.matchId && lacks(l.matchId)){
         return { rule: "stuck", listId: l.id, addId: l.matchId,
           text: "Stuck on " + l.title + " — " + Math.round(l.share * 100) +
                 "% solid after " + l.attempts + " answers. Match it first might be kinder." };

@@ -1988,8 +1988,13 @@ window.GameCore = (function(){
     return rows;
   }
 
+  // "LastName", "StudentID" and "student.lastName" are two words run
+  // together, so they are split before the letters are lower-cased.
   function normHeader(s){
-    return String(s || "").toLowerCase()
+    return String(s || "")
+      .replace(/([a-z])([A-Z])/g, "$1 $2")
+      .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
+      .toLowerCase()
       .replace(/([a-z0-9])\s*#/g, "$1 number ")
       .replace(/[_.:]/g, " ")
       .replace(/\s+/g, " ").trim()
@@ -1999,8 +2004,8 @@ window.GameCore = (function(){
 
   /* Which column is which. Header cells are walked left to right and the
      first one that names a column it hasn't found yet claims it, so a file
-     with both "Student ID" and "Number" uses the one that comes first
-     rather than whichever the alias list happens to mention first. */
+     with two columns of one kind uses the one that comes first rather than
+     whichever the alias list happens to mention first. */
   /* Aliases that name the period only when nothing better turns up. An
      SIS export with "Student ID,Name,Class,Period" has Class holding
      "English 9 Intensive", and a first-match-wins scan claimed it as the
@@ -2008,27 +2013,31 @@ window.GameCore = (function(){
      with a preview that looked entirely plausible. A weak claim is held
      until the whole header row has been read, so a strong alias later in
      the row can take the column off it. */
-  /* The same holds for the ID: "Number" or "District ID" is the ID only
-     when nothing called Student ID (or the like) is in the row. */
+  /* The same holds for the ID, in three steps: "Number" or "District ID"
+     is the ID only when nothing better is in the row, and a bare "ID" or
+     "Stu#" gives way to Student ID, Student Number, Perm ID and the like. */
   var WEAK_HEADERS = {
     period: { section:1, "class":1, block:1 },
     id: { number:1, "district id":1, "district id number":1 }
   };
   function isWeak(k, h){ return !!(WEAK_HEADERS[k] && WEAK_HEADERS[k][h]); }
+  var BARE_ID = { id:1, "stu number":1, "id number":1 };
+  // How sure a header is that it names this column: 0, 1 or 2 (surest).
+  function headerRank(k, h){ return isWeak(k, h) ? 0 : (k === "id" && has(BARE_ID, h)) ? 1 : 2; }
 
   function mapColumns(header){
-    var out = {}, weak = {}, i, k, h, w;
+    var out = {}, rank = {}, i, k, h, r;
     for(i=0;i<header.length;i++){
       h = normHeader(header[i]);
       for(k in ROSTER_HEADERS){
         if(!has(ROSTER_HEADERS, k)) continue;
         if(ROSTER_HEADERS[k].indexOf(h) === -1) continue;
-        w = isWeak(k, h);
-        // Take the column if the field is free, or if it is only held by
-        // a weak alias and this header is a strong one. Otherwise fall
-        // through to the next field, as a first-match scan always did.
-        if(has(out, k) && !(weak[k] && !w)) continue;
-        out[k] = i; weak[k] = w;
+        r = headerRank(k, h);
+        // Take the column if the field is free, or if this header is surer
+        // than the one holding it. Otherwise fall through to the next
+        // field, as a first-match scan always did.
+        if(has(out, k) && !(r > rank[k])) continue;
+        out[k] = i; rank[k] = r;
         break;
       }
     }
@@ -2068,7 +2077,10 @@ window.GameCore = (function(){
     var width = 0;
     rows.forEach(function(r){ if(r.length > width) width = r.length; });
     var out = {}, c, i, vals;
+    // An address says whose it is, so it is taken before any column of digits.
+    for(c=0;c<width && !has(out, "id");c++) if(isAddressColumn(bodyValues(rows, c))) out.id = c;
     for(c=0;c<width;c++){
+      if(c === out.id) continue;
       vals = [];
       for(i=0;i<rows.length;i++) if(!rows[i].bad && rows[i][c]) vals.push(rows[i][c]);
       if(!vals.length) continue;
@@ -2212,12 +2224,20 @@ window.GameCore = (function(){
   var NAME_EXCLUDED = hdrWords("state|school|phone|tel|telephone|zip|zipcode|grade|gr|birth\\w*|dob|date|year|room|teacher|" +
     "course|class|section|gender|sex|email|mail|counselor|counsellor|advisor|adviser|ell|status|program|ethnicity|race|" +
     "language|iep|homeroom|house|address|city|parent|guardian|contact|notes?|comments?|subject|dept|department|level|" +
+    "user|login|district|middle|site|" +
     "cohort|track|team|lunch|bus|locker|id|ids|perm|number|period|per|pd|hour|block");
   var NAME_HINT = hdrWords("name|learner|pupil|student");
   var LAST_WORD = hdrWords("last|surname|family");
   var FIRST_WORD = hdrWords("first|given|forename");
   var PERIOD_HINT = hdrWords("hour|per|period|pd|prd");
   var SEQ_EMAIL = /^\d+@seq\.org$/i;
+  var ANY_SEQ = /^[^@\s]+@seq\.org$/i;
+  /* A column of school addresses: every value one, at least half of them
+     <ID>@seq.org. The others are a teacher's, and are left out one by one. */
+  function isAddressColumn(vals){
+    return vals.length > 0 && vals.every(function(v){ return ANY_SEQ.test(v); }) &&
+      vals.filter(function(v){ return SEQ_EMAIL.test(v); }).length * 2 >= vals.length;
+  }
 
   function bodyValues(body, c){
     var vals = [];
@@ -2244,7 +2264,7 @@ window.GameCore = (function(){
       if(h && (ID_EXCLUDED.test(h) || /^(no|num)$/.test(h))) continue;
       vals = bodyValues(body, c);
       if(!vals.length) continue;
-      email = vals.every(function(v){ return SEQ_EMAIL.test(v); });
+      email = isAddressColumn(vals);
       if(!email && !vals.every(function(v){ return /^\d{4,}$/.test(stripHash(v)); })) continue;
       ids = vals.map(function(v){ return email ? v.replace(/@seq\.org$/i, "") : stripHash(v); });
       seen = {};
@@ -2286,7 +2306,7 @@ window.GameCore = (function(){
     var cands = idCandidates(head, body, {});
     if(cands.some(function(c){
       var t = String(head[c.col] == null ? "" : head[c.col]).trim();
-      return t && /[A-Za-z]/.test(t) && !/\d/.test(t);
+      return t && /[A-Za-z]/.test(t) && !/\d/.test(t) && !ANY_SEQ.test(t);
     })) return true;
     function digits(c){ return /^\d+$/.test(stripHash(c)); }
     if(body.length < 2 || head.some(digits)) return false;
@@ -2357,6 +2377,27 @@ window.GameCore = (function(){
     return info;
   }
 
+  /* Other columns headed as an ID whose digits are not the ones in the
+     column taken. A file with two of these holds two different numbers,
+     and only one of them signs a student in. */
+  function otherIdColumns(head, body, col){
+    var out = [], i;
+    function digits(r, c){
+      var v = stripHash(r[c]).replace(/\s+/g, "").replace(/@seq\.org$/i, "");
+      return /^\d+$/.test(v) ? v : "";
+    }
+    for(i=0;i<head.length;i++){
+      var h = normHeader(head[i]);
+      if(i === col || ROSTER_HEADERS.id.indexOf(h) === -1) continue;
+      if(body.some(function(r){
+        if(r.bad) return false;
+        var a = digits(r, col), b = digits(r, i);
+        return a && b && a !== b;
+      })) out.push({ col: i, rank: headerRank("id", h) });
+    }
+    return out;
+  }
+
   /* ---- title lines, repeated headers and footers ----
      A printed or exported roster is not only a table: "Class Roster",
      "Teacher: Smith", "Period 3" and a school name sit above the header,
@@ -2387,7 +2428,7 @@ window.GameCore = (function(){
   }
   // The header again (page 2), or a title / footer line, with no ID in it.
   function isNoiseRow(r, head){
-    if(r.bad || hasIdShape(r)) return false;
+    if(r.bad || hasIdShape(r) || ANY_SEQ.test(firstCell(r))) return false;
     if(head){
       var a = r.map(normHeader).filter(Boolean).join("|"), b = head.map(normHeader).filter(Boolean).join("|");
       if(a && a === b) return true;
@@ -2420,6 +2461,8 @@ window.GameCore = (function(){
   }
 
   /* parseRoster(text) -> { rows, errors, columns, hadHeader, guessed }
+     `idFrom` and `idNot` are set when two ID columns disagreed: the header
+     taken, and the ones passed over.
      `guessed` says which of id / name / period came from what was in the
      column rather than from its header: { id: "Pupil Number" }, or
      { id: "column 1" } when there was no header row. With no header row a
@@ -2458,8 +2501,27 @@ window.GameCore = (function(){
       body = rows.filter(function(r){ return !isNoiseRow(r, null); });
       cols = guessColumns(body);
       Object.keys(cols).forEach(function(k){ out.guessed[k] = "column " + (cols[k] + 1); });
+      idEmail = has(cols, "id") && body.some(function(r){ return ANY_SEQ.test(cellAt(r, cols, "id")); });
     }
     out.columns = cols;
+
+    if(out.hadHeader && has(cols, "id") && !has(out.guessed, "id")){
+      var named = function(c){ return "“" + String(head[c]).trim() + "”"; };
+      // Rows as they will be read: a comma name shifts the cells after it.
+      var read = delim !== "," ? body : body.map(function(r){ return r.bad ? r : joinSplitName(r, head, cols); }).filter(Boolean);
+      var others = otherIdColumns(head, read, cols.id);
+      var equals = others.filter(function(o){ return o.rank === 2; });
+      if(equals.length && headerRank("id", normHeader(head[cols.id])) === 2){
+        out.errors.push({ line: head.line, message: "More than one column could be the student ID: " +
+          [cols.id].concat(equals.map(function(o){ return o.col; })).map(named).join(" and ") +
+          ". Delete the wrong one and import again." });
+        return out;
+      }
+      if(others.length){
+        out.idFrom = String(head[cols.id]).trim();
+        out.idNot = others.map(function(o){ return String(head[o.col]).trim(); });
+      }
+    }
 
     if(!has(cols, "id") && !(has(cols, "last") || has(cols, "name"))){
       out.errors.push({ line: 1, message: "Couldn't find an ID column or a name column. Check the header row." });
@@ -2490,6 +2552,10 @@ window.GameCore = (function(){
         r = fixed;
       }
       var id = stripHash(cellAt(r, cols, "id")).replace(/\s+/g, "");
+      if(idEmail && ANY_SEQ.test(id) && !SEQ_EMAIL.test(id)){
+        out.errors.push({ line: line, name: clip(cellAt(r, cols, "name")), message: "Not a student address: " + clip(id) });
+        return;
+      }
       if(idEmail) id = id.replace(/@seq\.org$/i, "");
       var name = stripLead(cellAt(r, cols, "name"));
       if(!name && (has(cols, "last") || has(cols, "first"))){
