@@ -71,27 +71,33 @@
      Audio element. This page is in tools/, out of audio/'s reach, and a
      headless page can't be trusted to play, so the element is stood in for
      on every case: a clip "plays" for __clipMs (a number, or a function of
-     its name) and its name goes in __clips ("crab", "parts/tas"). The
-     synthesiser only notes what it is handed, in __synth: at the end of
-     every case it may hold word meanings and nothing else, and every name in
-     __clips must be a recording a manifest lists. */
+     its name) and its name goes in __clips ("crab", "parts/tas",
+     "meanings/a-small-lake"), its speed in __rate, and in __stopped if it is
+     cut off. The synthesiser only notes what it is handed, in __synth: at
+     the end of every case that must be empty, and every name in __clips must
+     be a recording a manifest lists. */
   function ClipAudio(src){
-    var a = this, t = null;
+    var a = this, t = null, name = "";
     a.src = src || ""; a.currentTime = 0; a.paused = true; a.onended = null; a.onerror = null;
     a.play = function(){
-      var m = /^audio\/(say|parts)\/(.*)\.mp3$/.exec(a.src);
-      var name = m ? (m[1] === "parts" ? "parts/" : "") + m[2] : a.src;
+      var m = /^audio\/(say|parts|meanings)\/(.*)\.mp3$/.exec(a.src);
+      name = m ? (m[1] === "say" ? "" : m[1] + "/") + m[2] : a.src;
       var ms = typeof window.__clipMs === "function" ? window.__clipMs(name) : window.__clipMs;
       clearTimeout(t);
       a.paused = false;
       window.__clips.push(name);
+      window.__rate = a.playbackRate;
       t = setTimeout(function(){ a.paused = true; if(a.onended) a.onended(); }, ms);
       return Promise.resolve();
     };
-    a.pause = function(){ clearTimeout(t); a.paused = true; };
+    a.pause = function(){
+      if(!a.paused) window.__stopped.push(name);
+      clearTimeout(t); a.paused = true;
+    };
   }
   function speechStandIn(){
     window.__clips = []; window.__synth = []; window.__clipMs = 10;
+    window.__stopped = []; window.__fetched = []; window.__rate = 0;
     window.Audio = ClipAudio;
     if(window.speechSynthesis){
       window.speechSynthesis.speak = function(u){
@@ -99,16 +105,19 @@
         setTimeout(function(){ if(u.onend) u.onend(); }, 10);
       };
     }
-    // Fetching ahead: out of reach from here, so nothing comes back.
+    // Fetching ahead: out of reach from here, so nothing comes back. What was
+    // asked for is kept, in __fetched.
     var realFetch = window.fetch.bind(window);
     window.fetch = function(url, o){
-      return /^audio\/(say|parts)\//.test(url) ? Promise.resolve({ ok: false }) : realFetch(url, o);
+      if(!/^audio\/(say|parts|meanings)\//.test(url)) return realFetch(url, o);
+      window.__fetched.push(url);
+      return Promise.resolve({ ok: false });
     };
   }
   // Every file a manifest lists, by the name __clips gives it.
   function recordedNames(){
     var names = {};
-    [["say", ""], ["parts", "parts/"]].forEach(function(d){
+    [["say", ""], ["parts", "parts/"], ["meanings", "meanings/"]].forEach(function(d){
       var x = new XMLHttpRequest();
       x.open("GET", "../audio/" + d[0] + "/manifest.json", false);
       x.send();
@@ -119,12 +128,28 @@
   }
   // What a case said wrongly, or "".
   function speechFault(recorded){
-    var meanings = {}, M = window.WORD_MEANINGS || {};
-    Object.keys(M).forEach(function(w){ meanings[M[w]] = true; });
-    var robot = window.__synth.filter(function(t){ return !meanings[t]; });
+    var robot = window.__synth;
     if(robot.length) return "the browser's voice was handed " + JSON.stringify(robot.slice(0, 3));
     var none = window.__clips.filter(function(n){ return !recorded[n] && !/^blob:/.test(n); });
     return none.length ? "asked for a recording that isn't listed: " + JSON.stringify(none.slice(0, 3)) : "";
+  }
+  /* The meaning line's button, on a started engine: the clip it plays is the
+     recording of that word's meaning (meanings.js), at full speed, and it was
+     asked for as the line went up. Returns the clip's name. A case that goes
+     on to leave the word sets __clipMs = meaningRunsOn first, so there is
+     still something to stop. */
+  function meaningRunsOn(name){ return name.indexOf("meanings/") === 0 ? 3000 : 10; }
+  function hearMeaning(q, click, word){
+    var text = window.WORD_MEANINGS[word];
+    must(!!text, "no meaning for " + word + ", so this checked nothing");
+    var clip = "meanings/" + window.GameCore.clipSlug(text);
+    must(window.__fetched.indexOf("audio/" + clip + ".mp3") !== -1, "the meaning of " + word + " wasn't fetched as it went up");
+    var n = window.__clips.length;
+    click(q("#uiMeaning .meanbtn"));
+    var played = window.__clips.slice(n).join(" ");
+    must(played === clip, "the meaning button of " + word + " played " + (played || "nothing") + ", not " + clip);
+    must(window.__rate === 1, "the meaning of " + word + " was played at " + window.__rate);
+    return clip;
   }
   function sayOne(list, word, steps){
     return { engine: "BlendGame", list: list, fake: true,
@@ -1006,8 +1031,19 @@
                       // Different ones: the same one at once is a double press.
                       q("#sbox0").value = "z";
                       click(q("#btnCheck"));
+                      window.__clipMs = meaningRunsOn;
                       q("#sbox0").value = "y";
                       click(q("#btnCheck"));
+                      // The meaning is up with the word. Its button plays it
+                      // and typing goes back to a box.
+                      var word = q("#uiWord").textContent;
+                      q("#uiMeaning .meanbtn").focus();
+                      var meant = hearMeaning(q, click, word);
+                      var now = document.activeElement;
+                      must(now && now.classList && now.classList.contains("sbox"),
+                        "the meaning button left the focus on " + (now && (now.id || now.tagName)));
+                      click(q("#btnSkip"));
+                      must(window.__stopped.indexOf(meant) !== -1, "the meaning talked on over the next word");
                     } },
     /* The shared spelling page's lists: one box, and the words arrive as
        library entries. A dotted entry must be checked, spoken and
@@ -1061,9 +1097,13 @@
                       if(q("#wordCard").className.indexOf("correct") === -1) throw new Error("aren’t (curly) was not accepted");
                     } },
     "cards":      { engine: "CardGame",    list: "red-1-cards", drive: function(q, click, wait){
+                      window.__clipMs = meaningRunsOn;
                       click(q("#btnStart"));
                       click(q("#btnFlip"));
+                      // The meaning's button, then a rating while it plays.
+                      var meant = hearMeaning(q, click, q("#uiWordBack").textContent);
                       click(q("#btnGot"));
+                      must(window.__stopped.indexOf(meant) !== -1, "rating the card didn't stop the meaning");
                       // "Not yet" holds the card: it stays red while it waits,
                       // and the next card starts clean.
                       return wait(1000).then(function(){
@@ -1426,9 +1466,25 @@
           try{ localStorage.removeItem("blendVoice"); }catch(e){}
         });
       } },
-    "match":      { engine: "MatchGame",   list: "oi-oy-1-match", drive: function(q, click){
+    "match":      { engine: "MatchGame",   list: "oi-oy-1-match", drive: function(q, click, wait){
+                      window.__clipMs = meaningRunsOn;
                       click(q("#btnStart"));
-                      click(q(".tile"));
+                      // The first clip is the word. Two other tiles, and the
+                      // meaning goes up beside the gold one.
+                      var said = window.__clips[0];
+                      var tiles = Array.prototype.slice.call(document.querySelectorAll(".tile"));
+                      var right = tiles.filter(function(b){ return window.GameCore.clipSlug(b.dataset.word) === said; })[0];
+                      must(!!right, "no tile for the word said: " + said);
+                      tiles.filter(function(b){ return b !== right; }).slice(0, 2).forEach(function(b){ click(b); });
+                      var meant = hearMeaning(q, click, right.dataset.word);
+                      // Past the half second the slow re-say was waiting out.
+                      return wait(700).then(function(){
+                        must(window.__clips[window.__clips.length - 1] === meant, "the slow re-say cut in on the meaning");
+                        click(right);
+                        return wait(1000);
+                      }).then(function(){
+                        must(window.__stopped.indexOf(meant) !== -1, "the meaning talked on over the next word");
+                      });
                     } },
     /* What the game actually says: the recordings of its word and of the
        directions. (A second sayParts that took plain strings once shadowed

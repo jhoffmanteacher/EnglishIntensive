@@ -391,12 +391,15 @@ def main():
                 sys.exit('neither a word nor a text: ' + ', '.join(map(repr, bad)))
             clips = {build.slug(m.get(w, w)): m.get(w, w) for w in args.what}
         else:
-            with open(os.path.join(args.dir, 'manifest.json')) as f:
-                listed = json.load(f)['clips']
+            with open(os.path.join(args.dir, 'manifest.json'), encoding='utf-8') as f:
+                listed = json.load(f)['texts']
             files = {f[:-4] for f in os.listdir(args.dir) if f.endswith('.mp3')}
             for what, names in (('no clip for', set(clips) - files), ('a clip no text uses', files - set(clips)),
-                                ('not in the manifest', set(clips) - set(listed)),
-                                ('in the manifest, with no clip', set(listed) - files)):
+                                ('not in the manifest', set(m.values()) - set(listed)),
+                                ('in the manifest, not in meanings.js', set(listed) - set(m.values())),
+                                ('in the manifest under another name',
+                                 {t for t, c in listed.items() if c['slug'] != build.slug(t)}),
+                                ('in the manifest, with no clip', {c['slug'] for c in listed.values()} - files)):
                 broken += ['%s: %s' % (what, s) for s in sorted(names)]
         paths = {s: os.path.join(args.dir, s + '.mp3') for s in clips}
         paths = {s: p for s, p in paths.items() if os.path.exists(p)}

@@ -2,8 +2,9 @@
 
 Build-time tool. The site never runs it; the clips it makes are committed.
 Voice: Kokoro (hexgrad/Kokoro-82M, Apache-2.0) `af_heart`, the voice of the
-phoneme and word clips. One clip for each text in `meanings.js`. Root
-`README.md`, "Word meanings", says what the site does with them.
+phoneme and word clips. One clip for each text in `meanings.js`, played by the
+speaker button beside a word's meaning. Root `README.md`, "Word meanings",
+says what the site does with them.
 
 | File | Job |
 |---|---|
@@ -40,6 +41,13 @@ python tools/kokoro-meanings/build.py pond "a big boat"    # just these: words o
 `--missing` makes the clips that are not there and removes the ones no text
 uses (a full build removes them too). Every run rewrites `manifest.json` from
 the clips present. `--out DIR`, `--voice NAME`, `--jobs N`.
+
+`manifest.json` has the shape of `audio/say/manifest.json`: `texts`, each text
+with the `slug` its file is named by, one to a line. The site does not read it
+(the speaker works the name out from the text). `tests.html` does: it fails on
+a meaning that isn't listed, and on a listed text that no word has.
+`tools/boot-check.sh` fails on a listed file that is missing or empty. So
+commit `audio/meanings/` with the change to `meanings.js`.
 
 ## How a clip is made
 

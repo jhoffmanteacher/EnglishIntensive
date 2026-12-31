@@ -12509,6 +12509,7 @@
       { words: ["cat","dog","pig","sun","bed","hat"], meanings: MEANS }, function(t){
       t.eq("face down: nothing to see", seen(t), "");
       t.eq("…and nothing to Tab to", takesFocus(t), false);
+      t.eq("its recording is fetched as the card is drawn", t.loaded.indexOf("audio/meanings/a-pet-that-purrs.mp3") !== -1, true);
       t.tick(600); t.said.length = 0;
       t.click("#btnFlip");
       t.eq("flipped: the meaning, with no label", seen(t), "a pet that purrs");
@@ -12517,7 +12518,7 @@
       hear(t);
       t.eq("its button reads it", t.said.join("|"), "cat|a pet that purrs");
       var meant = t.parts[t.parts.length - 1];
-      t.eq("…with the browser's voice, asking for no file: there is none yet", meant.synth + " [" + meant.src + "]", "true []");
+      t.eq("…from its recording, not the browser's voice", meant.synth + " " + meant.src, "false audio/meanings/a-pet-that-purrs.mp3");
       t.eq("…and neither flips nor rates", t.q("#flipCard").className + " " + t.log(), "flip flipped ");
       t.eq("the button takes the focus now", takesFocus(t), true);
       t.key("h");
@@ -12610,10 +12611,12 @@
       t.eq("none after the first miss", empty(t), "true|");
       wrong[1].click();
       t.eq("after the second miss, with the gold word", seen(t), "a pet that purrs");
+      t.eq("…and its recording is fetched with it", t.loaded.indexOf("audio/meanings/a-pet-that-purrs.mp3") !== -1, true);
       t.said.length = 0;
       hear(t);             // inside the half second before the slow re-say
       t.tick(600);
       t.eq("its button reads it, and the waiting re-say doesn't cut in", t.said.join("|"), "a pet that purrs");
+      t.eq("…from its recording", t.parts[t.parts.length - 1].src, "audio/meanings/a-pet-that-purrs.mp3");
       t.eq("…and nothing moves or is reported", t.text("#uiCount") + " " + t.log(), "1/7 cat-");
       tileOf("cat").click();
       t.tick(800);
@@ -12643,6 +12646,7 @@
       type(t, "zy");
       t.eq("after the second miss, with the word showing", seen(t), "a pet that purrs");
       t.eq("…directly under it", t.q("#uiWord").nextElementSibling.id, "uiMeaning");
+      t.eq("…and its recording is fetched with it", t.loaded.indexOf("audio/meanings/a-pet-that-purrs.mp3") !== -1, true);
       type(t, "cot");
       t.eq("it stays while they copy", seen(t) + " / " + t.text("#uiMsg"), "a pet that purrs / Not quite. Look at the word and type it.");
       t.said.length = 0;
@@ -12650,6 +12654,7 @@
       takesFocus(t);
       hear(t);
       t.eq("its button reads it", t.said.join("|"), "a pet that purrs");
+      t.eq("…from its recording", t.parts[t.parts.length - 1].src, "audio/meanings/a-pet-that-purrs.mp3");
       t.eq("…and typing goes on in the box, as it was", (document.activeElement === t.q("#uiInput")) + " " + t.q("#uiInput").value, "true c");
       type(t, "cat");
       t.tick(900);
@@ -13032,14 +13037,17 @@
     });
 
     /* ---- everything the site can say has a recording ----
-       A new or edited word, sentence, coach line, hint or direction with no
-       recording would quietly be read by the browser's own voice. The texts
-       come from tools/kokoro-say/texts.js (what collect.cjs records from)
-       and, for the directions, from every list's own start screen. */
+       A new or edited word, sentence, coach line, hint, direction or meaning
+       with no recording would quietly be read by the browser's own voice. The
+       texts come from tools/kokoro-say/texts.js (what collect.cjs records
+       from), for the directions from every list's own start screen, and for
+       the meanings from meanings.js. */
     window.__afterTests = window.__afterTests || [];
     window.__afterTests.push(function(){
       var RECORD = "record it: node tools/kokoro-say/collect.cjs, then python tools/kokoro-say/build.py --missing " +
                    "(tools/kokoro-say/README.md), and commit audio/ with the change";
+      var RECORD_MEANING = "record it: python tools/kokoro-meanings/build.py --missing " +
+                           "(tools/kokoro-meanings/README.md), and commit audio/ with the change";
       var W = window.WordLists, T = window.SpokenTexts;
       function get(url){
         return window.fetch(url).then(function(r){ if(!r.ok) throw new Error("no " + url); return r.text(); });
@@ -13048,9 +13056,11 @@
                       match: window.MatchGame, fluency: window.FluencyGame, blendit: window.BlendItGame };
       var sources = ["blend-game.js", "blend-it-game.js", "card-game.js", "fluency-game.js", "game-core.js",
                      "match-game.js", "spell-game.js"];
-      return Promise.all(["audio/say/manifest.json", "audio/parts/manifest.json"].concat(sources).map(get)).then(function(files){
-        var say = JSON.parse(files[0]).texts, parts = JSON.parse(files[1]).texts, src = {};
-        sources.forEach(function(f, i){ src[f] = files[i + 2]; });
+      var manifests = ["audio/say/manifest.json", "audio/parts/manifest.json", "audio/meanings/manifest.json"];
+      return Promise.all(manifests.concat(sources).map(get)).then(function(files){
+        var say = JSON.parse(files[0]).texts, parts = JSON.parse(files[1]).texts,
+            means = JSON.parse(files[2]).texts, src = {};
+        sources.forEach(function(f, i){ src[f] = files[i + manifests.length]; });
 
         var got = T.fromLists(), out = got.out;
         window.WORD_LISTS.forEach(function(l){
@@ -13078,9 +13088,20 @@
         eq("voice: the check looked at the lists' texts",
            out.word.length > 400 && out.sentence.length > 100 && out.directions.length > 60 && out.syllable.length > 40, true);
         eq("voice: the hint lines cover everything diagnose() says", got.stats.fuzzMissed.join(" | "), "");
-        // The player, the manifests and the build tool name a text's file the same way.
+        // The meanings are recorded by their own tool, from meanings.js.
+        var meant = Object.keys(window.WORD_MEANINGS).map(function(w){ return window.WORD_MEANINGS[w]; });
+        var unsaid = missing(meant, means), unused = Object.keys(means).filter(function(x){ return meant.indexOf(x) === -1; });
+        if(unsaid.length) console.error("FAIL voice: no recording for " + unsaid.length + " meaning(s): " +
+                                        unsaid.slice(0, 5).map(function(x){ return JSON.stringify(x); }).join(", ") + " — " + RECORD_MEANING);
+        eq("voice: every meaning in meanings.js has a recording (else " + RECORD_MEANING + ")",
+           meant.length > 400 && unsaid.slice(0, 8).join(" | "), "");
+        if(unused.length) console.error("FAIL voice: a recording for a text no meaning uses: " +
+                                        unused.slice(0, 5).map(function(x){ return JSON.stringify(x); }).join(", ") + " — " + RECORD_MEANING);
+        eq("voice: no recording for a text no meaning uses (else " + RECORD_MEANING + ")",
+           unused.slice(0, 8).join(" | "), "");
+        // The player, the manifests and the build tools name a text's file the same way.
         eq("voice: every manifest file name is the speaker's",
-           [say, parts].map(function(m){ return Object.keys(m).filter(function(x){ return m[x].slug !== C.clipSlug(x); }).join("|"); }).join(""), "");
+           [say, parts, means].map(function(m){ return Object.keys(m).filter(function(x){ return m[x].slug !== C.clipSlug(x); }).join("|"); }).join(""), "");
         var gone = [];
         Object.keys(T.SOURCE).forEach(function(f){
           T.SOURCE[f].forEach(function(n){ if(src[f].indexOf(n) === -1) gone.push(f + " no longer holds " + n); });
@@ -13605,18 +13626,23 @@
     var odd = drawn('<img src=x> & "of"', "of");
     eq("meaning line: the text is escaped", odd.querySelectorAll("img").length + " " + odd.querySelector(".meantext").textContent, '0 <img src=x> & "of"');
 
-    if(window.speechSynthesis){
-      var b = drawn("a cup of water", "of").querySelector("button");
-      eq("meaning line: an icon-only button that says what it does",
-         [b.type, b.getAttribute("aria-label"), b.textContent, !!b.querySelector("svg")].join("|"), "button|Hear what it means||true");
-      var was = Object.getOwnPropertyDescriptor(window, "speechSynthesis");
-      Object.defineProperty(window, "speechSynthesis", { configurable: true, value: undefined });
-      try{
-        eq("meaning line: no button where the browser can't talk", drawn("a cup of water", "of").querySelectorAll("button").length, 0);
-      }finally{
-        if(was) Object.defineProperty(window, "speechSynthesis", was);
-        else delete window.speechSynthesis;
-      }
+    var b = drawn("a cup of water", "of").querySelector("button");
+    eq("meaning line: an icon-only button that says what it does",
+       [b.type, b.getAttribute("aria-label"), b.textContent, !!b.querySelector("svg")].join("|"), "button|Hear what it means||true");
+    var was = Object.getOwnPropertyDescriptor(window, "speechSynthesis");
+    Object.defineProperty(window, "speechSynthesis", { configurable: true, value: undefined });
+    try{
+      eq("meaning line: the button needs no browser voice", drawn("a cup of water", "of").querySelectorAll("button").length, 1);
+    }finally{
+      if(was) Object.defineProperty(window, "speechSynthesis", was);
+      else delete window.speechSynthesis;
+    }
+    var RealAudio = window.Audio;
+    window.Audio = undefined;
+    try{
+      eq("meaning line: no button where nothing can play a file", drawn("a cup of water", "of").querySelectorAll("button").length, 0);
+    }finally{
+      window.Audio = RealAudio;
     }
 
     // practice.js hands the map to the engine, never for the made-up words.

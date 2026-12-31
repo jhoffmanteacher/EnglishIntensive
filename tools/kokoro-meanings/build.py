@@ -1,4 +1,5 @@
-# Builds audio/meanings/<slug>.mp3: every text in meanings.js, said by Kokoro.
+# Builds audio/meanings/<slug>.mp3: every text in meanings.js, said by Kokoro,
+# and audio/meanings/manifest.json, the list of them.
 # Build-time only; the clips are committed.
 #   python tools/kokoro-meanings/build.py              (every text, then the manifest)
 #   python tools/kokoro-meanings/build.py --missing    (only clips not there yet;
@@ -137,6 +138,18 @@ def clips(m):
             continue
         out[s] = text
     return out
+
+
+def write_manifest(out, texts):
+    """manifest.json as audio/say's is (tools/kokoro-say/collect.cjs): every
+    text that has its clip, sorted, one to a line. Returns how many."""
+    have = [(t, slug(t)) for t in sorted(set(texts))
+            if os.path.exists(os.path.join(out, slug(t) + '.mp3'))]
+    lines = [' %s: %s' % (json.dumps(t, ensure_ascii=False),
+                          json.dumps({'slug': s}, separators=(',', ':'))) for t, s in have]
+    with open(os.path.join(out, 'manifest.json'), 'w', encoding='utf-8') as f:
+        f.write('{"texts": {\n' + ',\n'.join(lines) + '\n}}\n')
+    return len(have)
 
 
 _g2p = None
@@ -280,12 +293,9 @@ def main():
             if f.endswith('.mp3') and f[:-4] not in all_clips:
                 os.remove(os.path.join(args.out, f))
                 removed.append(f)
-    have = [s for s in all_clips if os.path.exists(path(s))]
-    with open(os.path.join(args.out, 'manifest.json'), 'w') as f:
-        json.dump({'version': 1, 'format': 'mp3', 'clips': have}, f)
-        f.write('\n')
+    listed = write_manifest(args.out, m.values())
     print('built %d, removed %d, manifest %d of %d texts' %
-          (len(jobs) - len(failed), len(removed), len(have), len(all_clips)))
+          (len(jobs) - len(failed), len(removed), listed, len(set(m.values()))))
     for f in removed:
         print('  removed', f)
     if failed:

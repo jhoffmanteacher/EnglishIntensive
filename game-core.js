@@ -1050,17 +1050,17 @@ window.GameCore = (function(){
     return typeof meanings[word] === "string" ? meanings[word] : "";
   }
 
-  /* THE ONE PLACE TO CHANGE when the meaning recordings are on the site
-     (audio/meanings/<clipSlug(text)>.mp3): make meaningPart() give the part
-     that file as its `src`, with no `synth`, and make canReadMeaning() ask
-     speaker().can(). Until then a meaning is the one text the browser's voice
-     reads, and no file is asked for. */
-  function meaningPart(text){ return { text: text, synth: true }; }
-  function canReadMeaning(){ return !!window.speechSynthesis; }
+  /* THE ONE PLACE TO CHANGE what a meaning plays. It is the recording of its
+     text, audio/meanings/<clipSlug(text)>.mp3 (tools/kokoro-meanings makes
+     them; MEAN_DIR is beside SAY_DIR). As with any part, the browser's voice
+     reads the text only if that file won't play. So the button needs only
+     what the speaker needs to play a file. */
+  function meaningPart(text){ return { text: text, src: clipSrc(MEAN_DIR, text) }; }
+  function canReadMeaning(){ return speaker().can(); }
 
   /* The text, with the word in bold where the text holds it (an example,
      "a cup of water"), and the button that reads it. No button where nothing
-     could read it. */
+     could play it. */
   function meaningMarkup(text, word){
     var t = String(text), out = "", at = 0, m;
     var re = wordPattern(word, "gi");
@@ -1076,11 +1076,13 @@ window.GameCore = (function(){
   }
 
   // Fills an engine's meaning line for `word`, or empties and hides it when
-  // there is none. Returns whether there is one.
+  // there is none. Returns whether there is one. Its recording is fetched as
+  // the line goes up, so a press on the button plays at once.
   function showMeaning(el, meanings, word){
     var text = meaningOf(meanings, word);
     el.innerHTML = text ? meaningMarkup(text, word) : "";
     el.hidden = !text;
+    if(text && canReadMeaning()) speaker().preload(meaningPart(text));
     return !!text;
   }
 
@@ -1600,6 +1602,7 @@ window.GameCore = (function(){
      onend. */
   var SAY_DIR = "audio/say/";      // one recording for each text
   var PART_DIR = "audio/parts/";   // and one for each syllable, said as that syllable
+  var MEAN_DIR = "audio/meanings/";   // and one for what each word means (meaningPart)
   var CLIP_GAP_MS = 250;       // between a clip and the part beside it
   var WORD_GAP_MS = 400;       // after the last syllable of a split word, before the word
   var CLIP_START_MS = 4000;    // a file not playing by now is given up on
