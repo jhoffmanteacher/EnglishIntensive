@@ -1,0 +1,373 @@
+{
+ "parts/bin": {
+  "sha1": "8dfb89895140dc822872489783cece7f630b61df",
+  "text": "bin",
+  "flags": [
+   "whisper heard \"Ben.\""
+  ]
+ },
+ "parts/ed": {
+  "sha1": "73ac31e4b7edc7f07feb4fa7852dfe23254248fe",
+  "text": "ed",
+  "flags": [
+   "whisper heard \"id\""
+  ]
+ },
+ "parts/gos": {
+  "sha1": "aafd0c919a7ad73dc78c0bb45ef0ef3cb37781d3",
+  "text": "gos",
+  "flags": [
+   "whisper heard \"Goss.\""
+  ]
+ },
+ "parts/hec": {
+  "sha1": "5a942e6f2d9b390f904a40109c8d05965a68cdf5",
+  "text": "hec",
+  "flags": [
+   "whisper heard \"Hack.\""
+  ]
+ },
+ "parts/i": {
+  "sha1": "9607b3ccbd54474049eac1c61a8b7bf0f5ae5e5a",
+  "text": "i",
+  "flags": [
+   "whisper heard \"it.\""
+  ]
+ },
+ "parts/ic": {
+  "sha1": "6b3ad8b75f1bbfb990a1198738bf62863c18f6d8",
+  "text": "ic",
+  "flags": [
+   "whisper heard \"Ick.\""
+  ]
+ },
+ "parts/lic": {
+  "sha1": "1e9a5cfeb01ccc8a428a56ce8419b2da30680efe",
+  "text": "lic",
+  "flags": [
+   "whisper heard \"Lick.\""
+  ]
+ },
+ "parts/mas": {
+  "sha1": "7108e9ac0b5fdec0e904b216e6d2ab2e76beb693",
+  "text": "mas",
+  "flags": [
+   "whisper heard \"Mass.\""
+  ]
+ },
+ "parts/min": {
+  "sha1": "b86a702a3cd5ee953b32b83d51e4853c252e36f0",
+  "text": "min",
+  "flags": [
+   "whisper heard \"Men.\""
+  ]
+ },
+ "parts/muf": {
+  "sha1": "0649601db17d948b8817f18c7c4d1012af305fd1",
+  "text": "muf",
+  "flags": [
+   "whisper heard \"math.\""
+  ]
+ },
+ "parts/mum": {
+  "sha1": "a7362a868930c62770b4727fbb08b5b74231f9dc",
+  "text": "mum",
+  "flags": [
+   "whisper heard \"Mom.\""
+  ]
+ },
+ "parts/nic": {
+  "sha1": "c5f3a23928ce13cfb179d5fabf65a79ee652cdc0",
+  "text": "nic",
+  "flags": [
+   "whisper heard \"Neck.\""
+  ]
+ },
+ "parts/un": {
+  "sha1": "273ab0e0e4d36c27ce8c021ec80734cbbfde3e27",
+  "text": "un",
+  "flags": [
+   "recogniser prefers \"no first sound\" by 0.0 (heard /aɪ n/)"
+  ]
+ },
+ "parts/up": {
+  "sha1": "65a7d2197b23c9f50c01be059b80366dd5308d89",
+  "text": "up",
+  "flags": [
+   "recogniser prefers \"no first sound\" by -0.0 (heard /a p/)"
+  ]
+ },
+ "parts/vol": {
+  "sha1": "44625567c0a41a6492d74d64cd032a1e9d6fdc38",
+  "text": "vol",
+  "flags": [
+   "whisper heard \"Vaal\""
+  ]
+ },
+ "say/a-b-o-v-e-above": {
+  "sha1": "fe022f0bf36271150531e10ff65c66a21ac79eec",
+  "text": "a. b. o. v. e. above",
+  "flags": [
+   "whisper heard \"A B L V E above.\""
+  ]
+ },
+ "say/a-herd-of-cows-crossed-the-road": {
+  "sha1": "42b4c85c578b5bf8779543180f510b870faed63d",
+  "text": "A herd of cows crossed the road.",
+  "flags": [
+   "whisper heard \"A herd of cows cross the road.\""
+  ]
+ },
+ "say/b-o-t-h-both": {
+  "sha1": "943237e97e4ed5b5e357b9780333eca359123677",
+  "text": "b. o. t. h. both",
+  "flags": [
+   "whisper heard \"B L T H Both\""
+  ]
+ },
+ "say/b-o-u-q-u-e-t-bouquet": {
+  "sha1": "03568775d5338fb32c905940703b3c62f47e314d",
+  "text": "b. o. u. q. u. e. t. bouquet",
+  "flags": [
+   "whisper heard \"B. L. U. Q. U. E. T. Bouquet\""
+  ]
+ },
+ "say/been": {
+  "sha1": "8dfb89895140dc822872489783cece7f630b61df",
+  "text": "been",
+  "flags": [
+   "whisper heard \"Ben.\""
+  ]
+ },
+ "say/bran": {
+  "sha1": "b6adb6d5b213656dc1de7c4b9909401f1119930e",
+  "text": "bran",
+  "flags": [
+   "whisper heard \"brand.\""
+  ]
+ },
+ "say/click-the-word-you-heard-read-to-the-end": {
+  "sha1": "b759e5d32ca8b7871037916e555e57018262f2a5",
+  "text": "Click the word you heard. Read to the end.",
+  "flags": [
+   "whisper heard \"Click the words you heard. Read to the end.\""
+  ]
+ },
+ "say/coy": {
+  "sha1": "6cefb0ba3b608798753399ad12952be6272ae62f",
+  "text": "coy",
+  "flags": [
+   "whisper heard \"Koi.\""
+  ]
+ },
+ "say/ed-is-always-spelled-ed-even-when-it-sounds-like-t": {
+  "sha1": "19f072f40f37270d26ee10ffad66e0ef438fe19e",
+  "text": "-ed is always spelled ed, even when it sounds like /t/.",
+  "flags": [
+   "whisper heard \"ED is always spelled ED, even when it sounds like...\""
+  ]
+ },
+ "say/example": {
+  "sha1": "7fa38e64b3fda0542e2c3dccd59a8f01fbc91a0d",
+  "text": "example",
+  "flags": [
+   "recogniser prefers \"no last sound\" by 1.1 (heard /ɛ ɡ z æ m p əl/)"
+  ]
+ },
+ "say/f-o-u-g-h-t-fought": {
+  "sha1": "0c9f60926b5ffd26d4a3498e43b84ea233417ab6",
+  "text": "f. o. u. g. h. t. fought",
+  "flags": [
+   "whisper heard \"F-O-U-G-H-T, FOT.\""
+  ]
+ },
+ "say/g-a-r-a-g-e-garage": {
+  "sha1": "25373d3a0c3d7c5fcc35a43c6c91ba80d03d2c6a",
+  "text": "g. a. r. a. g. e. garage",
+  "flags": [
+   "whisper heard \"D-A-R-A-G-E garage.\""
+  ]
+ },
+ "say/glad": {
+  "sha1": "493004f97c03ad6cb62175ffcfaef84ed5651b8f",
+  "text": "glad",
+  "flags": [
+   "whisper heard \"GLAAD\""
+  ]
+ },
+ "say/gum": {
+  "sha1": "468f4b24cd4bb31f00aea24a688027d388be3a4d",
+  "text": "gum",
+  "flags": [
+   "recogniser prefers \"d for ɡ\" by 0.4 (heard /d a m/)"
+  ]
+ },
+ "say/i-s-l-a-n-d-island": {
+  "sha1": "41422a6749f6d751ade089e95831a198dc7f46ea",
+  "text": "i. s. l. a. n. d. island",
+  "flags": [
+   "whisper heard \"island.\""
+  ]
+ },
+ "say/in-rude-and-flute-the-u-says-oo": {
+  "sha1": "4794d94e441800d7ac2ed62910d112cfef8df9e7",
+  "text": "In rude and flute, the u says oo.",
+  "flags": [
+   "whisper heard \"In Rude and Flute, the U says ooh.\""
+  ]
+ },
+ "say/kilt": {
+  "sha1": "4bfd875c94b0bf8c7f2eba816afbe8d14da127ee",
+  "text": "kilt",
+  "flags": [
+   "recogniser prefers \"d for t\" by 2.0 (heard /k ɪ l d/)"
+  ]
+ },
+ "say/listen-for-both-sounds-at-the-end-soft-not-sof": {
+  "sha1": "b256f402826be742a450e6c8d90fb8d305bfa1e4",
+  "text": "Listen for both sounds at the end: soft, not sof.",
+  "flags": [
+   "whisper heard \"Listen for both sounds at the end. Soft, not soft.\""
+  ]
+ },
+ "say/long-words-have-parts-fan-tas-tic": {
+  "sha1": "904ee3ead6eaa8b76e5a165b64fa617e785f5df0",
+  "text": "Long words have parts: fan·tas·tic.",
+  "flags": [
+   "whisper heard \"Long words have parts. Fantastick.\""
+  ]
+ },
+ "say/look-at-the-blend-nd": {
+  "sha1": "f592bdac53edec43046bb5ac08e6124d7f7c4798",
+  "text": "Look at the blend, nd.",
+  "flags": [
+   "whisper heard \"Look at the blend and D.\""
+  ]
+ },
+ "say/look-at-the-blend-nt": {
+  "sha1": "fc67f9fe56851b3303cf92b6ecdd8e073fc61bc5",
+  "text": "Look at the blend, nt.",
+  "flags": [
+   "whisper heard \"Look at the blend and tea.\""
+  ]
+ },
+ "say/look-at-the-blend-sn": {
+  "sha1": "f45b6f3d8de16315c4d37a6e61a28dcda0af300a",
+  "text": "Look at the blend, sn.",
+  "flags": [
+   "whisper heard \"Look at the blend as n.\""
+  ]
+ },
+ "say/o-n-i-o-n-onion": {
+  "sha1": "c07e27d99a6b2e3ddee6359ab79db7bd2a145fe1",
+  "text": "o. n. i. o. n. onion",
+  "flags": [
+   "whisper heard \"O and I, O and Onion.\""
+  ]
+ },
+ "say/of": {
+  "sha1": "f4e588fd1d40bee5845ee02a7de4954a505364b3",
+  "text": "of",
+  "flags": [
+   "recogniser prefers \"no first sound\" by 1.5 (heard /aː v/)"
+  ]
+ },
+ "say/oy-at-the-end-or-before-a-vowel-enjoy-royal": {
+  "sha1": "7b0fbb46946fb5b8684ab0e419d0fcba415fe287",
+  "text": "oy at the end, or before a vowel: enjoy, royal.",
+  "flags": [
+   "whisper heard \"Oh, why at the end or before a vowel? Enjoy royal.\""
+  ]
+ },
+ "say/peck": {
+  "sha1": "085780ddbcf33576b5a42f3aa547693121ec35cb",
+  "text": "peck",
+  "flags": [
+   "whisper heard \"Pack.\""
+  ]
+ },
+ "say/pretty": {
+  "sha1": "8393eb6b79d3667624c04525e8941852ac335809",
+  "text": "pretty",
+  "flags": [
+   "recogniser prefers \"d for t\" by 0.2 (heard /p ɹ ɪ ɾ i/)"
+  ]
+ },
+ "say/read-long-words-one-part-at-a-time-fan-tas-tic": {
+  "sha1": "7f26a4bfd2f546c0295e12b5482f78ea4966e5a0",
+  "text": "Read long words one part at a time: fan·tas·tic.",
+  "flags": [
+   "whisper heard \"Read long words one part at a time. Fan, task, tick.\""
+  ]
+ },
+ "say/rival": {
+  "sha1": "4e38f1810fc065ea43cf82f364013e0a5a266a2c",
+  "text": "rival",
+  "flags": [
+   "recogniser prefers \"no last sound\" by 2.6 (heard /ɹ aɪ v əl/)"
+  ]
+ },
+ "say/sect": {
+  "sha1": "e516e41f55531c006ba8e267e729281ce399f2f6",
+  "text": "sect",
+  "flags": [
+   "whisper heard \"sacked.\""
+  ]
+ },
+ "say/sock": {
+  "sha1": "7cf42726d20fa4306d97769d9eebf41b46e7a941",
+  "text": "sock",
+  "flags": [
+   "whisper heard \"SOC.\""
+  ]
+ },
+ "say/t-h-e-y-l-l-they-ll": {
+  "sha1": "f6526d2d3f7d74b12cc171f33491e3ff0738433e",
+  "text": "t. h. e. y. '. l. l. they'll",
+  "flags": [
+   "whisper heard \"t h e y apostrophe l l veil\""
+  ]
+ },
+ "say/the": {
+  "sha1": "8ce16bbbf9fa120faa10155bf3d3cc48d92f0e7b",
+  "text": "the",
+  "flags": [
+   "recogniser prefers \"no last sound\" by 1.4 (heard /d ɑː/)"
+  ]
+ },
+ "say/tin": {
+  "sha1": "4219c3c36cfae3955dfbb16b8b4d9460899a7872",
+  "text": "tin",
+  "flags": [
+   "whisper heard \"10.\""
+  ]
+ },
+ "say/y-o-u-d-you-d": {
+  "sha1": "0229b807b35fe32a540a64f63238c607f8f8d697",
+  "text": "y. o. u. '. d. you'd",
+  "flags": [
+   "whisper heard \"y o u apostrophe d u'd\""
+  ]
+ },
+ "say/you-dropped-a-sound-ne": {
+  "sha1": "ae1068c892f604ef47ef2473eca4d1a1e70b53ba",
+  "text": "You dropped a sound, ne.",
+  "flags": [
+   "whisper heard \"You dropped a sound and E.\""
+  ]
+ },
+ "say/you-dropped-a-sound-ng": {
+  "sha1": "3c89562b401014dbb7128cb1d3afac17dc63e0f9",
+  "text": "You dropped a sound, ng.",
+  "flags": [
+   "whisper heard \"You dropped a sound and G.\""
+  ]
+ },
+ "say/you-dropped-a-sound-nn": {
+  "sha1": "5306e25d0880de2c62e8eb6fca695fc032648cee",
+  "text": "You dropped a sound, nn.",
+  "flags": [
+   "whisper heard \"You dropped a sound and N.\""
+  ]
+ }
+}

@@ -629,6 +629,8 @@ window.FluencyGame = (function(){
       if(missed.length){
         block.style.display = "block";
         $("uiMissHint").style.display = SPEAK ? "" : "none";
+        // The words on the chips, ready for a click.
+        if(SPEAK) Core.speaker().preload(missed.slice(0, 24));
         missed.slice(0, 24).forEach(function(w){
           // A word that can't be said is a plain chip, not a button that
           // does nothing.
@@ -873,8 +875,7 @@ window.FluencyGame = (function(){
       $("btnStart").disabled = true;
     }
 
-    if(!Core.speaker().can()) $("btnDirections").disabled = true;
-    else $("btnDirections").addEventListener("click", function(){ Core.speaker().say(Core.directionParts($("s-start"))); });
+    $("btnDirections").addEventListener("click", function(){ Core.speaker().say(Core.directionParts($("s-start"))); });
 
     $("btnStart").addEventListener("click", function(){ snd.click(); startMicCheck(); });
     $("btnBack").addEventListener("click", function(){ stopMicCheck(); show("s-start"); });

@@ -78,6 +78,8 @@
      waits on EIAuth.ready(), which never resolves here — so loading it
      runs nothing and leaves its pure helpers reachable. -->
 <script src="practice.js"></script>
+<!-- Every text the site can say: the one list collect.cjs records from too. -->
+<script src="tools/kokoro-say/texts.js"></script>
 <!-- The Assign board's rules — precedence, copy-on-write, how far a
      column toggle reaches, the shape of the two documents Save writes —
      are pure functions of a class's state, so they're tested here too.
@@ -1667,7 +1669,7 @@
         W.wordsOf(id).forEach(function(w){ onList[W.plain(w).toLowerCase()] = true; });
       });
       var clips = {};
-      // The clips in audio/ph, and DH, whose file is on its way.
+      // The clips in audio/ph.
       ("B D G K P T C J F H L M N NG R S SH TH DH V W Y Z AE EH IH AO UH EY IY AY OW UW AW OY AR OR ER")
         .split(" ").forEach(function(t){ clips[t] = true; });
       var bad = [];
@@ -1679,6 +1681,8 @@
         C.expandPhonemes(as).forEach(function(t){ if(!clips[t]) bad.push(w + ": no clip for " + t); });
       });
       eq("every played-as entry fits its word", bad.join("; "), "");
+      eq("every sounded-out word with n before k plays ng",
+         Object.keys(onList).filter(function(w){ return /nk/.test(w) && C.playTokens(w).join(" ").indexOf("NG K") === -1; }).join(" "), "");
 
       function sounds(w, chunks){
         return C.tapPieces(w, chunks).map(function(x){ return C.expandPhonemes(x.tokens).join(" "); }).join("|");
@@ -1686,7 +1690,8 @@
       [["noise", "N|OY|Z"], ["poison", "P|OY|Z|UH|N"], ["these", "DH|IY|Z"],
        ["cute", "K|Y UW|T"], ["mule", "M|Y UW|L"], ["huge", "H|Y UW|J"],
        ["decoy", "D|IY|K|OY"], ["exam", "IH|G Z|AE|M"], ["annoy", "UH|N|OY"],
-       ["royal", "R|OY|UH|L"], ["destroy", "D|IH|S|T|R|OY"]].forEach(function(e){
+       ["royal", "R|OY|UH|L"], ["destroy", "D|IH|S|T|R|OY"],
+       ["honk", "H|AO|NG|K"], ["sank", "S|AE|NG|K"], ["thinking", "TH|IH|NG|K|IH|NG"]].forEach(function(e){
         eq("tap " + e[0], sounds(e[0], null), e[1]);
         eq("…and Blend it plays the same", C.expandPhonemes(C.playTokens(e[0])).join(" "), e[1].replace(/\|/g, " "));
       });
@@ -11668,7 +11673,7 @@
       var synth = window.speechSynthesis, stored = {};
       var realNow = Date.now, realEvery = window.setInterval, realStop = window.clearInterval, born = realNow();
       Object.keys(localStorage).forEach(function(k){ stored[k] = localStorage.getItem(k); });
-      var t = { said: [], cancels: 0, results: [], ms: [], finished: null };
+      var t = { said: [], cancels: 0, results: [], ms: [], finished: null, parts: [], loaded: [] };
       var mount = document.createElement("div");
       mount.id = "engineTest";
       document.body.appendChild(mount);
@@ -11692,6 +11697,21 @@
         synth.speak = function(u){ t.said.push(String(u.text)); };
         synth.cancel = function(){ t.cancels++; };
       }
+      /* The engines are watched through the browser's voice, whose calls can
+         be counted at once: each part goes to the speaker marked synth, so no
+         recording is played here. t.parts keeps the parts as the engine gave
+         them, and t.loaded the files it asked to have fetched ahead. */
+      var speaker = C.speaker(), realSay = speaker.say, realPreload = speaker.preload;
+      speaker.say = function(parts, opts){
+        return realSay([].concat(parts || []).map(function(p){
+          var part = C.speechPart(p);
+          t.parts.push(part);
+          return { text: part.text, rate: part.rate, pitch: part.pitch, synth: true };
+        }), opts);
+      };
+      speaker.preload = function(parts){
+        [].concat(parts || []).filter(Boolean).forEach(function(p){ t.loaded.push(C.speechPart(p).src); });
+      };
       // The engines listen on document; these come off again with the test.
       document.addEventListener = function(type, fn){
         listeners.push([type, fn]);
@@ -11749,6 +11769,8 @@
         delete window.performance.now;
         C.phonemeAudio = realPhonemes;
         C.wordAudio = realWords;
+        speaker.say = realSay;
+        speaker.preload = realPreload;
         if(synth){ delete synth.speak; delete synth.cancel; }
         delete document.addEventListener;
         listeners.forEach(function(l){ document.removeEventListener(l[0], l[1]); });
@@ -11949,6 +11971,22 @@
 
     // ---- Match it: click the gold word ----
     var WORDS = ["cat","cot","cut","can","cap","cab","car"];
+    // What a card may say is fetched as it goes up, and the next card's word.
+    engineTest("match, fetched ahead", window.MatchGame,
+      { words: ["cat","dog","pig","sun","bed","hat"], sentences: { dog: "My dog can run." } }, function(t){
+      t.eq("this word, then the next and its sentence, while this one is found",
+           t.loaded.join(" "), "audio/say/cat.mp3 audio/say/dog.mp3 audio/say/my-dog-can-run.mp3");
+    });
+    engineTest("spell, fetched ahead", window.SpellGame,
+      { words: ["cat","dog","pig"], sentences: { dog: "My dog can run." } }, function(t){
+      t.eq("this word, then the next and its sentence, while this one is spelled",
+           t.loaded.join(" "), "audio/say/cat.mp3 audio/say/dog.mp3 audio/say/my-dog-can-run.mp3");
+    });
+    engineTest("cards, fetched ahead", window.CardGame, { words: ["s{ai}d","of","was"] }, function(t){
+      t.eq("this card's word, its spelling-out, and the next word",
+           t.loaded.join(" "), "audio/say/said.mp3 audio/say/s-a-i-d-said.mp3 audio/say/of.mp3");
+    });
+
     engineTest("match fix", window.MatchGame, { words: WORDS }, function(t){
       function tiles(){ return Array.prototype.slice.call(t.q("#uiTiles").querySelectorAll(".tile")); }
       function missTwice(target){
@@ -12478,6 +12516,8 @@
       t.eq("nothing reads it by itself", t.said.join("|"), "cat");
       hear(t);
       t.eq("its button reads it", t.said.join("|"), "cat|a pet that purrs");
+      var meant = t.parts[t.parts.length - 1];
+      t.eq("…with the browser's voice, asking for no file: there is none yet", meant.synth + " [" + meant.src + "]", "true []");
       t.eq("…and neither flips nor rates", t.q("#flipCard").className + " " + t.log(), "flip flipped ");
       t.eq("the button takes the focus now", takesFocus(t), true);
       t.key("h");
@@ -12828,6 +12868,8 @@
       t.tick(8000);
       t.eq("so does Hear yourself, from the end of the recording", t.text("#uiCount"), "1/3");
       t.tick(2000);
+      t.eq("…and the word said after it isn't counted in the ten seconds", /move on/.test(t.text("#uiMic")), false);
+      t.tick(2000);
       t.eq("left alone, it still moves on", t.text("#uiMic"), "Let's move on.");
     });
 
@@ -12839,6 +12881,23 @@
       try{ body(on); }
       finally{ delete synth.speaking; }
     }
+    // The ten seconds to say the word back begin when the reveal is over.
+    talking(function(voice){
+      micTest("say say-back clock, a long reveal", window.BlendGame, { words: ["crop","flub","clam"] }, function(t, mic){
+        t.tick(500); mic.hear("banana"); t.tick(900);
+        voice.now = true;
+        mic.hear("banana");
+        t.tick(10500);          // the reveal is still being said (the speaker allows it this long)
+        t.eq("the clock doesn't run while the reveal is said", t.text("#uiCount") + " " + /move on/.test(t.text("#uiMic")), "1/3 false");
+        voice.now = false;
+        t.tick(100);            // the voice stops
+        t.tick(9899);
+        t.eq("ten seconds from there", /move on/.test(t.text("#uiMic")), false);
+        t.tick(200);
+        t.eq("…and then it moves on", t.text("#uiMic"), "Let's move on.");
+      });
+    });
+
     // The reveal: what is said, part by part, and what the mic does meanwhile.
     talking(function(voice){
       micTest("say reveal voice", window.BlendGame, { words: ["fan\u00b7tas\u00b7tic","crop","flub","clam"] }, function(t, mic){
@@ -12970,6 +13029,76 @@
       t.q("#btnSkip").focus();
       t.key("h");
       t.eq("H works from any button", plays.n - before, 1);
+    });
+
+    /* ---- everything the site can say has a recording ----
+       A new or edited word, sentence, coach line, hint or direction with no
+       recording would quietly be read by the browser's own voice. The texts
+       come from tools/kokoro-say/texts.js (what collect.cjs records from)
+       and, for the directions, from every list's own start screen. */
+    window.__afterTests = window.__afterTests || [];
+    window.__afterTests.push(function(){
+      var RECORD = "record it: node tools/kokoro-say/collect.cjs, then python tools/kokoro-say/build.py --missing " +
+                   "(tools/kokoro-say/README.md), and commit audio/ with the change";
+      var W = window.WordLists, T = window.SpokenTexts;
+      function get(url){
+        return window.fetch(url).then(function(r){ if(!r.ok) throw new Error("no " + url); return r.text(); });
+      }
+      var engines = { blend: window.BlendGame, spell: window.SpellGame, card: window.CardGame,
+                      match: window.MatchGame, fluency: window.FluencyGame, blendit: window.BlendItGame };
+      var sources = ["blend-game.js", "blend-it-game.js", "card-game.js", "fluency-game.js", "game-core.js",
+                     "match-game.js", "spell-game.js"];
+      return Promise.all(["audio/say/manifest.json", "audio/parts/manifest.json"].concat(sources).map(get)).then(function(files){
+        var say = JSON.parse(files[0]).texts, parts = JSON.parse(files[1]).texts, src = {};
+        sources.forEach(function(f, i){ src[f] = files[i + 2]; });
+
+        var got = T.fromLists(), out = got.out;
+        window.WORD_LISTS.forEach(function(l){
+          var cfg = { noStart: true, words: l.words.slice(), allWords: l.words.slice(), mastered: [] };
+          for(var k in l.config){ if(Object.prototype.hasOwnProperty.call(l.config, k)) cfg[k] = l.config[k]; }
+          engineTest("voice: directions, " + l.id, engines[l.engine], cfg, function(t){
+            var read = C.directionParts(t.q("#s-start"));
+            if(!read.length) t.eq("the start screen has directions to read", read.length, "some");
+            out.directions.push.apply(out.directions, read);
+          });
+        });
+
+        function missing(texts, have){
+          return Array.from(new Set(texts)).filter(function(x){ return !Object.prototype.hasOwnProperty.call(have, x); });
+        }
+        [["word", out.word, say], ["partner word", out.partner, say], ["sentence", out.sentence, say],
+         ["coach line and hint", out.coach, say], ["direction", out.directions, say],
+         ["syllable", out.syllable, parts]].forEach(function(k){
+          var none = missing(k[1], k[2]);
+          if(none.length) console.error("FAIL voice: no recording for " + none.length + " " + k[0] + "(s): " +
+                                        none.slice(0, 5).map(function(x){ return JSON.stringify(x); }).join(", ") + " — " + RECORD);
+          eq("voice: every " + k[0] + " has a recording (else " + RECORD + ")",
+             k[1].length > 0 && none.slice(0, 8).join(" | "), "");
+        });
+        eq("voice: the check looked at the lists' texts",
+           out.word.length > 400 && out.sentence.length > 100 && out.directions.length > 60 && out.syllable.length > 40, true);
+        eq("voice: the hint lines cover everything diagnose() says", got.stats.fuzzMissed.join(" | "), "");
+        // The player, the manifests and the build tool name a text's file the same way.
+        eq("voice: every manifest file name is the speaker's",
+           [say, parts].map(function(m){ return Object.keys(m).filter(function(x){ return m[x].slug !== C.clipSlug(x); }).join("|"); }).join(""), "");
+        var gone = [];
+        Object.keys(T.SOURCE).forEach(function(f){
+          T.SOURCE[f].forEach(function(n){ if(src[f].indexOf(n) === -1) gone.push(f + " no longer holds " + n); });
+        });
+        if(gone.length) console.error("FAIL voice: " + gone.join(" | ") + " — fix tools/kokoro-say/texts.js, then " + RECORD);
+        eq("voice: the engines still build their lines as texts.js assumes", gone.join(" | "), "");
+        // A line typed into an engine would be on no list above.
+        var typed = [];
+        sources.forEach(function(f){
+          (src[f].match(/(\b(say|sayWord|sayParts|preload)\(\s*\[?\s*["'`]|\btext:\s*["'`]).*/g) || [])
+            .forEach(function(m){ typed.push(f + ": " + m); });
+        });
+        if(typed.length) console.error("FAIL voice: a line typed into an engine, so never recorded: " + typed.join(" | ") +
+                                       " — put it in GameCore.LINES (game-core.js), then " + RECORD);
+        eq("voice: no engine says a line typed into it (put it in GameCore.LINES)", typed.join(" | "), "");
+      }).then(null, function(e){
+        results.push({ pass: false, desc: "voice: the recordings check — threw", detail: String(e && e.stack || e) });
+      });
     });
   })();
 
@@ -13526,14 +13655,22 @@
      the clock stood in, so every ending is fired by hand. */
   (function(){
     var C = window.GameCore;
-    eq("clip rate: 0.85 and up plays as recorded, lower plays at 0.8",
-       [undefined, 0, 1, 0.95, 0.85, 0.84, 0.75, 0.7].map(C.clipRate).join(" "), "1 1 1 1 1 0.8 0.8 0.8");
+    eq("clip rate: a recording plays as made, and only the slow repeat is slowed, gently",
+       [undefined, 0, 1, 0.95, 0.9, 0.85, 0.8, 0.75, 0.7].map(C.clipRate).join(" "), "1 1 1 1 1 1 1 0.85 0.85");
     eq("clip slug: words and lines",
        [C.clipSlug("The word is,"), C.clipSlug("  Now you say it. "), C.clipSlug("Mrs."), C.clipSlug("s. a. i. d. said")].join(" "),
        "the-word-is now-you-say-it mrs s-a-i-d-said");
     eq("clip slug: we're is not were", C.clipSlug("we're") + " " + C.clipSlug("were"), "we-re were");
     eq("clip slug: resumé is not resume, however the é is written",
        [C.clipSlug("resume"), C.clipSlug("resum\u00e9"), C.clipSlug("resume\u0301")].join(" "), "resume resume-accent resume-accent");
+    eq("a part with a text plays that text's recording",
+       [C.speechPart("The word is").src, C.speechPart({ text: "crab", rate: 0.9 }).src].join(" "),
+       "audio/say/the-word-is.mp3 audio/say/crab.mp3");
+    eq("…a given file stands, and a synth part asks for none",
+       C.speechPart({ text: "a", src: "x/a.mp3" }).src + "|" + C.speechPart({ text: "a pet that purrs", synth: true }).src, "x/a.mp3|");
+    eq("syllables have recordings of their own, played as recorded",
+       C.syllableParts(["tas", "tic"]).map(function(p){ return p.src + "@" + (C.speechPart(p).clipAt || C.clipRate(p.rate)); }).join(" "),
+       "audio/parts/tas.mp3@1 audio/parts/tic.mp3@1");
 
     window.__afterTests = window.__afterTests || [];
     window.__afterTests.push(function(){
@@ -13577,6 +13714,10 @@
         return el;
       };
       function finishClip(){ el.paused = true; if(el.onended) el.onended(); }
+      // Nothing is fetched unless a test says so: the files asked for are noted.
+      var asked = [], answer = null;
+      window.fetch = function(u){ asked.push(u); return answer ? answer(u) : new Promise(function(){}); };
+      function spoken(text, rate){ return { text: text, rate: rate, synth: true }; }
       var S = C.speaker(), ends = [], starts = 0, before;
       function note(tag){ return function(ok){ ends.push(tag + ":" + ok); }; }
       function took(){ var out = ends.join(" "); ends = []; return out; }
@@ -13584,8 +13725,9 @@
 
       return flush().then(function(){
         eq("speaker: one object for the page", C.speaker() === S && S.busy(), false);
-        S.say(["alpha", clipPart("bravo"), clipPart("charlie", 0.7), { text: "delta", rate: 0.9 }, "echo"],
+        S.say([spoken("alpha"), clipPart("bravo"), clipPart("charlie", 0.7), spoken("delta", 0.9), spoken("echo")],
               { onstart: function(){ starts++; }, onend: note("order") });
+        eq("speaker: the clips after the first part are fetched while it is said", asked.join(" "), "x/bravo.mp3 x/charlie.mp3");
         eq("speaker: the first part goes to the synthesiser at once, in en-US", said.join("|"), "alpha@1 en-US");
         eq("speaker: …and it is busy", S.busy(), true);
         utterances[0].onstart();
@@ -13600,7 +13742,7 @@
         tick(249);
         eq("speaker: a pause between clips", plays.length, 1);
         tick(1);
-        eq("speaker: the next, slowed for a slow rate, pitch kept", plays[1] + " " + el.preservesPitch, "x/charlie.mp3@0.8 true");
+        eq("speaker: the next, slowed for a slow rate, pitch kept", plays[1] + " " + el.preservesPitch, "x/charlie.mp3@0.85 true");
         return flush();
       }).then(function(){
         finishClip();
@@ -13643,7 +13785,7 @@
         tick(60000);
         eq("speaker: cancel between parts: the next never plays", plays.join() + " " + took(), "x/one.mp3@1 gap:false");
 
-        S.say([clipPart("three"), "after"], { onend: note("play") });
+        S.say([clipPart("three"), spoken("after")], { onend: note("play") });
         return flush();
       }).then(function(){
         var ended = el.onended;
@@ -13654,7 +13796,7 @@
         tick(60000);
         eq("speaker: …and nothing more is said", said.length + " " + ends.length, "0 0");
 
-        S.say("spoken", { onend: note("synth") });
+        S.say(spoken("spoken"), { onend: note("synth") });
         before = stops;
         S.cancel();
         eq("speaker: cancel during the synthesiser stops it", (stops - before) + " " + took(), "1 synth:false");
@@ -13666,8 +13808,8 @@
         eq("speaker: with nothing on, cancel does nothing", stops - before, 0);
 
         // ---- supersede ----
-        S.say("first", { onend: note("A") });
-        S.say("second", { onend: note("B") });
+        S.say(spoken("first"), { onend: note("A") });
+        S.say(spoken("second"), { onend: note("B") });
         eq("speaker: a new say() ends the one before, at once", took(), "A:false");
         utterances[utterances.length - 2].onend();
         eq("speaker: …whose late onend ends nothing", ends.length + " " + S.busy(), "0 true");
@@ -13684,7 +13826,7 @@
         eq("speaker: a file that errors is read by the synthesiser instead", said.join("|"), "gone@0.7 en-US");
         last().onend();
         tick(250);
-        eq("speaker: …and the rest carries on", plays.join(" "), "x/gone.mp3@0.8 x/next.mp3@1");
+        eq("speaker: …and the rest carries on", plays.join(" "), "x/gone.mp3@0.85 x/next.mp3@1");
         return flush();
       }).then(function(){
         finishClip();
@@ -13715,20 +13857,20 @@
         eq("speaker: …then given up on, and paused", took() + " " + el.paused, "endless:false true");
 
         // ---- an utterance whose onend never comes ----
-        S.say("stuck", { onend: note("mute") });
+        S.say(spoken("stuck"), { onend: note("mute") });
         tick(1200 + 90 * 5 - 1);
         eq("speaker: an utterance is waited for at least its estimate", S.busy(), true);
         tick(1);
         eq("speaker: …then a silent voice has finished", took(), "mute:true");
         talking = true;
-        S.say("stuck", { onend: note("long") });
+        S.say(spoken("stuck"), { onend: note("long") });
         tick(6000);
         eq("speaker: a voice still talking is waited for past the estimate", S.busy(), true);
         talking = false;
         tick(100);
         eq("speaker: …until it stops", took(), "long:true");
         talking = true; before = stops;
-        S.say("stuck", { onend: note("cap") });
+        S.say(spoken("stuck"), { onend: note("cap") });
         tick(60000);
         talking = false;
         eq("speaker: …but not for ever", took() + " " + (stops - before > 1), "cap:false true");
@@ -13738,18 +13880,59 @@
         var was = Object.getOwnPropertyDescriptor(window, "speechSynthesis");
         Object.defineProperty(window, "speechSynthesis", { configurable: true, value: undefined });
         try{
-          eq("speaker: can() says whether the browser can talk", S.can(), false);
-          S.say("nothing", { onend: note("none") });
-          eq("speaker: with no synthesiser a text part is skipped, ending false", took() + " " + S.busy(), "none:false false");
+          eq("speaker: a browser with no synthesiser can still talk", S.can(), true);
+          S.say(spoken("nothing"), { onend: note("none") });
+          eq("speaker: …a synth part is skipped there, ending false", took() + " " + S.busy(), "none:false false");
         }finally{
           if(was) Object.defineProperty(window, "speechSynthesis", was);
           else delete window.speechSynthesis;
         }
 
-        var asked = [];
-        window.fetch = function(u){ asked.push(u); return Promise.reject(new Error("offline")); };
+        asked = [];
+        answer = function(){ return Promise.reject(new Error("offline")); };
         S.load(["x/a.mp3", "x/b.mp3"]); S.load("x/a.mp3"); S.load();
         eq("speaker: load() fetches each file once, errors ignored", asked.join(" "), "x/a.mp3 x/b.mp3");
+        asked = [];
+        answer = null;
+        S.preload(["The word is", null, { text: "a meaning", synth: true }].concat(C.syllableParts(["zed"])));
+        eq("speaker: preload() takes texts and parts, and asks for no file a synth part has none of",
+           asked.join(" "), "audio/say/the-word-is.mp3 audio/parts/zed.mp3");
+        answer = function(){ return Promise.resolve({ ok: true, blob: function(){ return Promise.resolve(new Blob(["x"], { type: "audio/mpeg" })); } }); };
+        S.load("x/kept.mp3");
+        return flush();
+      }).then(function(){
+        plays = []; said = []; mode = "";
+        S.say(clipPart("kept"), { onend: note("kept") });
+        eq("speaker: a fetched clip is played from the fetched copy", /^blob:/.test(plays[0]), true);
+        el.onerror();
+        eq("speaker: …and if that copy won't play, the file itself is asked for", plays[1], "x/kept.mp3@1");
+        el.onerror();
+        eq("speaker: …before the synthesiser stands in", said.join("|"), "kept@1 en-US");
+        last().onend();
+        eq("speaker: …ending once", took(), "kept:true");
+
+        // ---- a split word: the parts, a longer pause, then the word ----
+        answer = null;
+        plays = [];
+        S.say(C.syllableParts(["qu", "iz"]).concat("quiz"), { onend: note("split") });
+        return flush();
+      }).then(function(){
+        finishClip();
+        tick(249);
+        eq("speaker: the usual pause between syllables", plays.length, 1);
+        tick(1);
+        return flush();
+      }).then(function(){
+        finishClip();
+        tick(399);
+        eq("speaker: a longer one before the whole word", plays.length, 2);
+        tick(1);
+        return flush();
+      }).then(function(){
+        eq("speaker: …said last, from its own recording", plays.join(" "),
+           "audio/parts/qu.mp3@1 audio/parts/iz.mp3@1 audio/say/quiz.mp3@1");
+        finishClip();
+        eq("speaker: …ending once", took(), "split:true");
         window.fetch = realFetch;
 
         // ---- one sound at a time, with the phoneme and word clips ----
@@ -13757,14 +13940,14 @@
       }).then(function(players){
         var ph = players[0], w = players[1], got = {};
         eq("speaker: the phoneme and word players from the tests above", !!ph && !!w, true);
-        S.say("word", { onend: note("cut") });
+        S.say(spoken("word"), { onend: note("cut") });
         before = stops;
         ph.play(["B"], 0);
         eq("speaker: a phoneme sound cuts off speech, synthesiser and all", took() + " " + (stops - before), "cut:false 1");
-        S.say("word", { onend: note("cut2") });
+        S.say(spoken("word"), { onend: note("cut2") });
         w.play("vab");
         eq("speaker: a word clip cuts off speech too", took(), "cut2:false");
-        S.say("word", { onend: note("cut3") });
+        S.say(spoken("word"), { onend: note("cut3") });
         ph.cancel();
         eq("speaker: …as does a player's cancel()", took(), "cut3:false");
         S.say(clipPart("under"), { delay: 100, onend: note("cut4") });
@@ -13779,7 +13962,7 @@
           ph.play(["AE", "B"], 0).then(function(ok){ got.run = ok; });
           return flush();
         }).then(function(){
-          S.say("over the sounds");
+          S.say(spoken("over the sounds"));
           return flush();
         }).then(function(){
           eq("speaker: speech cuts off the sounds", got.run, false);

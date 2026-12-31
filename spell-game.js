@@ -201,7 +201,6 @@ window.SpellGame = (function(){
     <div class="card">
       <h1>${cfg.title}${Core.icon(cfg.glyph, "ei-icon-title")}</h1>
       <p class="sub">${cfg.intro}</p>
-      <div id="compatWarn" class="warn" style="display:none"></div>
       <div class="rule">
         <div class="tag">The rule</div>
         ${cfg.rule}
@@ -210,10 +209,10 @@ window.SpellGame = (function(){
       <ol class="steps">
         <li>Put on your <b>headphones</b>.</li>
         <li>${cfg.hasSentences === "all"
-          ? "Listen to the word and the sentence."
+          ? window.GameCore.LINES.listenBoth
           : cfg.hasSentences === "some"
-          ? "Listen to the word. Some words come with a sentence."
-          : "Listen to the word."}</li>
+          ? window.GameCore.LINES.listenSome
+          : window.GameCore.LINES.listen}</li>
         <li><b>Type</b> the word. Press <kbd>Enter</kbd>.</li>
         <li>You get two tries.</li>
       </ol>
@@ -422,18 +421,6 @@ window.SpellGame = (function(){
     }
     function playing(){ return $("s-play").classList.contains("on"); }
 
-    // Every current Chrome can talk, but a locked-down profile
-    // or a stripped browser can still leave it missing — and with no voice
-    // there is no game at all, so say so on the start screen rather than
-    // letting a student stare at a silent card.
-    if(!Core.speaker().can()){
-      var w = $("compatWarn");
-      w.style.display = "block";
-      w.innerHTML = "<b>This browser can't talk.</b> Open this page in <b>Google Chrome</b> on the Chromebook — " +
-                    "this activity works by reading words out loud.";
-      $("btnStart").disabled = true;
-    }
-
     /* ---------------- helpers ---------------- */
     // The end screen's chips can gild the pattern being practised (oi/oy)
     // once the round is over — the same trick the blend games use on the
@@ -614,6 +601,11 @@ window.SpellGame = (function(){
       $("uiMsg").innerHTML = BOXES
         ? "One box for each <b>sound</b> — not each letter."
         : "Listen, then type it.";
+      // This word and its sentence, kept for the replays, and the next ones,
+      // fetched while this one is spelled.
+      [queue[idx], queue[idx+1]].forEach(function(w){
+        if(w) Core.speaker().preload([w, SENTENCES[w]]);
+      });
       repeats = 0;
       if(BOXES) focusFirstBox(); else focusInput();
       speakWord(false, true);
@@ -813,7 +805,7 @@ window.SpellGame = (function(){
         (boxHint ? '<br><span class="dxmsg">' + escapeHtml(boxHint) + "</span>" : "") +
         partsLine(target);
       // The word slowly, and then the one thing that went wrong.
-      if(boxHint) Core.speaker().say([{ text: target, rate: SLOW_RATE }, { text: boxHint.replace(/:\s*/, ", ") + ".", rate: 0.95 }]);
+      if(boxHint) Core.speaker().say([{ text: target, rate: SLOW_RATE }, { text: Core.spokenHint(boxHint), rate: 0.95 }]);
       else say(target, SLOW_RATE);
       // Plain, not "wrong": the red edge and red bold text would sit on the
       // fresh box they are about to type in.
@@ -908,9 +900,9 @@ window.SpellGame = (function(){
     }
 
     /* ---------------- events ---------------- */
-    // Greyed out rather than silently dead on a browser that can't speak.
-    if(!Core.speaker().can()) $("btnDirections").disabled = true;
-    else $("btnDirections").addEventListener("click", readDirections);
+    // Words are said from timers (the slow replay, the next card), not only taps.
+    Core.speaker().unlockOnTap();
+    $("btnDirections").addEventListener("click", readDirections);
     function renderShuffle(){
       $("shufLbl").textContent = shuffleOn ? "On" : "Off";
     }

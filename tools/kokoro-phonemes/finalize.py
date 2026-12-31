@@ -1,5 +1,5 @@
 # Entry point. Builds the Blend it phoneme clips:
-#   python tools/kokoro-phonemes/finalize.py                  (all 37 tokens, af_heart -> audio/ph)
+#   python tools/kokoro-phonemes/finalize.py                  (all 38 tokens, af_heart -> audio/ph)
 #   python tools/kokoro-phonemes/finalize.py --out /tmp/ph B D AE
 # Options: --voice NAME (default af_heart), --out DIR (default audio/ph under
 # the repo root), --work DIR (scratch wavs + rows.json; default a temp dir).
@@ -13,7 +13,7 @@ REPO=os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..
 LEVEL=-20.0
 NOISE_LOOP={'F','S','SH','TH','H'}
 MIN={'vowel':0.45,'cfinal':0.40,'cinit':0.35}
-MINTOK={'H':0.25}
+MINTOK={'H':0.25,'Z':0.335}
 def sh(cmd):
     return subprocess.run(cmd,shell=True,capture_output=True,text=True)
 def rubber(seg,factor,tmp):

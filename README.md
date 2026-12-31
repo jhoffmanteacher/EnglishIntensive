@@ -454,14 +454,16 @@ were swapped for review reasons and put back the same day for that reason.
 Raise a doubtful word with the teacher instead.
 
 Some gaps are deliberate. **Nonsense words** have no Match it and no Spell
-it. Both *say* a word and ask the student to find it or type it, both do that
-with the browser's voice, and a synthesiser handed "vab" guesses — often
-"verb", so the answer key would be wrong. Since 2026-12-30 there are recorded
-clips of all 40 (*Word clips*), so either could be built on those; neither
-has been. Every mode on the list runs with `speak: false` for the same
-reason, and that key means **no synthesiser**: Say It has no Hear it button,
-tap-to-hear hands the word to no voice, and One minute lists the missed words
-without reading them back. Where the student hears the word, it is the
+it. Both *say* a word and ask the student to find it or type it. All 40 words
+have been recorded since 2026-12-30 (*Word clips*), so either could be built
+on those recordings; neither has been. Without that the word would come from
+the speaker, which has no recording of a made-up word and would fall back to
+the browser's voice, and a synthesiser handed "vab" guesses (often "verb"),
+so the answer key would be wrong. Every mode on the list runs with
+`speak: false` for the same reason, and that key means **the speaker is never
+handed the word**: Say It has no Hear it button, tap-to-hear says no word
+after a sound, and One minute lists the missed words without reading them
+back. Where the student hears the word, it is the
 recording, and only after they have tried it (`wordClips`). The student
 reads, and since 2026-12-16 **checks themselves**: the computer no longer
 listens to this list at all (see *Self-check*). One minute is retired here
@@ -547,8 +549,9 @@ offered mode goes red as a reminder). Nothing else changes.
 
 - **another red list** — one array in `RED_LISTS`, and a line in
   `meanings.js` for each new word in it.
-- **any new real word** — a line in `meanings.js` (*Word meanings*);
-  `tests.html` fails on a word without one. A nonsense word gets none.
+- **any new real word** — a line in `meanings.js` (*Word meanings*) and its
+  recording (*Recording a text*); `tests.html` fails on a word without
+  either. A nonsense word gets neither.
 - **another mode on an existing list** — one key in that family's
   `modes`, and the same key in its `order`, where a sequence should open it
   (the test that `order` names every offered mode fails until it is there).
@@ -824,8 +827,8 @@ this README and in `overview.html`, not on the student's screen.
 
 Every game has a **Read directions aloud** button (a speaker icon), speaking that text in
 the same voice as the words. It reads the live DOM, not a second copy of the
-strings, so spoken and visible directions cannot drift, and it is disabled
-where `speechSynthesis` is missing (`speaker().can()`).
+strings, so spoken and visible directions cannot drift. Each fragment has its
+own recording, so an edited direction needs a new one (*Recording a text*).
 
 `Core.directionParts(startScreen)` does the walk and returns the fragments
 to speak, in screen order: the intro, then the rule box or "good to know"
@@ -861,37 +864,57 @@ immediately.
 ### The speaker
 
 Everything the site says goes through `GameCore.speaker()`, one object per
-page. Only `game-core.js` touches `speechSynthesis`, so a recorded clip can
-take the synthesiser's place anywhere without an engine changing.
+page, and plays a recording: Kokoro `af_heart`, the same natural voice as the
+phoneme and word clips. The browser's synthesiser is only the fallback for a
+file that won't play. Only `game-core.js` touches `speechSynthesis`.
 
-- `say(parts, opts)`: `parts` is a string, a `{ text, src, rate, pitch }`
-  object, or an array of either, said in order. A part with `src` plays that
-  file; one without is read by the synthesiser. `opts` is
+- `say(parts, opts)`: `parts` is a string, a `{ text, src, rate, pitch,
+  synth }` object, or an array of either, said in order. A part with no `src`
+  plays `audio/say/<slug>.mp3`; `syllableParts()` gives
+  `audio/parts/<slug>.mp3`. `synth: true` asks for the synthesiser and
+  requests no file (only the word meanings, below). `opts` is
   `{ delay, onstart, onend(ran) }`.
 - `cancel()`, `busy()` (from `say()` until `onend`, delay and loading
-  included), `can()` (whether the browser has a synthesiser at all; engines
-  still warn or grey out buttons on it), `load(srcs)` (fetch files into the
-  browser's cache).
+  included), `can()` (whether the browser has `Audio`), `load(srcs)` and
+  `preload(parts)` (fetch files ahead), `unlockOnTap()`.
 
 **`onend` is called exactly once**: true if everything was said, false if it
 was cancelled, cut off by a newer sound, or a part failed. Say It and Blend It
-hold the microphone shut on it, so it cannot be left to the browser. Chrome
-sometimes never fires an utterance's `onend`, so the speaker waits 1.2 s plus
-90 ms a character, then as long as `speechSynthesis` still says it is talking
-(a spelled-out word runs well past the estimate), up to 10 s more.
+hold the microphone shut on it, so it cannot be left to the browser. A clip
+that starts and never ends is given up on after its own length and 2 s. Chrome
+sometimes never fires an utterance's `onend`, so for the fallback the speaker
+waits 1.2 s plus 90 ms a character, then as long as `speechSynthesis` still
+says it is talking (a spelled-out word runs well past the estimate), up to
+10 s more.
 
 **A file that won't play is read by the synthesiser instead**, and the rest
 carries on: it errors, the browser refuses `play()`, or it has not started in
-4 s. A clip that starts and never ends is given up on after its own length
-and 2 s.
+4 s. A fetched copy that fails is dropped and the file itself asked for once
+first.
 
 Parts are sentences, words and syllables rather than glued lines ("The word
-is", the word, "Now you say it."), so each can be its own recording. Clips
-get a 250 ms pause between them; utterances queue in the browser. Part rates
-are synthesiser rates: a clip plays as recorded from 0.85 up and at 0.8 below
-it, pitch kept (`clipRate`). All clips go through **one `Audio` element**,
-because iPad Safari unlocks each element separately, on a tap, and engines
-replay words from timers.
+is", the word, "Now you say it."), so each has its own recording. Clips get a
+250 ms pause between them, and 400 ms between a split word's last syllable and
+the word. Part rates are synthesiser rates. The words were recorded at an
+unhurried pace, so a normal read plays a clip as recorded, and only a slow
+repeat (a rate under 0.8) plays it at 0.85, pitch kept (`clipRate`).
+Syllables were recorded slowly and play as they are. The praise lines' raised
+pitch is for the fallback only.
+
+**Fetched ahead.** A clip that has to load makes a word start late, so engines
+fetch what is about to be needed: the card's word and sentence, the next
+card's where it is known, the syllables where a card can show the split, and
+the coach lines when **Voice** is turned on. Never a whole list: a class
+shares one Wi-Fi. A fetched file is kept as a `blob:` address and played from
+memory, because a media element doesn't reliably reuse what `fetch()` left in
+the browser's cache (Safari never does), and GitHub Pages lets it cache for
+only ten minutes.
+
+All clips go through **one `Audio` element**, because iPad Safari unlocks
+each element separately, on a tap, and engines speak from timers. Where the
+first thing said is not inside a tap, `unlockOnTap()` plays a moment of
+silence on that element in the first click or key press. This has not been
+tried on a real iPad.
 
 A clip's file name is `clipSlug(text)`: lowercase, every run of anything but
 letters and digits a single `-`, and `-accent` on the end if the text had an
@@ -901,6 +924,30 @@ accent (*resume* and *resumé* are two words).
 and word clips (*Phoneme clips*): any of them starting cuts off whatever was
 on. Engines also cancel when the card changes, so nothing is heard on a later
 card. A `speak: false` word is never handed to the speaker.
+
+### Recording a text
+
+A new or edited word, sentence, partner word, direction or coach line needs
+its recording, in the same commit. Setup is in `tools/kokoro-say/README.md`.
+
+```
+node tools/kokoro-say/collect.cjs           # lists what is new and gone
+python tools/kokoro-say/build.py --missing  # records the new, deletes the gone
+python tools/kokoro-say/check.py "The new text."
+```
+
+`tools/kokoro-say/texts.js` is the one list of what can be said (directions
+are read off each list's start screen). A line an engine says from code
+belongs in `GameCore.LINES` (or `streakLine()`, `spokenHint()`), never typed
+into the engine. `tests.html` fails on a text with no recording, and on a line
+typed into an engine. `tools/boot-check.sh` fails if a started engine hands
+the synthesiser anything but a word meaning, or a listed recording has no
+file.
+
+**Meanings are the exception for now.** Their recordings (`audio/meanings/`)
+are not wired in, so `meaningPart()` in `game-core.js` marks the text
+`synth: true`, and the meaning button needs `speechSynthesis`
+(`canReadMeaning()`). Those two functions are the place to change.
 
 ### Student look: icons, directions, the end screen, the progress track
 
@@ -1511,6 +1558,8 @@ the spelling checker, the flash-card deck builders and the matching game's
 distractor picker. It renders a pass/fail table with a summary line, and holds
 its `load` event until then (60 s at most): headless Chrome's `--dump-dom`
 reads the page right after `load`, before the async tests have finished.
+It also fails on any text the site can say that has no recording (*Recording a
+text*).
 
 Three scripts in `tools/` run the checks headlessly, against a plain
 `python3 -m http.server`:
@@ -2253,8 +2302,9 @@ more go. Two wrong say-backs, a Skip, or ten seconds with no match moves on,
 so it never traps a student. The ten seconds start again when the student taps
 a sound, presses Hear it or Hear yourself (and once more when the recording
 ends), or gets a wrong say-back: they are for a student who has stopped, and
-it used to move on in the middle of a tap. They don't run while the page is
-hidden.
+it used to move on in the middle of a tap. They don't start until the
+reveal has been read out (the recordings and their pauses take a few seconds),
+and they don't run while the page is hidden.
 
 The say-back is practice, not an answer. The miss was already reported with
 the reveal, and nothing in the say-back touches the score, the streak, the
@@ -2310,7 +2360,7 @@ and the hint about which part went wrong after the second miss (the word
 itself is read then whatever the setting; see *Saying it back*). The next
 word waits for the praise to finish (3 s past its beat at most), because a
 new card cuts off whatever is being said. Press **H** any time during
-play to hear the current word read slower — same as clicking "Hear it" —
+play to hear the current word again — same as clicking "Hear it" —
 regardless of the Voice setting. Neither the key nor the button does anything
 while the word is answered and its feedback is showing. Hearing it is help, not a first try
 (Jonathan, 2026-12-03, review M4): a word said right after Hear it still
@@ -2324,10 +2374,11 @@ decoding any of it. The flag is per word (`helped`, cleared in `render()`).
 **Hear yourself** reads the word too, after the recording; it only ever
 reads the word the recording is of, since pressed during the feedback
 after a right answer it used to finish on the next word and read that one
-out before the student had tried it. (`say-hear-help`) All speech picks the best available
-`en-US` voice (`Core.voice` in `game-core.js`), preferring Chrome/ChromeOS's
-natural voice over the flat default, and re-picks once Chrome finishes
-loading its voice list (*The speaker*).
+out before the student had tried it. (`say-hear-help`) All of it is the
+recorded voice (*The speaker*). Only the fallback uses the browser's:
+`Core.voice` in `game-core.js` picks the best `en-US` one, preferring
+Chrome/ChromeOS's natural voice over the flat default, and re-picks once
+Chrome finishes loading its voice list.
 
 ## Flash-card game
 
@@ -2353,9 +2404,7 @@ them:
 3. They rate themselves: **Got it** (`1`) or **Not yet** (`2`).
 
 No mic and no typing, so it works in a loud room and on a Chromebook with a
-dead microphone. It's also the only engine that doesn't need
-`speechSynthesis` — without it the cards still work, minus the read-aloud
-check, so the start screen warns instead of disabling Start.
+dead microphone.
 
 A page passes decks rather than one word list:
 
@@ -2381,9 +2430,10 @@ words across lists on purpose.
 `cards-game.html` serves every family's cards mode, taking the list from
 `?list=`. Two config keys are worth knowing:
 
-- `speak: false` — the browser's voice never says the word. The
-  nonsense-word list needs this: a synthesiser handed "vab" guesses, wrong
-  often enough to teach the wrong answer. Directions are still read aloud.
+- `speak: false` — the speaker is never handed the word. The nonsense-word
+  list needs this: nothing under `audio/say/` says a made-up word, and a
+  synthesiser handed "vab" guesses, wrong often enough to teach the wrong
+  answer. Directions are still read aloud.
   By itself the key leaves the flip silent, with no "Hear it again" button.
 - `wordClips: true` — beside `speak: false`, the word is said from a
   recording instead (*Word clips*). The button comes back, on a flipped card
@@ -2408,7 +2458,7 @@ sight.
 in the speed round (*Fixing a missed word*).
 
 **The spelling-out waits for the mic.** After Not yet on a red word the card
-spells it ("s. a. i. d. said", 4-6 s at the slow rate). In the speed round a
+spells it ("s. a. i. d. said", one recording, up to about 8 s when slowed). In the speed round a
 missed card moves on by itself (elsewhere Next cuts the voice off), and the
 next one used to come up 1.6 s later: the voice talked over it, and with
 Listen on the mic opened on the computer's own voice about 400 ms after
@@ -2489,9 +2539,10 @@ of all is a **homophone**, and no amount of listening separates "to" from
   once the accent is stripped.
 - `sentences` gives a word a spelling-bee read — word, sentence, word — so
   the student hears *which* word it is rather than inferring it from what
-  isn't on screen. Every homophone-group member needs one. They also fix
-  heteronyms, where the synthesiser has to guess a pronunciation: "does" as
-  the female deer, "live" as in live television, "minute" as in tiny.
+  isn't on screen. Every homophone-group member needs one. They also settle
+  heteronyms: the recording of "does", "live" or "minute" says one of its two
+  readings (set by hand in `PRON`, `tools/kokoro-say/build.py`), and the
+  sentence shows which word is meant.
 
 This is not hypothetical for the red-word lists: `to`/`two` are both on
 List 1 and `there`/`their` both on List 2, so without the guards the very
@@ -2508,10 +2559,9 @@ your has only one of each to offer): the empty places are filled from the whole
 list, still never two that sound the same (`topUp()`).
 
 `match-game.html` serves every family's Match it mode except the nonsense
-words, which have none — the game works by *saying* the word with the
-browser's voice, and that voice can't reliably say a word that isn't one.
-Recorded clips of the 40 now exist (*Word clips*), so it could be built on
-them; it hasn't been. Syllable dots are stripped
+words, which have none — the game works by *saying* the word, and it hasn't
+been built to take that from the recordings of the 40 made-up words (*Word
+clips*), though they exist. Syllable dots are stripped
 on the way in: a dotted tile would both give the split away and mark that
 tile out from its distractors.
 
@@ -2758,7 +2808,8 @@ most common thing a struggling reader has been taught wrong, and they have
 done it faithfully for years.
 
 So the sounds come from files. `audio/ph/<TOKEN>.mp3`, one per token
-`phonemes()` can emit (37 of them; `DH`, below, is one more), made by `tools/kokoro-phonemes/` from
+`phonemes()` can emit (37 of them) and one more, `DH`, the voiced th of *this*
+(38 files), made by `tools/kokoro-phonemes/` from
 **Kokoro** (hexgrad/Kokoro-82M, Apache-2.0), voice `af_heart` — the same
 voice as the teacher's article read-alouds. The first set came from espeak-ng
 (`tools/make-phonemes.sh`, kept as a fallback that would overwrite these
@@ -2778,6 +2829,13 @@ spectral flux, high-band burst):
 - **Short continuants and vowels** are time-stretched to about 0.4–0.45 s
   (vowels up to ~0.57 s) with rubberband; fricatives and /h/ (noise, where
   rubberband smears) are extended granularly. Stretch is capped at 2.6×.
+- **`DH` is built, not cut.** The voice's ð lasts a few hundredths of a
+  second, so `dh_clip` draws out the ð at the start of *these* and lays the
+  friction of the `TH` clip under it. Blending never plays it: `phonemes()`
+  says `TH` for every "th".
+- **`V` and `Z` come from between two vowels.** Cut from the end of *love* and
+  *buzz* they had no voice in them and sounded like f and s. `held_clip` takes
+  them from two made-up strings the voice says voiced throughout.
 - **Levels:** every clip is gained to the same −20 dB mean and limited to
   −2 dBFS (the first espeak set had loud vowels and near-silent F, TH, V),
   with a 10 ms fade-in and 40 ms fade-out (stops 3/15 ms), 22.05 kHz mono
@@ -2836,13 +2894,12 @@ sounds to play for those, one entry per span, and `playSpans()` /
 and Blend It. Matching, `diagnose()` and every listening count still read
 `phonemes()`, so adding a word here moves no verdict. Two compound tokens
 exist for it, `YUW` (/y/ /oo/) and `GZ` (the *x* in *exam*). `DH`, the voiced
-*th*, has its own clip name; until `audio/ph/manifest.json` lists it the
-player skips that one sound. The manifest is fetched with the ordinary cache
-for that reason. When adding a word to a list that sounds words out, tap it
-and listen; if a sound is wrong, add it to `PLAY_AS`.
-
-Still played by the rules, and known: *n* before *k* (*honk*, *sank*,
-*thinking*) plays /n/, not /ng/.
+*th*, has its own clip, `audio/ph/DH.mp3`. The player skips a sound that
+`audio/ph/manifest.json` does not list, and fetches the manifest with the
+ordinary cache so a new clip is found. *n* before *k* (*honk*, *sank*,
+*thinking*) is listed there too, to play /ng/. When adding a word to a list
+that sounds words out, tap it and listen; if a sound is wrong, add it to
+`PLAY_AS`.
 
 ### Blend It
 
@@ -2864,9 +2921,8 @@ apart) before telling the student *Couldn't load the sounds. Reload the page.*
 (`blendit-retry`, `blendit-retry-fail`). On the second miss the sounds play once more and **the
 letters light up with them**, in order, using `phonemeSpans` — *that* sound
 is spelled by *those* letters, the join the whole game exists to make. Then
-the whole word, spoken by the browser's voice; never for the nonsense list,
-where a synthesiser handed "vab" says "verb" (its word is a recording, after
-Check).
+the whole word, from the speaker; not for the nonsense list, whose word is a
+recording from `audio/words/`, after Check.
 
 Every pause after an answer is a timer (1.2 s after a right answer, the
 reveal after a second miss), and each one notes the **round** it was made
@@ -2932,7 +2988,8 @@ not to decode. So nothing plays until Check (Say it, Blend it) or the flip
 
 `wordClips: true` in a mode's `modeConfig` turns it on (`say`, `blendit` and
 `cards` on Nonsense Words; not the retired `fluency`). The list keeps
-`speak: false`, which is about the synthesiser only. `needs` is headphones.
+`speak: false`, which is about the speaker only: `audio/say/` holds no
+made-up word. `needs` is headphones.
 
 `GameCore.wordAudio()` fetches the manifest once per page and resolves to a
 player — `has(word)`, `load(word)`, `play(word, delayMs)`, `cancel()` — or to

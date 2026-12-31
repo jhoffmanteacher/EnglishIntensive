@@ -60,8 +60,7 @@ window.BlendGame = (function(){
       phoneticDistance = Core.phoneticDistance,
       normalize        = Core.normalize,
       findPhonemeSeq   = Core.findPhonemeSeq,
-      ACCEPT           = Core.ACCEPT,
-      NUM_WORDS        = Core.numberWords;
+      ACCEPT           = Core.ACCEPT;
 
   function blendPart(word, atStart, blendLength){
     return atStart ? word.slice(0, blendLength) : word.slice(-blendLength);
@@ -500,12 +499,13 @@ window.BlendGame = (function(){
     /* The ten seconds, from now. Started again by anything that shows the
        student is still working on the word (a tapped sound, Hear it, Hear
        yourself, a wrong say-back): it moved on in the middle of a tap. It
-       doesn't run while the page is hidden. */
+       doesn't run while the page is hidden, or while the word is being said:
+       say() starts it when it ends. */
     function sayBackClock(){
       if(!sayBack) return;
       if(sayBackTimer) clearTimeout(sayBackTimer);
       sayBackTimer = null;
-      if(document.hidden) return;
+      if(document.hidden || speaking) return;
       sayBackTimer = setTimeout(function(){
         sayBackTimer = null;
         if(sayBack && playing()) moveOnFromSayBack("Let's move on.");
@@ -744,11 +744,6 @@ window.BlendGame = (function(){
       });
     }
 
-    // The written hint read aloud: a colon is a pause, not a word.
-    function spokenHint(message){
-      return String(message || "").replace(/:\s*/, ", ") + ".";
-    }
-
     function wordMatches(heard, target){
       return wordMatchesCore(heard, target, level, atStart, blendLength, WORDS, soundSeq, HOMOPHONES);
     }
@@ -867,12 +862,31 @@ window.BlendGame = (function(){
       var m = comboMultiplier(streak);
       $("uiCombo").textContent = m > 1 ? "×" + m + " combo!" : "";
     }
+    /* The recordings a card may ask for, fetched as it goes up, and the next
+       card's word, so a word starts without a lag. Never the whole list: a
+       class shares the Wi-Fi. */
+    function preloadCard(word, after){
+      if(!SPEAK) return;
+      [word, after].forEach(function(w){
+        if(!w) return;
+        var chunks = chunksFor(w);
+        Core.speaker().preload((chunks ? Core.syllableParts(chunks) : []).concat(w));
+      });
+    }
+    // The coach's fixed lines, once Voice is on.
+    function preloadCoach(){
+      var L = Core.LINES;
+      Core.speaker().preload([L.nice, L.gotIt, L.saidIt, L.correct, L.yes, L.good, L.perfect,
+        Core.streakLine(5), Core.streakLine(10), Core.streakLine(15), Core.streakLine(20)]);
+    }
+
     function render(){
       var w = queue[idx];
       hush();       // the last card's word must not be heard over this one
       cardNo++;
       if(wAudio) wAudio.load(w);
       else loadWords();
+      preloadCard(w, queue[idx+1]);
       $("uiWord").innerHTML = markup(w);
       Core.markWordCase($("uiWord"), w);
       // Anything the recogniser is still saying about the last word stays
@@ -1043,6 +1057,9 @@ window.BlendGame = (function(){
       // A fresh try: a mic still broken says so again. A connection that
       // gave out last round gets its retries back, as One minute's do.
       micFault = ""; micStop.ok(); net.ok();
+      // Said after a second miss, Voice on or off.
+      if(SPEAK) Core.speaker().preload([Core.LINES.wordIs, Core.LINES.sayIt]);
+      if(voiceOn) preloadCoach();
       render();
       if(!SELF_CHECK) startMicLoop();
     }
@@ -1191,7 +1208,7 @@ window.BlendGame = (function(){
         snd.good();
       }
       if(voiceOn){
-        var phrase = milestone ? (numberWord(streak) + " in a row!") : praisePhrase(queue[idx]);
+        var phrase = milestone ? Core.streakLine(streak) : praisePhrase(queue[idx]);
         say(phrase, { rate: 1.0, pitch: 1.05 });
       }
       /* Give the praise room to finish: the next card cuts off whatever is
@@ -1270,7 +1287,7 @@ window.BlendGame = (function(){
            which part went wrong stays a Voice extra. A made-up word is
            never read (SPEAK false): the student says it back from the
            letters alone. */
-        var hint = voiceOn && dx ? spokenHint(dx.message) : null;
+        var hint = voiceOn && dx ? Core.spokenHint(dx.message) : null;
         if(!SPEAK){
           // The hint names letters, not the word, so it can still be said.
           if(hint) say(hint, { rate: 0.9 });
@@ -1278,7 +1295,7 @@ window.BlendGame = (function(){
           // Syllable by syllable, then the whole word.
           say(Core.syllableParts(targetChunks).concat(target, hint), { rate: 0.9 });
         } else {
-          say(["The word is", target, hint, "Now you say it."], { rate: 0.9 });
+          say([Core.LINES.wordIs, target, hint, Core.LINES.sayIt], { rate: 0.9 });
         }
         startSayBack();
       } else {
@@ -1568,15 +1585,12 @@ window.BlendGame = (function(){
     var lastPraise = -1;
     function praisePhrase(word){
       // The word is a part of its own, so it can be its own recording.
-      var options = ["Nice!", "Got it!", "You said it!", "Correct!", SPEAK ? ["Yes!", word] : "Good!", "Perfect!"];
+      var L = Core.LINES;
+      var options = [L.nice, L.gotIt, L.saidIt, L.correct, SPEAK ? [L.yes, word] : L.good, L.perfect];
       var i;
       do { i = Math.floor(Math.random() * options.length); } while(i === lastPraise);
       lastPraise = i;
       return options[i];
-    }
-    function numberWord(n){
-      var w = NUM_WORDS[n];
-      return w ? (w.charAt(0).toUpperCase() + w.slice(1)) : String(n);
     }
 
     var sayId = 0;      // the newest say()
@@ -1589,7 +1603,7 @@ window.BlendGame = (function(){
         if(opts.pitch) part.pitch = opts.pitch;
         return part;
       });
-      if(!speaker.can() || !parts.length) return;
+      if(!parts.length) return;
       var mine = ++sayId;
       speaking = true;
       stopListening();
@@ -1599,13 +1613,14 @@ window.BlendGame = (function(){
         if(mine !== sayId) return;
         speaking = false;
         holdMic(350);   // let the speakers settle before listening again
+        sayBackClock();   // its ten seconds are for saying it, after hearing it
       } });
     }
 
     function hearIt(){
-      // 0.75 sounded noticeably more robotic/stretched than a lighter
-      // slowdown — 0.85 still gives a struggling reader a clear, unhurried
-      // word without pushing the synthesis into its worst-sounding range.
+      // The rate is for the fallback voice: the recording is unhurried
+      // already and plays as it is (clipRate). Below 0.85 the synthesiser
+      // sounds stretched.
       // busy: the word on screen is answered. The H key checks it too.
       if(!SPEAK || busy) return;
       // Help is fine; it just isn't a first try. render() clears it.
@@ -1659,9 +1674,9 @@ window.BlendGame = (function(){
       });
     });
 
-    // Greyed out rather than silently dead on a browser that can't speak.
-    if(!Core.speaker().can()) $("btnDirections").disabled = true;
-    else $("btnDirections").addEventListener("click", readDirections);
+    // The coach speaks from a recognition result or a timer, not a tap.
+    Core.speaker().unlockOnTap();
+    $("btnDirections").addEventListener("click", readDirections);
     /* A self-check has no mic-check screen: Start goes straight to the
        first word, because there is no permission to ask for. */
     function begin(){ if(SELF_CHECK) startGame(pendingList); else startMicCheck(); }
@@ -1718,6 +1733,7 @@ window.BlendGame = (function(){
       $("btnVoice").addEventListener("click", function(){
         voiceOn = !voiceOn;
         try{ localStorage.setItem("blendVoice", voiceOn ? "1" : "0"); }catch(e){}
+        if(voiceOn) preloadCoach();
         renderVoice();
       });
       renderVoice();

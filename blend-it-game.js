@@ -419,6 +419,8 @@ window.BlendItGame = (function(){
       hush();       // the last card's word must not be heard over this one
       if(wAudio) wAudio.load(queue[idx]);
       else loadWords();
+      // This word and the next, ready for the reveal or Hear it.
+      if(SPEAK) Core.speaker().preload([queue[idx], queue[idx+1]]);
       promptWord();
     }
 
@@ -615,7 +617,14 @@ window.BlendItGame = (function(){
         // Nothing to say for a made-up word: a synthesiser handed "vab"
         // guesses, and it guesses "verb".
         if(SPEAK) say(word, 0.85);
-        setTimeout(function(){ if(!sameRound(r)) return; busy = false; next(); }, SPEAK ? 1500 : 900);
+        // On a slow connection the word is still to come: wait for it (3 s at
+        // most), since the next card would cut it off.
+        var waits = 0;
+        setTimeout(function go(){
+          if(!sameRound(r)) return;
+          if(speaking && waits++ < 30){ setTimeout(go, 100); return; }
+          busy = false; next();
+        }, SPEAK ? 1500 : 900);
       });
     }
 
@@ -825,7 +834,6 @@ window.BlendItGame = (function(){
     var sayId = 0;      // the newest say()
     function say(text, rate){
       var speaker = Core.speaker();
-      if(!speaker.can()) return;
       var mine = ++sayId;
       speaking = true;
       stopListening();
@@ -968,8 +976,9 @@ window.BlendItGame = (function(){
     loadClips(0);
     loadWords();
 
-    if(!Core.speaker().can()) $("btnDirections").disabled = true;
-    else $("btnDirections").addEventListener("click", function(){ Core.speaker().say(Core.directionParts($("s-start"))); });
+    // The reveal speaks from a recognition result, not a tap.
+    Core.speaker().unlockOnTap();
+    $("btnDirections").addEventListener("click", function(){ Core.speaker().say(Core.directionParts($("s-start"))); });
 
     // A self-check has no mic-check screen: Start goes straight to the first word.
     $("btnStart").addEventListener("click", function(){ snd.click(); if(SELF_CHECK) startGame(WORDS); else startMicCheck(); });
