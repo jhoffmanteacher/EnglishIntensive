@@ -549,9 +549,10 @@ offered mode goes red as a reminder). Nothing else changes.
 
 - **another red list** — one array in `RED_LISTS`, and a line in
   `meanings.js` for each new word in it.
-- **any new real word** — a line in `meanings.js` (*Word meanings*) and its
-  recording (*Recording a text*); `tests.html` fails on a word without
-  either. A nonsense word gets neither.
+- **any new real word** — a line in `meanings.js` (*Word meanings*) and two
+  recordings, the word's and the meaning's (*Recording a text*); `tests.html`
+  fails on a missing one. A nonsense word has no meaning, and its clip is made
+  another way (*Word clips*).
 - **another mode on an existing list** — one key in that family's
   `modes`, and the same key in its `order`, where a sequence should open it
   (the test that `order` names every offered mode fails until it is there).
@@ -871,9 +872,10 @@ file that won't play. Only `game-core.js` touches `speechSynthesis`.
 - `say(parts, opts)`: `parts` is a string, a `{ text, src, rate, pitch,
   synth }` object, or an array of either, said in order. A part with no `src`
   plays `audio/say/<slug>.mp3`; `syllableParts()` gives
-  `audio/parts/<slug>.mp3`. `synth: true` asks for the synthesiser and
-  requests no file (only the word meanings, below). `opts` is
-  `{ delay, onstart, onend(ran) }`.
+  `audio/parts/<slug>.mp3`, and `meaningPart()` gives
+  `audio/meanings/<slug>.mp3`. `synth: true` asks for the synthesiser and
+  requests no file (nothing on the site does; `tests.html` uses it to watch
+  what the engines say). `opts` is `{ delay, onstart, onend(ran) }`.
 - `cancel()`, `busy()` (from `say()` until `onend`, delay and loading
   included), `can()` (whether the browser has `Audio`), `load(srcs)` and
   `preload(parts)` (fetch files ahead), `unlockOnTap()`.
@@ -903,9 +905,9 @@ pitch is for the fallback only.
 
 **Fetched ahead.** A clip that has to load makes a word start late, so engines
 fetch what is about to be needed: the card's word and sentence, the next
-card's where it is known, the syllables where a card can show the split, and
-the coach lines when **Voice** is turned on. Never a whole list: a class
-shares one Wi-Fi. A fetched file is kept as a `blob:` address and played from
+card's where it is known, the syllables where a card can show the split, a
+word's meaning as its line goes up, and the coach lines when **Voice** is
+turned on. Never a whole list: a class shares one Wi-Fi. A fetched file is kept as a `blob:` address and played from
 memory, because a media element doesn't reliably reuse what `fetch()` left in
 the browser's cache (Safari never does), and GitHub Pages lets it cache for
 only ten minutes.
@@ -941,13 +943,19 @@ are read off each list's start screen). A line an engine says from code
 belongs in `GameCore.LINES` (or `streakLine()`, `spokenHint()`), never typed
 into the engine. `tests.html` fails on a text with no recording, and on a line
 typed into an engine. `tools/boot-check.sh` fails if a started engine hands
-the synthesiser anything but a word meaning, or a listed recording has no
-file.
+the synthesiser anything at all, or a listed recording has no file.
 
-**Meanings are the exception for now.** Their recordings (`audio/meanings/`)
-are not wired in, so `meaningPart()` in `game-core.js` marks the text
-`synth: true`, and the meaning button needs `speechSynthesis`
-(`canReadMeaning()`). Those two functions are the place to change.
+**A word's meaning has its own tool** (*Word meanings*). After adding or
+changing a line in `meanings.js`, in the same commit (setup in
+`tools/kokoro-meanings/README.md`):
+
+```
+python tools/kokoro-meanings/build.py --missing  # records the new, deletes the unused
+python tools/kokoro-meanings/check.py "The new meaning."
+```
+
+`tests.html` fails on a meaning with no recording, and on a recording no
+meaning uses.
 
 ### Student look: icons, directions, the end screen, the progress track
 
@@ -1054,11 +1062,12 @@ Not in Say it, Blend it or One minute: the microphone is live there, or the
 word moves on by itself.
 
 **What it does.** There is no label ("It means:"), because some entries are
-examples. The speaker button reads it with the engine's own `say()`; nothing
-reads it by itself. It never flips or rates a card, moving on to the next card
-stops it, and Spell it gives the focus back to the box they were typing in.
-There is no button where the browser can't talk. Nothing about score, streak,
-stats, comeback decks or anything saved changes.
+examples. The speaker button plays its recording through the engine's own
+`say()`; nothing reads it by itself. It never flips or rates a card, moving on
+to the next card stops it, and Spell it gives the focus back to the box they
+were typing in.
+There is no button where the browser can't play a recording. Nothing about
+score, streak, stats, comeback decks or anything saved changes.
 
 **How it reaches an engine.** `practice.js` passes `cfg.meanings`, the way
 sentences are passed; no engine reads the global. It is not passed for a list
@@ -1090,11 +1099,22 @@ wording. The rules:
 
 A word on two lists has one entry. A word with no entry simply shows nothing.
 
+**Its recording.** Every meaning is an mp3 in the site's Kokoro voice,
+`audio/meanings/<slug>.mp3`, listed in a `manifest.json` of the same shape as
+`audio/say/`'s. `meaningPart()` in `game-core.js` names the file from the text,
+and `showMeaning()` fetches it as the line goes up. If the file won't load or
+play, the browser's voice reads the text (*The speaker*). A clip is named for
+its text, not its word (lower case, accents off, hyphens, and `-accent` on the
+end of a text that had one; no text has one today), so an edited meaning finds
+no file instead of playing the old recording; after adding or changing one,
+record it (*Recording a text*).
+
 **The test.** `tests.html` fails on a real word with no meaning, an entry for
 a word that is on no such list, a word written twice, and a text that is
-empty, untrimmed, has angle brackets or runs past 12 words. It also runs the
-three engines and checks that the line is not there before the try. It can't
-judge the wording.
+empty, untrimmed, has angle brackets or runs past 12 words, and on a meaning
+with no recording. It also runs the three engines and checks that the line is
+not there before the try, and `tools/boot-check.sh` presses the button in each
+of them. Neither can judge the wording or how a clip sounds.
 
 ## Listening: what every mic mode shares
 

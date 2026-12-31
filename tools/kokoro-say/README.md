@@ -3,7 +3,7 @@
 Build-time tool for `audio/say/*.mp3` and `audio/parts/*.mp3`: one clip for
 every text the site says, in Kokoro `af_heart`. The clips are committed; the
 site never runs this. Two things are not here: the made-up words
-(`tools/kokoro-words/`) and the word meanings (`audio/meanings/`).
+(`tools/kokoro-words/`) and the word meanings (`tools/kokoro-meanings/`).
 
 No person has listened to these clips unless someone says so. The check is
 machines judging a machine.

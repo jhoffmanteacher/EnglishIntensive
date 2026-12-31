@@ -49,9 +49,9 @@ for dir in audio/ph audio/words; do
     fi
   done
 done
-# And every recording of what the site says: listed in audio/say or
-# audio/parts, on disk, and more than an empty file.
-if ! python3 -I - "$ROOT/audio/say" "$ROOT/audio/parts" <<'PY'
+# And every recording of what the site says: listed in audio/say, audio/parts
+# or audio/meanings, on disk, and more than an empty file.
+if ! python3 -I - "$ROOT/audio/say" "$ROOT/audio/parts" "$ROOT/audio/meanings" <<'PY'
 import json, os, sys
 bad = []
 for folder in sys.argv[1:]:
@@ -63,7 +63,8 @@ for folder in sys.argv[1:]:
 for line in bad[:10]:
     print("--- clips: missing or silent: audio/" + line)
 if bad:
-    print("--- record them: python tools/kokoro-say/build.py --missing (tools/kokoro-say/README.md)")
+    print("--- record them: python tools/kokoro-say/build.py --missing (tools/kokoro-say/README.md), "
+          "or for audio/meanings, python tools/kokoro-meanings/build.py --missing")
 sys.exit(1 if bad else 0)
 PY
 then fail=1; fi
