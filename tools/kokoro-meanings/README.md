@@ -33,7 +33,7 @@ models are there.
 
 ```
 python tools/kokoro-meanings/build.py --missing    # after editing meanings.js
-python tools/kokoro-meanings/build.py              # every clip, 5 or 6 minutes on 4 cores
+python tools/kokoro-meanings/build.py              # every clip, about 6 minutes on 4 cores
 python tools/kokoro-meanings/build.py pond "a big boat"    # just these: words or whole texts
 ```
 
@@ -43,11 +43,14 @@ the clips present. `--out DIR`, `--voice NAME`, `--jobs N`.
 
 ## How a clip is made
 
-- **Named for its text.** Lower case, accents off, every run of anything but
-  a–z and 0–9 one hyphen: "a small lake" → `a-small-lake.mp3`. An edited
-  meaning asks for a file that does not exist, so it can never play the old
-  recording. Two texts that come to one name share the clip, and the build
-  stops if they would not sound the same (none do today).
+- **Named for its text**, by the same rule as the site's `Core.clipSlug`: NFD,
+  accents off, lower case, every run of anything but a–z and 0–9 one hyphen,
+  trimmed: "a small lake" → `a-small-lake.mp3`. A text that lost an accent
+  ends `-accent`, so "resumé" → `resume-accent.mp3` and cannot take the clip
+  of "resume" (no text has an accent today). An edited meaning asks for a file
+  that does not exist, so it can never play the old recording. Two texts that
+  come to one name share the clip, and the build stops if they would not sound
+  the same (none do today).
 - **Said after a lead-in and cut back out** at the pause ("okay." by
   default). Asked for alone, this voice puts a stray vowel before a short
   phrase that opens on a consonant: "mom" came out "imam", "cloth" "in cloth",
@@ -58,24 +61,34 @@ the clips present. `--out DIR`, `--voice NAME`, `--jobs N`.
 - **The hiss is cut.** This voice often puts a puff of noise after a sentence:
   "water" came out "waterz", "breathe" like "breeze". `drop_hiss` removes it
   from texts that end on a sound with no hiss of its own.
-- **`FIXES`** holds what misaki reads wrongly: "wound" in "something wound in
-  circles" (it gave the injury), and a comma in "metal rings joined together",
-  without which the d of "joined" is lost.
+- **`FIXES`** holds the symbols that are changed before the model sees them:
+  "wound" in "something wound in circles" (misaki gave the injury), a comma in
+  "metal rings joined together" (without it every lead-in heard "join
+  together"), and the weak vowel in "opposite" (with misaki's, the z came out
+  as s at every lead-in, speed and seed tried).
 - **`SETTINGS`** holds the texts that needed another take (lead-in, speed,
-  seed), each with what was wrong with the default one. The lead-in changes
-  how the text after it is said: with "okay." the clip for "cloth" said
-  "class", with "say." it says "cloth".
-- Speed 0.8. Levels as the word clips (−20 dB, limited to −2 dBFS, 5 ms in
+  seed), each with what was wrong with the default one, or marked as too quick
+  beside the first take. The lead-in changes how the text after it is said:
+  with "okay." the clip for "cloth" said "class", with "say." it says "cloth".
+  It also changes the length; the seed does not.
+- **Speed 0.745.** The first take was 0.80. The teacher asked for it 0.9 times
+  as fast (2026-12-30), so speech 1.11 times as long. Kokoro's setting does not
+  scale exactly: 0.72 (0.80 × 0.9) gave 1.14 times over all the clips, 0.745
+  gives 1.11. It is the model that speaks more slowly; no audio is stretched.
+  Seven texts use another speed (0.69–0.76): five that no lead-in made both
+  slow enough and right, and two to get a lost sound back.
+- Levels as the word clips (−20 dB, limited to −2 dBFS, 5 ms in
   and 20 ms out, 22.05 kHz mono).
 - A rebuild on one machine gives the same bytes, one clip or all of them.
   Another machine or torch version may differ slightly, so run the check.
 
 ## Size
 
-mp3 at `-q:a 5`, about 54 kbit/s, 4.8 MB in all. Measured on six clips against
-the audio before encoding:
+mp3 at `-q:a 5`, about 53 kbit/s, 5.2 MB in all. The quality was chosen on the
+first take (0.80, folder 4.8 MB then), measured on six clips against the audio
+before encoding:
 
-| `-q:a` | folder | signal to noise | spectral distance |
+| `-q:a` | folder at 0.80 | signal to noise | spectral distance |
 |---|---|---|---|
 | 2 (the word clips) | 6.4 MB | 24.5 dB | 2.45 dB |
 | 4 | 5.5 MB | 22.7 dB | 2.70 dB |
@@ -111,16 +124,20 @@ was an s, and only the notes showed it.
   allowances above: "underwater"; "two" written "to"; "1", "2" and "4" written
   as words.
 - The takes in `SETTINGS` were chosen with these same checks, so that figure is
-  partly by construction. The blind figure, every text at the default before
-  any fix, was 462/471 transcribed as written, with the same allowances.
-- On the 71 shortest clips `--model medium.en` agrees on 69. On the other two
-  it writes what a 0.8 s clip cannot hold ("They will. They will.", and "the
-  number one" followed by a video sign-off), which is that model's habit on
-  very short audio.
+  partly by construction. Every text at the default, with the two older `FIXES`
+  but no `SETTINGS` take, was 468/471 transcribed as written.
+- The phoneme model writes a consonant differently in 20 clips (21 on the first
+  take), mostly a weak r, an added p in "something" or th unvoiced in "with it".
+- Against the first take, speech (first sound to last) is 1.115 times as long,
+  all clips added up (median clip 1.11). Every clip is longer than it was,
+  from 1.04 to 1.35 times.
+- The longest pause inside a clip is 135 ms. The limits in `check.py` (120–750
+  ms a syllable, 250 ms pause, 700 ms at a comma) did not need to move.
+- On the 71 shortest clips `--model medium.en` agrees on all 71.
 - All 17 plants are flagged: another text's words, a last word left off, cut
   short (sharp or faded), the lead-in left in, asked for alone, the hiss left
   on, silence, silence first, clipping.
-- Length 0.57–2.60 s, mean 1.50 s.
+- Length 0.62–2.88 s, mean 1.65 s.
 
 ## What the check cannot see
 
@@ -131,14 +148,21 @@ word being recognised, or whether a sentence sounds natural.
 
 ## Still to be judged by ear
 
-Passing is not the same as having been listened to. These first:
+The teacher heard a sample of 26 clips from the first take (0.80), said they
+sound good, and asked for them slower. **These slower takes have not been
+heard.** Passing is not the same as having been listened to. These first:
 
+- "happy": a p, not a b (most other slower takes said "habby").
+- "the opposite of left": a z in "opposite", not an s.
+- "what you breathe": the "you", and a soft th, not a z.
+- "plants a farmer grows" and "things you wear": slowed the most for their
+  length; do they sound drawn out?
 - "metal rings joined together": is the d of "joined" there, and does the
   comma sound natural?
-- "plants a farmer grows": the s of "plants" is short.
-- "what you breathe": a soft th, not a z.
+- "big", "mom" (speed 0.69).
+- "a thin bit of smoke or hair", "a small store", "sudden, strong fear", "to
+  send a ball through the air", "not here anymore": the phoneme model does not
+  hear the final r.
 - "something wound in circles, like rope" and "when “s” sounds like “th”"
   (said "ess" and "tee aitch").
-- "a small store", "sudden, strong fear", "to send a ball through the air":
-  the phoneme model does not hear the final r.
 - Final t, as in "a big boat", is a crisp burst, as in the word clips.

@@ -991,7 +991,8 @@ A word on two lists has one entry. A word with no entry simply shows nothing.
 **Recorded, not played yet.** Every meaning is also an mp3 in the site's
 Kokoro voice, `audio/meanings/<slug>.mp3` with a `manifest.json`, but the site
 does not play them yet: the speaker button still uses the browser's voice. A
-clip is named for its text, not its word (lower case, accents off, hyphens),
+clip is named for its text, not its word (lower case, accents off, hyphens,
+and `-accent` on the end of a text that had one; no text has one today),
 so an edited meaning finds no file instead of playing the old recording; after
 adding or changing one, run `python tools/kokoro-meanings/build.py --missing`
 (set-up and check: `tools/kokoro-meanings/README.md`).

@@ -293,7 +293,7 @@ def plants(work, clips_dir):
         return os.path.join(work, 'plant-%d.mp3' % n[0])
 
     def bare(text):
-        a, _ = words.synth(build.phonemes(text), 0.8, 0, 'af_heart')
+        a, _ = words.synth(build.phonemes(text), build.DEFAULT[1], 0, 'af_heart')
         return words.trim(a)
 
     for said, claimed in [('a small lake', 'a big boat'), ('to run fast', 'to run slowly'),
@@ -324,7 +324,7 @@ def plants(work, clips_dir):
     # the lead-in never cut away
     for text in ['a small lake', 'mom']:
         p = path()
-        a, _ = words.synth(words.CARRIERS['okay'] + build.phonemes(text), 0.8, 0, 'af_heart')
+        a, _ = words.synth(words.CARRIERS['okay'] + build.phonemes(text), build.DEFAULT[1], 0, 'af_heart')
         build.encode(words.trim(a), p)
         yield 'the lead-in left in', text, p
 

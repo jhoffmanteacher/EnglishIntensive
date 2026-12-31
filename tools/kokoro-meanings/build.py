@@ -38,37 +38,55 @@ QUALITY = '5'       # libmp3lame -q:a; README.md in this folder, "Size"
 # alone, this voice puts a stray vowel before a short phrase that opens on a
 # consonant ("uh-mom", "in-cloth", "eh-too sweet").
 # (lead-in, speed, seed); the lead-ins are kokoro-words' CARRIERS.
-DEFAULT = ('okay', 0.80, 0)
+# Speed: the first take was 0.80. The teacher asked for 0.9 times the speed he
+# heard, so speech 1.11 times as long. Kokoro's setting does not scale exactly
+# (0.72 gave 1.14 times); 0.745 gives 1.11.
+DEFAULT = ('okay', 0.745, 0)
 # Texts that need another take, each with what was wrong with the default one.
 SETTINGS = {
-    'metal rings joined together': ('say', 0.80, 0),    # heard "join"; see FIXES
-    'plants a farmer grows': ('now', 0.85, 0),    # the s of "plants" was lost
-    'a bunch of flowers': ('say', 0.80, 0),    # an extra "sh" after "bunch"
-    'a list of your jobs and skills': ('next', 0.80, 0),    # the l of "skills" was lost
-    'a thin bit of smoke or hair': ('next', 0.80, 0),    # the r of "hair" was not heard
-    'bread made hot and brown': ('say', 0.80, 0),    # a "d" after "brown"
-    'cloth': ('say', 0.80, 0),    # it said "class"
-    'color you put on a wall or picture': ('say', 0.80, 0),    # an extra "sh" in "picture"
-    'got something with money': ('say', 0.80, 0),    # "sumting": t for th
-    'how fast something moves': ('next', 0.80, 0),    # "sumting": t for th
-    'I got a text from my mom.': ('say', 0.80, 0),    # "tex fum my mah": three sounds lost
-    'My parents love their dog.': ('next', 0.80, 0),    # the r of "their" was lost
-    'pictures in your mind while you sleep': ('say', 0.80, 0),    # "pikshers" for "pictures"
-    'the big idea in a story': ('say', 0.80, 0),    # heard "and a story"
-    'the opposite of left': ('say', 0.85, 0),    # s for the z sound of "opposite"
-    'things you wear': ('say', 0.80, 0),    # the r of "wear" was not heard
-    'tiny bits of rock at the beach': ('say', 0.80, 0),    # the th of "the" was lost
-    'to breathe fast and hard': ('next', 0.80, 0),    # the d of "and" was lost
-    'to choose someone for a job': ('next', 0.80, 0),    # the w of "someone" was lost
-    'to say you will really do something': ('next', 0.80, 0),    # an extra l
-    'to turn around and around': ('say', 0.80, 0),    # two sounds lost in "around and"
-    'used your nose': ('say', 0.80, 0),    # run together, "use-jer"
-    'were not': ('now', 0.80, 0),    # heard "or not"
-    'wide, like a big book': ('say', 0.80, 0),    # heard "why it's like"
-    'Would you like a snack?': ('say', 0.80, 0),    # run together, "wouldja"
-    'you wipe your mouth with it': ('say', 0.80, 0),    # the th of "with" went unvoiced
-    'We were late for class.': ('next', 0.80, 0),    # the w of "were" was lost
-    'happy': ('now', 0.80, 0),    # "habby": b for p
+    # a sound lost, added or changed
+    'wide, like a big book': ('say', 0.745, 0),    # heard "why it's like"
+    'cloth': ('say', 0.745, 0),    # it said "class"
+    'He walked toward the door.': ('next', 0.745, 0),    # heard "walks"
+    'the opposite of left': ('say', 0.745, 0),    # s for the z sound of "opposite"; see FIXES
+    'plants a farmer grows': ('word', 0.73, 0),    # the s of "plants" was lost
+    'a list of your jobs and skills': ('okay', 0.76, 0),    # the l of "skills" was lost
+    'tiny bits of rock at the beach': ('word', 0.745, 0),    # the th of "the" was lost
+    'a stick with fire on the end': ('now', 0.745, 0),    # the th of "the" was lost
+    'a very large deer': ('now', 0.745, 0),    # the r of "deer" was not heard
+    'things you wear': ('word', 0.745, 0),    # the r of "wear" was not heard
+    'Close the door.': ('now', 0.745, 0),    # the r of "door" was not heard
+    'a small store with special clothes': ('next', 0.745, 0),    # the r of "store" was not heard
+    'My parents love their dog.': ('say', 0.745, 0),    # the r of "their" was lost
+    'I got a text from my mom.': ('now', 0.745, 0),    # the r of "from" was lost
+    'a person hurt by someone or something': ('now', 0.745, 0),    # the r of "person" was lost
+    'a mother\'s or father\'s boy': ('say', 0.745, 0),    # an r after "boy"
+    'to choose someone for a job': ('say', 0.745, 0),    # the w of "someone" was lost
+    'to say you will really do something': ('next', 0.745, 0),    # the l of "will" was lost
+    'what you breathe': ('next', 0.745, 0),    # "what oo": the y of "you" was lost
+    'Would you like a snack?': ('say', 0.745, 0),    # run together, "wouldja"
+    'you wipe your mouth with it': ('next', 0.745, 0),    # the th of "with" went unvoiced
+    '24 hours': ('next', 0.745, 0),    # "twenny": the t was lost
+    # no slower, or hardly slower, than the first take: another lead-in
+    'very pretty': ('next', 0.745, 0),
+    'the meal in the middle of the day': ('next', 0.745, 0),
+    'the red liquid in your body': ('say', 0.745, 0),
+    'having a lot of money': ('say', 0.745, 0),
+    'clothing for the top of your body': ('say', 0.745, 0),
+    'a big piece': ('next', 0.745, 0),
+    'a big test': ('say', 0.745, 0),
+    'good at learning and thinking': ('next', 0.745, 0),
+    'She said hello.': ('word', 0.745, 0),
+    'in this place': ('say', 0.745, 0),
+    'We were late for class.': ('next', 0.745, 0),
+    'to breathe fast and hard': ('next', 0.745, 0),
+    'from a volcano': ('word', 0.745, 0),
+    # ...and where no lead-in was slower enough, the speed too
+    'big': ('okay', 0.69, 0),
+    'mom': ('say', 0.69, 0),
+    'happy': ('next', 0.69, 0),    # most other slower takes said "habby"
+    'How are you?': ('next', 0.72, 0),
+    'to make a small cut': ('next', 0.69, 0),
 }
 
 # Last sounds after which there is no real hiss: vowels, nasals, l, r, and the
@@ -79,6 +97,8 @@ SOFT_ENDS = set('AIOWYiuæɑɔəɛɜɪʊʌᵊmnŋlɹvð')
 FIXES = {
     'something wound in circles, like rope':
         ('wˈund', 'wˈWnd', '"wound" as in "wind up"; misaki reads the injury'),
+    'the opposite of left':
+        ('ˈɑpəzət', 'ˈɑpəzᵻt', 'with a plain schwa after it the z of "opposite" came out as s'),
     'metal rings joined together':
         ('ʤˈYnd təɡ', 'ʤˈYnd, təɡ',
          'run straight on, "joined together" sounds like "join"; the comma lets the d out'),
@@ -95,10 +115,14 @@ def meanings():
 
 
 def slug(text):
-    """Lowercase, accents off, every run of anything but a-z0-9 one hyphen."""
-    t = unicodedata.normalize('NFD', text.lower())
-    t = ''.join(c for c in t if not unicodedata.combining(c))
-    return re.sub(r'[^a-z0-9]+', '-', t).strip('-')
+    """A clip's name. The same rule as the site's Core.clipSlug: NFD, combining
+    marks off, lower case, every run of anything but a-z0-9 one hyphen, trimmed.
+    A text that lost a mark ends "-accent", so "resumé" cannot take the clip of
+    "resume"."""
+    t = unicodedata.normalize('NFD', text)
+    bare = ''.join(c for c in t if not unicodedata.category(c).startswith('M'))
+    s = re.sub(r'[^a-z0-9]+', '-', bare.lower()).strip('-')
+    return s + '-accent' if bare != t else s
 
 
 def clips(m):
