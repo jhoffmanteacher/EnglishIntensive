@@ -20,7 +20,7 @@
  *
  * What belongs here is what would be a bug if it differed between games:
  * scoring, the comeback deck, the progress graphic, the stars, the confetti,
- * the voice ranking. What stays in an engine is what SHOULD differ — how it
+ * the speaker and its voice ranking. What stays in an engine is what SHOULD differ — how it
  * asks its question, how it judges the answer, and what it does with the
  * microphone. blend-game.js speaks and beeps around a live recognizer, so it
  * keeps its own say() and passes its mic-hold in as a callback here rather
@@ -1063,7 +1063,7 @@ window.GameCore = (function(){
     }
     out += escapeHtml(t.slice(at));
     return '<span class="meantext">' + out + "</span>" +
-      (window.speechSynthesis ? '<button type="button" class="meanbtn" aria-label="Hear what it means">' +
+      (speaker().can() ? '<button type="button" class="meanbtn" aria-label="Hear what it means">' +
         icon("volume-2", "ei-icon-solo") + "</button>" : "");
   }
 
@@ -1077,7 +1077,7 @@ window.GameCore = (function(){
   }
 
   // Bound once to the meaning line: a press on its button hands the text
-  // shown to `read`, which speaks it with the engine's own voice.
+  // shown to `read`, the engine's own say().
   function wireMeaning(el, read){
     el.addEventListener("click", function(e){
       if(!e.target.closest || !e.target.closest(".meanbtn")) return;
@@ -1409,6 +1409,42 @@ window.GameCore = (function(){
     };
   }
 
+  /* ---------------- what a word is PLAYED as ----------------
+     phonemeSpans() is spelling rules, and matching, diagnosis and the
+     listening counts stand on them. Some list words they read wrong, and
+     hearing that teaches the mistake: "noise" with an s, "cute" as "coot".
+     These are the sounds to play for them, one entry for each span
+     phonemeSpans() gives, and only playback reads them (playSpans).
+     tests.html fails on an entry whose count is off.
+     YUW is u saying its name and GZ is the x in exam (PH_COMPOUND). DH is
+     the voiced th: the player skips it until audio/ph/manifest.json has it.
+     (README.md, "Phoneme clips".) */
+  var PLAY_AS = {
+    // s that says z
+    noise: "N OY Z", poison: "P OY Z UH N", these: "DH IY Z",
+    // u that says its name
+    cute: "K YUW T", mule: "M YUW L", huge: "H YUW J",
+    // e that is long, or says the i in "it"
+    decoy: "D IY K OY", deploy: "D IH P L OY", destroy: "D IH S T R OY", devoid: "D IH V OY D",
+    // a that says uh
+    annoy: "UH N OY", appoint: "UH P OY N T", avoid: "UH V OY D",
+    loyal: "L OY UH L", royal: "R OY UH L",
+    // eg-ZAM
+    exam: "IH GZ AE M",
+    // -ed after t says id
+    disgusted: "D IH S G UH S T IH D"
+  };
+
+  // phonemeSpans(), with the sounds above put in for the words that need them.
+  function playSpans(word){
+    var spans = phonemeSpans(word);
+    var key = String(word == null ? "" : word).toLowerCase().replace(/[^a-z]/g, "");
+    var as = has(PLAY_AS, key) ? PLAY_AS[key].split(" ") : null;
+    if(!as || as.length !== spans.length) return spans;
+    return spans.map(function(s, i){ return { ph: as[i], start: s.start, end: s.end }; });
+  }
+  function playTokens(word){ return playSpans(word).map(function(s){ return s.ph; }); }
+
   /* ---------------- tap-to-hear ----------------
      A revealed word broken into pieces you can press. Syllables where the
      entry marks them ("fan·tas·tic"); otherwise one piece per sound, from
@@ -1424,7 +1460,7 @@ window.GameCore = (function(){
      student and the button they actually need. */
   function tapPieces(word, chunks){
     var w = String(word == null ? "" : word);
-    var spans = phonemeSpans(w);
+    var spans = playSpans(w);
     if(!spans.length) return [];
     function inWord(s){ return spanInWord(w, s.start, s.end); }
     var ranges = [];
@@ -1492,21 +1528,248 @@ window.GameCore = (function(){
     });
   }
 
-  /* ---------------- one speaker for the recorded clips ----------------
-     Phoneme clips and whole-word clips (wordAudio, below) share it: a new
-     play() of either, or either one's cancel(), ends whatever was on, at
-     once. `clipRun` is the run now wanted, and a phoneme chain that finds
-     it has moved on stops. `stopClipNow` pauses the clip that is on and
-     settles its promise; each player sets it while it has one. Nothing is
-     left to run out: a word is the student's answer key, and it must not
-     start on top of a sound. */
+  /* ---------------- one sound at a time ----------------
+     Phoneme clips, whole-word clips (wordAudio, below) and the speaker share
+     this: a new play() or say() of any of them, or a phoneme or word
+     player's cancel(), ends whatever was on, at once. `clipRun` is the run
+     now wanted, and a phoneme chain that finds it has moved on stops.
+     `stopClipNow` quiets what is on and settles its caller; each sets it
+     while it has something on. Nothing is left to run out: a word is the
+     student's answer key, and it must not start on top of a sound. */
   var clipRun = 0;
   var stopClipNow = null;
   function newClipRun(){
     clipRun++;
-    if(stopClipNow){ var stop = stopClipNow; stopClipNow = null; stop(); }
+    // A loop, so nothing a stopped caller starts in its callback is left on.
+    while(stopClipNow){ var stop = stopClipNow; stopClipNow = null; stop(); }
     return clipRun;
   }
+
+  /* ---------------- the speaker ----------------
+     Everything the site says goes through this one object, so that a
+     recorded clip can take the synthesiser's place anywhere and there is one
+     thing to cancel. What has to happen around speech (the microphone, the
+     "talking" button) stays in each engine, hung on onstart and onend.
+
+     say(parts, opts): parts is a string, { text, src, rate, pitch }, or an
+     array of either. A part with `src` plays that file, and the synthesiser
+     reads its `text` only if the file won't play. opts is
+     { delay, onstart, onend(ran) }. onend is called exactly once, whatever
+     happens, because engines hold a microphone shut until it is. It must not
+     be left to the browser: Chrome sometimes never fires an utterance's
+     onend. */
+  var CLIP_GAP_MS = 250;       // between a clip and the part beside it
+  var CLIP_START_MS = 4000;    // a file not playing by now is given up on
+  var CLIP_MAX_MS = 20000;     // no clip is this long
+  var SYNTH_GRACE_MS = 10000;  // how long past its estimate a voice still talking is waited for
+  var SYLLABLE_RATE = 0.7;
+
+  // The file name a text's clip is saved under. tools' build script must
+  // agree. An accent is noted, so "resumé" and "resume" are two clips.
+  function clipSlug(text){
+    var s = String(text == null ? "" : text).normalize("NFD");
+    var accent = /[\u0300-\u036f]/.test(s);
+    if(accent) s = s.replace(/[\u0300-\u036f]/g, "");
+    s = s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+    return accent ? s + "-accent" : s;
+  }
+
+  // Part rates are synthesiser rates. A recording stretched far sounds
+  // smeared, so a clip has only two speeds.
+  function clipRate(rate){ return rate && rate < 0.85 ? 0.8 : 1; }
+
+  // A string or a part, as a new part; `rate` fills in a missing one.
+  function speechPart(p, rate){
+    var o = p && typeof p === "object" ? p : { text: p };
+    return { text: String(o.text == null ? "" : o.text), src: o.src || "",
+             rate: o.rate || rate || 0, pitch: o.pitch || 0 };
+  }
+
+  // A chunked word's syllables, each said on its own and slowly.
+  function syllableParts(chunks){
+    return (chunks || []).map(function(c){ return { text: c, rate: SYLLABLE_RATE }; });
+  }
+
+  function makeSpeaker(){
+    var el = null;          // one element for every clip: iPad Safari unlocks each one on a tap
+    var current = null;     // stops the say() that is on, or null
+    var held = null;        // Chrome can drop the events of an utterance nothing holds
+    var loaded = Object.create(null);
+
+    function can(){ return !!window.speechSynthesis; }
+    function synthOn(){
+      var s = window.speechSynthesis;
+      try{ return !!(s && (s.speaking || s.pending)); }catch(e){ return false; }
+    }
+    function synthCancel(){
+      if(window.speechSynthesis){ try{ window.speechSynthesis.cancel(); }catch(e){} }
+    }
+
+    function say(parts, opts){
+      opts = opts || {};
+      var list = [].concat(parts || []).map(function(p){ return speechPart(p); })
+        .filter(function(p){ return p.text || p.src; });
+      if(!list.length){ if(opts.onend) opts.onend(true); return; }
+      newClipRun();
+      synthCancel();        // a queued utterance would otherwise go first
+
+      var over = false, began = false, ran = true;
+      var wait = null;      // the delay, or the pause between parts
+      var silence = null;   // quiets the part that is on
+
+      function end(ok){
+        if(over) return;
+        over = true;
+        clearTimeout(wait);
+        if(silence){ var quiet = silence; silence = null; quiet(); }
+        if(current === stop) current = null;
+        if(stopClipNow === stop) stopClipNow = null;
+        if(opts.onend) opts.onend(ok);
+      }
+      function stop(){ end(false); }
+      function begin(){
+        if(over || began) return;
+        began = true;
+        if(opts.onstart) opts.onstart();
+      }
+      function from(i){
+        if(over) return;
+        if(i >= list.length){ end(ran); return; }
+        if(i && (list[i - 1].src || list[i].src)) wait = setTimeout(function(){ part(i); }, CLIP_GAP_MS);
+        else part(i);
+      }
+      function part(i){
+        if(list[i].src){ clip(list[i], function(){ from(i + 1); }); return; }
+        // Utterances queue in the browser, so a run of them goes in at once.
+        var j = i;
+        while(j < list.length && !list[j].src) j++;
+        synth(list.slice(i, j), function(){ from(j); });
+      }
+
+      function synth(group, then){
+        var done = false, watch = null, chars = 0;
+        function finish(ok){
+          if(over || done) return;
+          done = true;
+          clearTimeout(watch);
+          silence = null;
+          if(!ok) ran = false;
+          then();
+        }
+        if(!window.speechSynthesis){ finish(false); return; }
+        try{
+          var voice = currentVoice();
+          var utterances = group.map(function(p){
+            chars += p.text.length;
+            var u = new SpeechSynthesisUtterance(p.text);
+            u.lang = "en-US";
+            if(p.rate) u.rate = p.rate;
+            if(p.pitch) u.pitch = p.pitch;
+            if(voice) u.voice = voice;
+            return u;
+          });
+          var last = utterances[utterances.length - 1];
+          utterances[0].onstart = begin;
+          last.onend = function(){ finish(true); };
+          last.onerror = function(){ finish(false); };
+          held = utterances;
+          silence = function(){ done = true; clearTimeout(watch); synthCancel(); };
+          // Past the estimate, a voice still talking is waited for (a
+          // spelled-out word runs well past it); a silent one has finished.
+          var waited = 0;
+          watch = setTimeout(function look(){
+            if(!synthOn()){ finish(true); return; }
+            if(waited >= SYNTH_GRACE_MS){ synthCancel(); finish(false); return; }
+            waited += 100;
+            watch = setTimeout(look, 100);
+          }, 1200 + 90 * chars);
+          utterances.forEach(function(u){ window.speechSynthesis.speak(u); });
+        }catch(e){ finish(false); }
+      }
+
+      function clip(p, then){
+        var a = null, done = false, playing = false, startBy = null, limit = null;
+        var rate = clipRate(p.rate);
+        function close(){
+          done = true;
+          clearTimeout(startBy);
+          clearTimeout(limit);
+          if(a) a.onplaying = a.onended = a.onerror = a.ondurationchange = null;
+          silence = null;
+        }
+        function pause(){ try{ a.pause(); }catch(e){} }
+        function finish(ok){
+          if(over || done) return;
+          close();
+          if(!ok) ran = false;
+          then();
+        }
+        // The file won't play: the synthesiser says this part instead.
+        function fallback(){
+          if(over || done) return;
+          close();
+          pause();
+          synth([p], then);
+        }
+        // Once playing, a clip has its own length and a little more.
+        function bound(){
+          if(done || !playing) return;
+          clearTimeout(limit);
+          var d = a.duration;
+          limit = setTimeout(function(){ pause(); finish(false); },
+            d > 0 && isFinite(d) ? Math.min(CLIP_MAX_MS, d * 1000 / rate + 2000) : CLIP_MAX_MS);
+        }
+        function started(){
+          if(over || done || playing) return;
+          playing = true;
+          clearTimeout(startBy);
+          begin();
+          bound();
+        }
+        try{
+          a = el || (el = new Audio());
+          a.onplaying = started;
+          a.onended = function(){ finish(true); };
+          a.onerror = fallback;
+          a.ondurationchange = bound;
+          silence = function(){ close(); pause(); };
+          startBy = setTimeout(fallback, CLIP_START_MS);
+          a.src = p.src;
+          // After src: loading a new file puts playbackRate back to the default.
+          a.defaultPlaybackRate = a.playbackRate = rate;
+          a.preservesPitch = a.webkitPreservesPitch = true;
+          var playRequest = a.play();
+          // (Our own pause() rejects a pending play(): done is set by then.)
+          if(playRequest && playRequest.then) playRequest.then(started, fallback);
+        }catch(e){ fallback(); }
+      }
+
+      current = stopClipNow = stop;
+      if(opts.delay) wait = setTimeout(function(){ from(0); }, opts.delay);
+      else from(0);       // at once, so a first clip starts inside the tap that asked
+    }
+
+    // Stops what say() has on, and only that: a phoneme or word clip that
+    // came after it is left playing.
+    function cancel(){
+      if(current) current();
+      else if(synthOn()) synthCancel();
+    }
+    function busy(){ return !!current; }
+    // Warm the browser's cache, so a clip starts without a lag.
+    function load(srcs){
+      [].concat(srcs || []).forEach(function(src){
+        if(!src || loaded[src] || !window.fetch) return;
+        loaded[src] = true;
+        // The body is read so the whole file lands in the cache.
+        window.fetch(src).then(function(r){ return r.arrayBuffer(); }).then(null, function(){});
+      });
+    }
+    return { say: say, cancel: cancel, busy: busy, load: load, can: can };
+  }
+
+  var theSpeaker = null;
+  function speaker(){ return theSpeaker || (theSpeaker = makeSpeaker()); }
 
   /* ---------------- phoneme clips ----------------
      A synthesiser will not say an isolated /b/. Asked for one it says
@@ -1528,7 +1791,7 @@ window.GameCore = (function(){
      it — and are expanded only here, where they have to become two
      actual sounds. */
   var PH_DIR = "audio/ph/";
-  var PH_COMPOUND = { KS: ["K","S"], KW: ["K","W"] };
+  var PH_COMPOUND = { KS: ["K","S"], KW: ["K","W"], GZ: ["G","Z"], YUW: ["Y","UW"] };
   var phAudioPromise = null;
   var phAudioFailed = false;   // the last try resolved null (see phonemeAudio)
 
@@ -1551,7 +1814,9 @@ window.GameCore = (function(){
     if(retry && phAudioFailed){ phAudioPromise = null; phAudioFailed = false; }
     if(phAudioPromise) return phAudioPromise;
     phAudioPromise = (window.fetch
-      ? window.fetch(PH_DIR + "manifest.json", { cache: "force-cache" })
+      // The ordinary cache, never "force-cache": a stale copy would hide a
+      // clip added since (DH).
+      ? window.fetch(PH_DIR + "manifest.json")
           .then(function(r){ if(!r.ok) throw new Error("no manifest"); return r.json(); })
       : Promise.reject(new Error("no fetch"))
     ).then(function(m){
@@ -2715,11 +2980,8 @@ window.GameCore = (function(){
   }
 
   /* ---------------- voice ----------------
-     Which voice the site speaks with, picked once and re-picked when Chrome
-     finishes loading its list. Every engine reads this; each one keeps its
-     own say(), because what has to happen AROUND an utterance differs —
-     blend-game.js has to stop a live recognizer first so it doesn't
-     transcribe the computer. */
+     Which voice the synthesiser speaks with, picked once and re-picked when
+     Chrome finishes loading its list. The speaker (above) reads it. */
   var voice = null;
 
   // macOS/iOS ship joke voices (Albert croaks, Zarvox is a robot, Bahh is a
@@ -2962,6 +3224,9 @@ window.GameCore = (function(){
     playLit: playLit,
     wordAudio: wordAudio,
     selfRecorder: selfRecorder,
+    playSpans: playSpans,
+    playTokens: playTokens,
+    PLAY_AS: PLAY_AS,
     tapPieces: tapPieces,
     tapMarkup: tapMarkup,
     wireTaps: wireTaps,
@@ -2996,6 +3261,11 @@ window.GameCore = (function(){
     comebackKey: comebackKey,
 
     voice: currentVoice,
+    speaker: speaker,
+    clipSlug: clipSlug,
+    clipRate: clipRate,
+    speechPart: speechPart,
+    syllableParts: syllableParts,
     sounds: sounds,
     confettiBurst: confettiBurst,
     popup: popup,
