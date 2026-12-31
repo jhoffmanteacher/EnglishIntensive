@@ -16,13 +16,13 @@ if [ -z "$CHROME" ]; then
   done
 fi
 PORT="${PORT:-8000}"
-GAMES="say say-red say-nonsense say-nonsense-keys say-nonsense-quiet nomic-say-nonsense nomic-control say-accept say-accept-not say-join say-red-island say-red-alike say-red-reveal say-ending-reveal say-back say-back-miss say-back-quiet say-noise say-quiet say-late say-net say-nomic say-skip say-skip-missed say-hear-help spell spell-multi spell-multi-right spell-blends spell-red spell-red-contraction cards cards-heart-tap cards-nonsense cards-listen cards-red-spell cards-red-spell-quiet cards-keys split split-end split-hold split-hold-press split-hold-skip split-hold-space split-hold-quit split-hold-again split-hold-leave split-right match match-say fluency fluency-revision fluency-skip fluency-net fluency-silent fluency-saved fluency-nonsense-quiet fluency-nomic blendit blendit-lights blendit-retry blendit-retry-fail blendit-nonsense blendit-nonsense-again nomic-blendit-nonsense blendit-nomic blendit-skip say-again-chunks say-again-chunks-all cards-comeback-chunks say-again-chunks-review cards-review-chunks blendit-again blendit-again-reveal say-word say-word-notyet say-word-cancel say-word-again say-word-missing cards-word cards-word-cancel cards-word-speed cards-word-missing blendit-word blendit-word-cancel blendit-word-sounds-twice blendit-word-missing"
+GAMES="say say-red say-nonsense say-nonsense-keys say-nonsense-quiet nomic-say-nonsense nomic-control say-accept say-accept-not say-join say-red-island say-red-alike say-red-reveal say-ending-reveal say-back say-back-miss say-back-quiet say-noise say-quiet say-late say-net say-nomic say-skip say-skip-missed say-hear-help say-praise spell spell-multi spell-multi-right spell-blends spell-red spell-red-contraction cards cards-heart-tap cards-nonsense cards-listen cards-red-spell cards-red-spell-quiet cards-keys split split-end split-hold split-hold-press split-hold-skip split-hold-space split-hold-quit split-hold-again split-hold-leave split-right match match-say fluency fluency-revision fluency-skip fluency-net fluency-silent fluency-saved fluency-nonsense-quiet fluency-nomic blendit blendit-lights blendit-retry blendit-retry-fail blendit-nonsense blendit-nonsense-again nomic-blendit-nonsense blendit-nomic blendit-skip say-again-chunks say-again-chunks-all cards-comeback-chunks say-again-chunks-review cards-review-chunks blendit-again blendit-again-reveal say-word say-word-notyet say-word-cancel say-word-again say-word-missing cards-word cards-word-cancel cards-word-speed cards-word-missing blendit-word blendit-word-cancel blendit-word-sounds-twice blendit-word-missing"
 fail=0
 for g in $GAMES; do
   # The word-recording cases run the real players, with the engines' own
   # gaps between sounds (Blend it: about 3 s a card), so they need longer.
   budget=4000
-  case "$g" in *-word|*-word-*) budget=40000 ;; esac
+  case "$g" in *-word|*-word-*) budget=40000 ;; split-*|say-back*) budget=12000 ;; esac
   out=$("$CHROME" --headless=new --disable-gpu --no-sandbox --enable-logging=stderr --v=1 \
         --virtual-time-budget=$budget --dump-dom "http://localhost:$PORT/tools/boot-check.html?g=$g" 2>/tmp/ei-boot-$g.txt)
   title=$(printf '%s' "$out" | grep -o '<title>[^<]*' | sed 's/<title>//')
@@ -49,6 +49,24 @@ for dir in audio/ph audio/words; do
     fi
   done
 done
+# And every recording of what the site says: listed in audio/say or
+# audio/parts, on disk, and more than an empty file.
+if ! python3 -I - "$ROOT/audio/say" "$ROOT/audio/parts" <<'PY'
+import json, os, sys
+bad = []
+for folder in sys.argv[1:]:
+    texts = json.load(open(os.path.join(folder, "manifest.json")))["texts"]
+    for text, clip in texts.items():
+        path = os.path.join(folder, clip["slug"] + ".mp3")
+        if not os.path.isfile(path) or os.path.getsize(path) < 800:
+            bad.append("%s/%s.mp3 (%r)" % (os.path.basename(folder), clip["slug"], text))
+for line in bad[:10]:
+    print("--- clips: missing or silent: audio/" + line)
+if bad:
+    print("--- record them: python tools/kokoro-say/build.py --missing (tools/kokoro-say/README.md)")
+sys.exit(1 if bad else 0)
+PY
+then fail=1; fi
 # Every word the manifest lists has its file: a listed word with none is
 # offered to a student and then says nothing.
 listed=$(python3 -I -c 'import json,sys; print(" ".join(json.load(open(sys.argv[1]))["words"]))' "$ROOT/audio/words/manifest.json" 2>/dev/null)

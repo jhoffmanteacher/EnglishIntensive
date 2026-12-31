@@ -280,7 +280,8 @@ window.BlendItGame = (function(){
     }
 
     /* ---------------- the sounds ---------------- */
-    function spansOf(word){ return Core.phonemeSpans(word); }
+    // As PLAYED: a few words are not said the way the spelling rules read them.
+    function spansOf(word){ return Core.playSpans(word); }
 
     function renderDots(n){
       var box = $("uiDots");
@@ -418,6 +419,8 @@ window.BlendItGame = (function(){
       hush();       // the last card's word must not be heard over this one
       if(wAudio) wAudio.load(queue[idx]);
       else loadWords();
+      // This word and the next, ready for the reveal or Hear it.
+      if(SPEAK) Core.speaker().preload([queue[idx], queue[idx+1]]);
       promptWord();
     }
 
@@ -614,7 +617,14 @@ window.BlendItGame = (function(){
         // Nothing to say for a made-up word: a synthesiser handed "vab"
         // guesses, and it guesses "verb".
         if(SPEAK) say(word, 0.85);
-        setTimeout(function(){ if(!sameRound(r)) return; busy = false; next(); }, SPEAK ? 1500 : 900);
+        // On a slow connection the word is still to come: wait for it (3 s at
+        // most), since the next card would cut it off.
+        var waits = 0;
+        setTimeout(function go(){
+          if(!sameRound(r)) return;
+          if(speaking && waits++ < 30){ setTimeout(go, 100); return; }
+          busy = false; next();
+        }, SPEAK ? 1500 : 900);
       });
     }
 
@@ -654,7 +664,7 @@ window.BlendItGame = (function(){
           Core.markWordCase(b, w);
           // The chips are playable: the point of the takeaway list is the
           // sounds, not the spelling.
-          b.addEventListener("click", function(){ if(audio) audio.play(Core.phonemes(w), SLOW_GAP); });
+          b.addEventListener("click", function(){ if(audio) audio.play(Core.playTokens(w), SLOW_GAP); });
           grid.appendChild(b);
         });
       } else {
@@ -821,40 +831,19 @@ window.BlendItGame = (function(){
     }
     function stopMicLoop(){ if(loopTimer){ clearInterval(loopTimer); loopTimer = null; } }
 
+    var sayId = 0;      // the newest say()
     function say(text, rate){
-      if(!window.speechSynthesis) return;
-      try{
-        window.speechSynthesis.cancel();
-        var u = new SpeechSynthesisUtterance(text);
-        u.lang = "en-US";
-        u.rate = rate || 0.9;
-        var v = Core.voice();
-        if(v) u.voice = v;
-        speaking = true;
-        stopListening();
-        updateMicUI();
-        var release = function(){ speaking = false; holdMic(MIC_SETTLE); };
-        u.onend = release;
-        u.onerror = release;
-        setTimeout(function(){ if(speaking) release(); }, 1200 + 90 * text.length);
-        window.speechSynthesis.speak(u);
-      }catch(e){ speaking = false; }
-    }
-
-    function sayParts(parts){
-      if(!window.speechSynthesis) return;
-      parts = (parts || []).filter(function(p){ return p; });
-      if(!parts.length) return;
-      try{
-        window.speechSynthesis.cancel();
-        var v = Core.voice();
-        parts.forEach(function(text){
-          var u = new SpeechSynthesisUtterance(text);
-          u.lang = "en-US";
-          if(v) u.voice = v;
-          window.speechSynthesis.speak(u);
-        });
-      }catch(e){}
+      var speaker = Core.speaker();
+      var mine = ++sayId;
+      speaking = true;
+      stopListening();
+      updateMicUI();
+      speaker.say(Core.speechPart(text, rate || 0.9), { onend: function(){
+        // A newer say() has the mic now; releasing here would open it early.
+        if(mine !== sayId) return;
+        speaking = false;
+        holdMic(MIC_SETTLE);
+      } });
     }
 
     /* ---------------- mic check + level meter ----------------
@@ -987,8 +976,9 @@ window.BlendItGame = (function(){
     loadClips(0);
     loadWords();
 
-    if(!window.speechSynthesis) $("btnDirections").disabled = true;
-    else $("btnDirections").addEventListener("click", function(){ sayParts(Core.directionParts($("s-start"))); });
+    // The reveal speaks from a recognition result, not a tap.
+    Core.speaker().unlockOnTap();
+    $("btnDirections").addEventListener("click", function(){ Core.speaker().say(Core.directionParts($("s-start"))); });
 
     // A self-check has no mic-check screen: Start goes straight to the first word.
     $("btnStart").addEventListener("click", function(){ snd.click(); if(SELF_CHECK) startGame(WORDS); else startMicCheck(); });
@@ -1071,7 +1061,7 @@ window.BlendItGame = (function(){
       stopMicLoop(); stopListening(); stopMicCheck();
       if(audio) audio.cancel();
       hush();
-      if(window.speechSynthesis){ try{ window.speechSynthesis.cancel(); }catch(e){} }
+      Core.speaker().cancel();
     });
   }
 

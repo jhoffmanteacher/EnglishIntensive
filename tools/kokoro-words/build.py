@@ -155,7 +155,7 @@ def level(a):
     return min(LEVEL - 20 * np.log10(rms), 30.0)
 
 
-def encode(a, path):
+def encode(a, path, q=2):   # q: tools/kokoro-say asks for a smaller file
     d = len(a) / SR
     chain = ('afade=t=in:d=0.005,afade=t=out:st=%.4f:d=0.020,volume=%.2fdB,'
              'alimiter=limit=%s:attack=1:release=20:level=disabled,apad=pad_dur=0.05'
@@ -163,7 +163,7 @@ def encode(a, path):
     r = subprocess.run(['ffmpeg', '-nostdin', '-loglevel', 'error', '-y',
                         '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-',
                         '-af', chain, '-ar', str(OUT_SR), '-ac', '1',
-                        '-codec:a', 'libmp3lame', '-q:a', '2', path],
+                        '-codec:a', 'libmp3lame', '-q:a', str(q), path],
                        input=a.astype('<f4').tobytes(), capture_output=True)
     if r.returncode:
         raise RuntimeError(r.stderr.decode())

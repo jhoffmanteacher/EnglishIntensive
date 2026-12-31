@@ -629,6 +629,8 @@ window.FluencyGame = (function(){
       if(missed.length){
         block.style.display = "block";
         $("uiMissHint").style.display = SPEAK ? "" : "none";
+        // The words on the chips, ready for a click.
+        if(SPEAK) Core.speaker().preload(missed.slice(0, 24));
         missed.slice(0, 24).forEach(function(w){
           // A word that can't be said is a plain chip, not a button that
           // does nothing.
@@ -762,34 +764,7 @@ window.FluencyGame = (function(){
 
     // Reading a word back is the only thing this game ever says, and it
     // only ever says it when asked — never during a run.
-    function say(text, rate){
-      if(!window.speechSynthesis) return;
-      try{
-        window.speechSynthesis.cancel();
-        var u = new SpeechSynthesisUtterance(text);
-        u.lang = "en-US";
-        u.rate = rate || 0.9;
-        var v = Core.voice();
-        if(v) u.voice = v;
-        window.speechSynthesis.speak(u);
-      }catch(e){}
-    }
-
-    function sayParts(parts){
-      if(!window.speechSynthesis) return;
-      parts = (parts || []).filter(function(p){ return p; });
-      if(!parts.length) return;
-      try{
-        window.speechSynthesis.cancel();
-        var v = Core.voice();
-        parts.forEach(function(text){
-          var u = new SpeechSynthesisUtterance(text);
-          u.lang = "en-US";
-          if(v) u.voice = v;
-          window.speechSynthesis.speak(u);
-        });
-      }catch(e){}
-    }
+    function say(text, rate){ Core.speaker().say(Core.speechPart(text, rate || 0.9)); }
 
     /* ---------------- mic check + level meter ----------------
        Copied from blend-game.js. What is worth having twice is the
@@ -900,8 +875,7 @@ window.FluencyGame = (function(){
       $("btnStart").disabled = true;
     }
 
-    if(!window.speechSynthesis) $("btnDirections").disabled = true;
-    else $("btnDirections").addEventListener("click", function(){ sayParts(Core.directionParts($("s-start"))); });
+    $("btnDirections").addEventListener("click", function(){ Core.speaker().say(Core.directionParts($("s-start"))); });
 
     $("btnStart").addEventListener("click", function(){ snd.click(); startMicCheck(); });
     $("btnBack").addEventListener("click", function(){ stopMicCheck(); show("s-start"); });
@@ -921,7 +895,7 @@ window.FluencyGame = (function(){
     window.addEventListener("beforeunload", function(){
       stopListening();
       stopMicCheck();
-      if(window.speechSynthesis){ try{ window.speechSynthesis.cancel(); }catch(e){} }
+      Core.speaker().cancel();
     });
   }
 

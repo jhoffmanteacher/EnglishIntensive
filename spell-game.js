@@ -201,7 +201,6 @@ window.SpellGame = (function(){
     <div class="card">
       <h1>${cfg.title}${Core.icon(cfg.glyph, "ei-icon-title")}</h1>
       <p class="sub">${cfg.intro}</p>
-      <div id="compatWarn" class="warn" style="display:none"></div>
       <div class="rule">
         <div class="tag">The rule</div>
         ${cfg.rule}
@@ -210,10 +209,10 @@ window.SpellGame = (function(){
       <ol class="steps">
         <li>Put on your <b>headphones</b>.</li>
         <li>${cfg.hasSentences === "all"
-          ? "Listen to the word and the sentence."
+          ? window.GameCore.LINES.listenBoth
           : cfg.hasSentences === "some"
-          ? "Listen to the word. Some words come with a sentence."
-          : "Listen to the word."}</li>
+          ? window.GameCore.LINES.listenSome
+          : window.GameCore.LINES.listen}</li>
         <li><b>Type</b> the word. Press <kbd>Enter</kbd>.</li>
         <li>You get two tries.</li>
       </ol>
@@ -393,30 +392,12 @@ window.SpellGame = (function(){
     var snd = Core.sounds();
 
     /* ---------------- speech ----------------
-       The voice itself is picked once for the whole site in game-core.js;
-       what happens around an utterance is the engine's own business, which
-       is why sayParts() lives here. There's no mic-hold bookkeeping in this
-       one — nothing is listening. */
-    // Each part is [text, rate]. Separate utterances rather than one long
-    // string because the synthesiser's gap between utterances is the pause
-    // that makes a spelling-bee read parse as word / sentence / word.
-    function sayParts(parts){
-      if(!window.speechSynthesis) return;
-      try{
-        // Cancel first: a student hammering "Say it again" should hear the
-        // newest read immediately, not a queue of stacked-up ones.
-        window.speechSynthesis.cancel();
-        parts.forEach(function(p){
-          var u = new SpeechSynthesisUtterance(p[0]);
-          u.lang = "en-US";
-          u.rate = p[1] || NORMAL_RATE;
-          var v = Core.voice();
-          if(v) u.voice = v;
-          window.speechSynthesis.speak(u);
-        });
-      }catch(e){}
-    }
-    function say(text, rate){ sayParts([[text, rate]]); }
+       The saying is game-core's speaker. There's no mic-hold bookkeeping in
+       this one — nothing is listening. A new say() cuts off the one before,
+       so a student hammering "Say it again" hears the newest read at once.
+       Parts are said one by one: the gap between them is what makes a
+       spelling-bee read parse as word / sentence / word. */
+    function say(text, rate){ Core.speaker().say(Core.speechPart(text, rate || NORMAL_RATE)); }
 
     // The whole game is this line: the word is only ever spoken, never shown.
     // A lone synthesised word is the hardest possible listening task — no
@@ -430,7 +411,7 @@ window.SpellGame = (function(){
       var s = withSentence && SENTENCES[w];
       // The sentence always stays at natural rate — slowing a whole
       // sentence drones, and the smearing note on SLOW_RATE applies double.
-      if(s) sayParts([[w, rate], [s, NORMAL_RATE], [w, rate]]);
+      if(s) Core.speaker().say([{ text: w, rate: rate }, { text: s, rate: NORMAL_RATE }, { text: w, rate: rate }]);
       else say(w, rate);
     }
 
@@ -439,18 +420,6 @@ window.SpellGame = (function(){
       ["s-start","s-play","s-end"].forEach(function(s){ $(s).classList.toggle("on", s===id); });
     }
     function playing(){ return $("s-play").classList.contains("on"); }
-
-    // Speech synthesis is in every current Chrome, but a locked-down profile
-    // or a stripped browser can still leave it missing — and with no voice
-    // there is no game at all, so say so on the start screen rather than
-    // letting a student stare at a silent card.
-    if(!window.speechSynthesis){
-      var w = $("compatWarn");
-      w.style.display = "block";
-      w.innerHTML = "<b>This browser can't talk.</b> Open this page in <b>Google Chrome</b> on the Chromebook — " +
-                    "this activity works by reading words out loud.";
-      $("btnStart").disabled = true;
-    }
 
     /* ---------------- helpers ---------------- */
     // The end screen's chips can gild the pattern being practised (oi/oy)
@@ -632,6 +601,11 @@ window.SpellGame = (function(){
       $("uiMsg").innerHTML = BOXES
         ? "One box for each <b>sound</b> — not each letter."
         : "Listen, then type it.";
+      // This word and its sentence, kept for the replays, and the next ones,
+      // fetched while this one is spelled.
+      [queue[idx], queue[idx+1]].forEach(function(w){
+        if(w) Core.speaker().preload([w, SENTENCES[w]]);
+      });
       repeats = 0;
       if(BOXES) focusFirstBox(); else focusInput();
       speakWord(false, true);
@@ -672,7 +646,7 @@ window.SpellGame = (function(){
       if(replay){ clearTimeout(replay); replay = null; }
       busy = false;
       fixing = false;
-      if(window.speechSynthesis){ try{ window.speechSynthesis.cancel(); }catch(e){} }
+      Core.speaker().cancel();
       show("s-end");
       $("uiFScore").textContent = score;
       $("uiFRight").textContent = right + "/" + queue.length;
@@ -831,7 +805,7 @@ window.SpellGame = (function(){
         (boxHint ? '<br><span class="dxmsg">' + escapeHtml(boxHint) + "</span>" : "") +
         partsLine(target);
       // The word slowly, and then the one thing that went wrong.
-      if(boxHint) sayParts([[target, SLOW_RATE], [boxHint.replace(/:\s*/, ", ") + ".", 0.95]]);
+      if(boxHint) Core.speaker().say([{ text: target, rate: SLOW_RATE }, { text: Core.spokenHint(boxHint), rate: 0.95 }]);
       else say(target, SLOW_RATE);
       // Plain, not "wrong": the red edge and red bold text would sit on the
       // fresh box they are about to type in.
@@ -922,13 +896,13 @@ window.SpellGame = (function(){
     // copy of the strings, and spoken one fragment at a time so the
     // sentence breaks land where they are written.
     function readDirections(){
-      sayParts(Core.directionParts($("s-start")).map(function(t){ return [t, NORMAL_RATE]; }));
+      Core.speaker().say(Core.directionParts($("s-start")).map(function(t){ return Core.speechPart(t, NORMAL_RATE); }));
     }
 
     /* ---------------- events ---------------- */
-    // Greyed out rather than silently dead on a browser that can't speak.
-    if(!window.speechSynthesis) $("btnDirections").disabled = true;
-    else $("btnDirections").addEventListener("click", readDirections);
+    // Words are said from timers (the slow replay, the next card), not only taps.
+    Core.speaker().unlockOnTap();
+    $("btnDirections").addEventListener("click", readDirections);
     function renderShuffle(){
       $("shufLbl").textContent = shuffleOn ? "On" : "Off";
     }
@@ -1004,9 +978,9 @@ window.SpellGame = (function(){
     });
 
     window.addEventListener("beforeunload", function(){
-      // speechSynthesis is window-global — a word mid-utterance would
-      // otherwise keep talking over the next page for a beat.
-      if(window.speechSynthesis){ try{ window.speechSynthesis.cancel(); }catch(e){} }
+      // The browser's voice outlives the page: a word mid-utterance would
+      // otherwise keep talking over the next one for a beat.
+      Core.speaker().cancel();
     });
 
     $("btnStart").focus();

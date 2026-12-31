@@ -14,7 +14,7 @@
        replays a recorded or modelled event stream — see FakeSR below for
        exactly what it does and does not do.
      · speechSynthesis (an utterance "plays" for 200 ms + 60 ms a letter
-       and fires its events), Audio (a phoneme clip plays for 260 ms),
+       and fires its events; utterances queue, as a browser's do), Audio (a phoneme clip plays for 260 ms),
        AudioContext (absent: the beeps still call their mic-hold callback
        first, which is all the engines need from them), getUserMedia
        (never answers: the mic check's meter never starts, so the runner
@@ -90,15 +90,18 @@
   };
 
   /* ---------------- sound and the microphone ---------------- */
+  var synthFree = 0;      // when the last queued utterance will have finished
   var synthStub = {
     speaking: false, pending: false, paused: false, onvoiceschanged: null,
     getVoices: function(){ return []; },
     speak: function(u){
       var len = String(u && u.text || "").length;
-      addTimer(function(){ if(u.onstart) u.onstart({}); }, 0);
-      addTimer(function(){ if(u.onend) u.onend({}); }, 200 + 60 * len);
+      var from = Math.max(0, synthFree - clock.now);
+      synthFree = clock.now + from + 200 + 60 * len;
+      addTimer(function(){ if(u.onstart) u.onstart({}); }, from);
+      addTimer(function(){ if(u.onend) u.onend({}); }, from + 200 + 60 * len);
     },
-    cancel: function(){}, pause: function(){}, resume: function(){},
+    cancel: function(){ synthFree = 0; }, pause: function(){}, resume: function(){},
     addEventListener: function(){}, removeEventListener: function(){}
   };
   try{ Object.defineProperty(W, "speechSynthesis", { value: synthStub, configurable: true, writable: true }); }catch(e){}

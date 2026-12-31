@@ -425,7 +425,6 @@ window.MatchGame = (function(){
     <div class="card">
       <h1>${cfg.title}${Core.icon(cfg.glyph, "ei-icon-title")}</h1>
       <p class="sub">${cfg.intro}</p>
-      <div id="compatWarn" class="warn" style="display:none"></div>
       ${cfg.note ? `<div class="note"><div class="tag">Good to know</div>${cfg.note}</div>` : ""}
       <button class="btn ghost" id="btnDirections" type="button" style="margin-bottom:16px">${Core.icon("volume-2")}Read directions aloud</button>
       <ol class="steps">
@@ -610,34 +609,19 @@ window.MatchGame = (function(){
     var snd = Core.sounds();
 
     /* ---------------- speech ----------------
-       The voice itself is picked once for the whole site in game-core.js;
-       what happens around an utterance is the engine's own business, which
-       is why say() lives here. */
-    // Each part is [text, rate]. Separate utterances rather than one long
-    // string because the synthesiser's gap between them is the pause that
-    // makes a word / sentence / word read parse as three things.
+       The saying is game-core's speaker. A new say() cuts off the one before,
+       so a student hammering "Hear it again" hears the newest read at once.
+       Parts are said one by one: the gap between them is what makes a word /
+       sentence / word read parse as three things. The button shows
+       "talking" while they are. */
     function sayParts(parts){
-      if(!window.speechSynthesis) return;
-      try{
-        // Cancel first: a student hammering "Hear it again" should hear the
-        // newest read immediately, not a queue of stacked-up ones.
-        window.speechSynthesis.cancel();
-        var btn = $("btnHear");
-        parts.forEach(function(p, i){
-          var u = new SpeechSynthesisUtterance(p[0]);
-          u.lang = "en-US";
-          u.rate = p[1] || NORMAL_RATE;
-          var v = Core.voice();
-          if(v) u.voice = v;
-          if(i === 0 && btn) u.onstart = function(){ btn.classList.add("talking"); };
-          if(i === parts.length - 1 && btn){
-            u.onend = u.onerror = function(){ btn.classList.remove("talking"); };
-          }
-          window.speechSynthesis.speak(u);
-        });
-      }catch(e){}
+      var btn = $("btnHear");
+      Core.speaker().say(parts, {
+        onstart: function(){ if(btn) btn.classList.add("talking"); },
+        onend: function(){ if(btn) btn.classList.remove("talking"); }
+      });
     }
-    function say(text, rate){ sayParts([[text, rate]]); }
+    function say(text, rate){ sayParts(Core.speechPart(text, rate || NORMAL_RATE)); }
 
     // The word is never printed before it's answered — the tiles are the only
     // place it appears, which is the whole game. Words with a sentence get the
@@ -649,7 +633,7 @@ window.MatchGame = (function(){
       var s = SENTENCES[w];
       // The sentence always stays at natural rate — slowing a whole sentence
       // drones, and it's carrying the meaning, not the sounds.
-      if(s) sayParts([[w, rate], [s, NORMAL_RATE], [w, rate]]);
+      if(s) sayParts([{ text: w, rate: rate }, { text: s, rate: NORMAL_RATE }, { text: w, rate: rate }]);
       else say(w, rate);
     }
 
@@ -659,16 +643,6 @@ window.MatchGame = (function(){
       if(id === "s-start") renderComeback();
     }
     function playing(){ return $("s-play").classList.contains("on"); }
-
-    // Without speech there is no question being asked — unlike the flash
-    // cards, this game genuinely cannot run silently, so Start is disabled.
-    if(!window.speechSynthesis){
-      var warn = $("compatWarn");
-      warn.style.display = "block";
-      warn.innerHTML = "<b>This browser can't talk.</b> Open this page in <b>Google Chrome</b> on the Chromebook — " +
-                       "this activity works by saying a word out loud for you to find.";
-      $("btnStart").disabled = true;
-    }
 
     /* ---------------- the persistent comeback deck ----------------
        Keyed by pathname so each game page keeps its own deck, and so a deck
@@ -735,6 +709,11 @@ window.MatchGame = (function(){
       tries = 0;
       repeats = 0;
       renderTiles();
+      // This word and its sentence, kept for the replays, and the next ones,
+      // fetched while this one is found.
+      [queue[idx], queue[idx+1]].forEach(function(turn){
+        if(turn) Core.speaker().preload([turn.ask, SENTENCES[turn.ask]]);
+      });
       speakWord(false);
     }
 
@@ -896,7 +875,7 @@ window.MatchGame = (function(){
       if(replay){ clearTimeout(replay); replay = null; }
       busy = false;
       fixing = false;
-      if(window.speechSynthesis){ try{ window.speechSynthesis.cancel(); }catch(e){} }
+      Core.speaker().cancel();
       persistComeback();
       // The teacher's numbers count list words only, and a round that saw
       // none of them sends nothing.
@@ -944,27 +923,19 @@ window.MatchGame = (function(){
     // in order — pulled live from the DOM (textContent strips the <b>/<kbd>
     // markup for us) so this never drifts out of sync with the visible
     // directions.
-    /* One utterance per fragment rather than one glued string. Reading
-       the intro with .textContent used to swallow its <br>, welding two
-       sentences into a run-on, and joining fragments that already end in
-       full stops doubled the punctuation up. Core.directionParts does the
-       walk for all four engines now, so a fix lands in one place.
-
-       This goes through the ONE sayParts above, as [text, rate] pairs.
-       There used to be a second `function sayParts` here that took plain
-       strings. Two declarations of one name in one scope means the later
-       one wins everywhere, so every word in the game was being spoken as
-       its own pair turned into text — "you,0.95". */
+    /* One part per fragment rather than one glued string. Reading the intro
+       with .textContent used to swallow its <br>, welding two sentences into
+       a run-on, and joining fragments that already end in full stops doubled
+       the punctuation up. Core.directionParts does the walk for every engine,
+       so a fix lands in one place. */
     function readDirections(){
-      sayParts(Core.directionParts($("s-start"))
-        .filter(function(t){ return t; })
-        .map(function(t){ return [t, NORMAL_RATE]; }));
+      sayParts(Core.directionParts($("s-start")).map(function(t){ return Core.speechPart(t, NORMAL_RATE); }));
     }
 
     /* ---------------- events ---------------- */
-    // Greyed out rather than silently dead on a browser that can't speak.
-    if(!window.speechSynthesis) $("btnDirections").disabled = true;
-    else $("btnDirections").addEventListener("click", readDirections);
+    // Words are said from timers (the slow replay, the next card), not only taps.
+    Core.speaker().unlockOnTap();
+    $("btnDirections").addEventListener("click", readDirections);
 
     function renderPicker(){
       var picker = $("deckPicker");
@@ -1096,9 +1067,9 @@ window.MatchGame = (function(){
     });
 
     window.addEventListener("beforeunload", function(){
-      // speechSynthesis is window-global — a word mid-utterance would
-      // otherwise keep talking over the next page for a beat.
-      if(window.speechSynthesis){ try{ window.speechSynthesis.cancel(); }catch(e){} }
+      // The browser's voice outlives the page: a word mid-utterance would
+      // otherwise keep talking over the next one for a beat.
+      Core.speaker().cancel();
     });
 
     $("btnStart").focus();

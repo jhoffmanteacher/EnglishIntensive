@@ -16,10 +16,17 @@ SPEC={
  'EY':V('hate','A'),'IY':V('heat','i'),'AY':V('height','I'),'OW':V('boat','O'),'UW':V('hoot','u'),
  'AW':V('out','W'),'OY':V('boy','Y'),'AR':V('car','ɑɹ'),'OR':V('for','ɔɹ'),'ER':V('her','ɜɹ'),
  'M':CF('hum','m'),'N':CF('sun','n'),'NG':CF('sing','ŋ'),'L':CF('fall','l'),'F':CF('off','f'),
- 'V':CF('love','v'),'S':CF('bus','s'),'Z':CF('buzz','z'),'SH':CF('fish','ʃ'),'TH':CF('bath','θ'),
+ 'S':CF('bus','s'),'SH':CF('fish','ʃ'),'TH':CF('bath','θ'),
  'W':CI('we','w'),'Y':CI('yes','j'),'R':CI('red','ɹ'),
  'B':ST('bat','b'),'D':ST('dog','d'),'G':ST('go','ɡ'),'K':ST('cat','k'),'P':ST('pat','p'),'T':ST('top','t'),
  'J':ST('jam','ʤ'),'C':ST('chip','ʧ'),'H':ST('hat','h',float(os.environ.get('HSPEED',1.0))),
+ # v and z, voiced. Cut from the end of "love" and "buzz" the voice whispers them
+ # (they came out as f and s), and in most words between vowels it half does.
+ # These two made-up strings are ones it voices all the way (see held_clip).
+ 'V':('held','ˈɑvvvvɑ','v',0.5),'Z':('held','əzˈu','z',0.5),
+ # Voiced th, as in "this". It is not cut out of a word like the others (see
+ # dh_clip); blending never asks for it, since phonemes() says TH for every "th".
+ 'DH':('dh','these','ð',0.75),
 }
 MIN_DUR={'vowel':0.42,'cfinal':0.38,'cinit':0.35,'stop':0}
 MAXSTRETCH=2.6
@@ -114,9 +121,73 @@ def locate(kind,a,sp,ph,target,F,log):
         v=t[cand[0]] if cand else st+0.06
         log['hint']=(round(s,3),round(e,3)); log['burst']=round(st,3); log['vonset']=round(v,3)
         return st-0.004,v
+def dh_clip(voice,word='these',speed=0.75):
+    """Kokoro's ð lasts a few hundredths of a second, and no carrier or forced
+    duration makes it a held sound like the other single-sound clips. So it is
+    built: the ð at the start of "these", its steady middle drawn out to the
+    length of the TH clip (Praat's overlap-add repeats pitch periods; at most 3x
+    a pass, so two passes), with the friction of the committed TH clip laid 9 dB
+    under the voice. Needs praat-parselmouth."""
+    import torch, parselmouth
+    from parselmouth.praat import call
+    import importlib.util            # the lead-in and the cut at its pause
+    here=os.path.dirname(os.path.abspath(__file__))
+    spec=importlib.util.spec_from_file_location('kokoro_words',os.path.join(here,'..','kokoro-words','build.py'))
+    words=importlib.util.module_from_spec(spec); spec.loader.exec_module(words)   # this file is also "build"
+    torch.set_num_threads(1)
+    say=lambda ph,sp: next(iter(pipe().generate_from_tokens(ph,voice=voice,speed=sp)))
+    say('hˈI.',1.0)                 # a process's first line differs from the rest
+    lead=words.CARRIERS['now']; torch.manual_seed(0)
+    r=say(lead+'ðˈiz.',speed)
+    a=r.audio.numpy().astype(np.float32); dur=r.pred_dur.numpy().astype(int)
+    a=words.trim(words.cut_at_pause(a,dur[:1+len(lead)].sum()*0.025))
+    db,h=words.frames_db(a,SR)
+    on=int(np.argmax(db>db.max()-30)); vowel=int(np.argmax(db>db.max()-7))
+    s=a[on*h:vowel*h]
+    core=s[int(len(s)*0.1):int(len(s)*0.85)]     # leave out the glide into the vowel
+    th_mp3=os.path.join(here,'..','..','audio','ph','TH.mp3')
+    th=np.frombuffer(subprocess.run(['ffmpeg','-nostdin','-v','error','-i',th_mp3,'-f','f32le','-ac','1','-ar',str(SR),'-'],
+        capture_output=True,check=True).stdout,np.float32)
+    tdb,th_h=words.frames_db(th,SR)
+    loud=np.flatnonzero(tdb>tdb.max()-12)
+    th=th[loud[0]*th_h:(loud[-1]+1)*th_h]        # without its own fade and pad
+    parselmouth.praat.run('random_initializeWithSeedUnsafelyButPredictably (0)')   # or each build differs
+    stretch=lambda x,f: call(parselmouth.Sound(x.astype(np.float64),SR),'Lengthen (overlap-add)',75,400,f).values[0]
+    x=stretch(core,3.0); x=stretch(x,len(th)/len(x)).astype(np.float32)
+    n=min(len(x),len(th)); x,th=x[:n],th[:n]
+    rms=lambda y: np.sqrt((y**2).mean()+1e-12)
+    seg=(x+th*(rms(x)/rms(th))*10**(-9/20)).astype(np.float32)
+    return seg,dict(word=word,ph='ðˈiz',speed=speed,kind='dh',cut=(round(on*h/SR,3),round(vowel*h/SR,3)),core=round(len(core)/SR,3))
+def held_clip(voice,ph,target,speed):
+    """A v or z from between two vowels, as it is: no mixing. `ph` goes to the
+    voice as phonemes. The consonant is the longest stretch that is not vowel:
+    for z, where most of the energy is friction above 2 kHz; for v, where the
+    level dips 6 dB under the vowels. 10 ms is left off each end."""
+    import torch
+    from scipy.signal import butter, sosfiltfilt
+    torch.set_num_threads(1)
+    say=lambda t,sp: next(iter(pipe().generate_from_tokens(t,voice=voice,speed=sp))).audio.numpy().astype(np.float32)
+    say('hˈI.',1.0)                 # a process's first line differs from the rest
+    torch.manual_seed(0)
+    a=say(ph+'.',speed)
+    w,h=int(.02*SR),int(.01*SR)
+    db=lambda x: np.array([10*np.log10(np.mean(x[i:i+w]**2)+1e-12) for i in range(0,len(x)-int(.03*SR),h)])
+    E=db(a.astype(np.float64)); top=E.max()
+    if target=='z':
+        m=(db(sosfiltfilt(butter(6,2000,'highpass',fs=SR,output='sos'),a))>E-6)&(E>top-30)
+    else:
+        loud=np.flatnonzero(E>top-30)
+        m=(E<np.percentile(E[E>top-15],50)-6)&(E>top-35)
+        m[:loud[0]+10]=False; m[loud[-1]-9:]=False
+    b,e=longest_run(m,gap=0)
+    st,en=(b+1)*h,e*h
+    if target=='v': st=max(st,en-int(.312*SR))   # its later part, as long as the clip it replaced
+    return a[st:en].copy(),dict(word=ph,ph=ph,speed=speed,kind='held',cut=(round(st/SR,3),round(en/SR,3)))
 def mk_clip(tok,voice,verbose=True,overrides=None):
     kind,w,target,speed=SPEC[tok]
     if overrides and tok in overrides: kind,w,target,speed=overrides[tok]
+    if kind=='dh': return dh_clip(voice,w,speed)
+    if kind=='held': return held_clip(voice,w,target,speed)
     a,sp,ph=synth(w,voice,speed)
     global SPD; SPD=speed
     F=feats(a); log={}

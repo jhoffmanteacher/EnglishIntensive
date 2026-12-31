@@ -60,8 +60,7 @@ window.BlendGame = (function(){
       phoneticDistance = Core.phoneticDistance,
       normalize        = Core.normalize,
       findPhonemeSeq   = Core.findPhonemeSeq,
-      ACCEPT           = Core.ACCEPT,
-      NUM_WORDS        = Core.numberWords;
+      ACCEPT           = Core.ACCEPT;
 
   function blendPart(word, atStart, blendLength){
     return atStart ? word.slice(0, blendLength) : word.slice(-blendLength);
@@ -448,14 +447,21 @@ window.BlendGame = (function(){
       function(piece, i, el){
         if(!phAudio) return;
         sayBackClock();
-        var tapped = cardNo;
-        holdMic(phAudio.estimate(piece.tokens, 220) + 900);
+        var tapped = cardNo, mine = soundsOn = {};
+        /* Shut until the sounds are over, however long their files take.
+           A guess at the length ran out on a slow load, and it outlived a
+           Skip, holding the mic on the next card. */
+        stopListening();
+        updateMicUI();
         Core.playLit(phAudio, el, piece.tokens, 220, function(ok){
+          if(soundsOn === mine){ soundsOn = null; holdMic(350); }
           // The part, then the whole — a piece on its own is only useful
           // next to the thing it is part of.
           // (Not on a list the computer can't say: the sounds are recorded
           // clips and stay; only the synthesised whole word goes.)
-          if(ok && revealWord && SPEAK) setTimeout(function(){ say(revealWord, { rate: 0.85 }); }, 200);
+          if(ok && revealWord && SPEAK) setTimeout(function(){
+            if(tapped === cardNo) say(revealWord, { rate: 0.85 });
+          }, 200);
           // A recorded word waits inside its player, so a new card stops it.
           else if(ok && tapped === cardNo) sayWordClip(200);
         });
@@ -493,12 +499,13 @@ window.BlendGame = (function(){
     /* The ten seconds, from now. Started again by anything that shows the
        student is still working on the word (a tapped sound, Hear it, Hear
        yourself, a wrong say-back): it moved on in the middle of a tap. It
-       doesn't run while the page is hidden. */
+       doesn't run while the page is hidden, or while the word is being said:
+       say() starts it when it ends. */
     function sayBackClock(){
       if(!sayBack) return;
       if(sayBackTimer) clearTimeout(sayBackTimer);
       sayBackTimer = null;
-      if(document.hidden) return;
+      if(document.hidden || speaking) return;
       sayBackTimer = setTimeout(function(){
         sayBackTimer = null;
         if(sayBack && playing()) moveOnFromSayBack("Let's move on.");
@@ -579,6 +586,7 @@ window.BlendGame = (function(){
        has to end when the clip does. SELF_MAX is for a browser that never
        says it did. */
     var clipPlaying = null, SELF_MAX = 20000;
+    var soundsOn = null;      // a tapped part whose sounds are still playing
 
     var $ = function(id){ return document.getElementById(id); };
     var now = function(){ return Date.now(); };
@@ -736,11 +744,6 @@ window.BlendGame = (function(){
       });
     }
 
-    // The written hint read aloud: a colon is a pause, not a word.
-    function spokenHint(message){
-      return String(message || "").replace(/:\s*/, ", ") + ".";
-    }
-
     function wordMatches(heard, target){
       return wordMatchesCore(heard, target, level, atStart, blendLength, WORDS, soundSeq, HOMOPHONES);
     }
@@ -859,12 +862,31 @@ window.BlendGame = (function(){
       var m = comboMultiplier(streak);
       $("uiCombo").textContent = m > 1 ? "×" + m + " combo!" : "";
     }
+    /* The recordings a card may ask for, fetched as it goes up, and the next
+       card's word, so a word starts without a lag. Never the whole list: a
+       class shares the Wi-Fi. */
+    function preloadCard(word, after){
+      if(!SPEAK) return;
+      [word, after].forEach(function(w){
+        if(!w) return;
+        var chunks = chunksFor(w);
+        Core.speaker().preload((chunks ? Core.syllableParts(chunks) : []).concat(w));
+      });
+    }
+    // The coach's fixed lines, once Voice is on.
+    function preloadCoach(){
+      var L = Core.LINES;
+      Core.speaker().preload([L.nice, L.gotIt, L.saidIt, L.correct, L.yes, L.good, L.perfect,
+        Core.streakLine(5), Core.streakLine(10), Core.streakLine(15), Core.streakLine(20)]);
+    }
+
     function render(){
       var w = queue[idx];
       hush();       // the last card's word must not be heard over this one
       cardNo++;
       if(wAudio) wAudio.load(w);
       else loadWords();
+      preloadCard(w, queue[idx+1]);
       $("uiWord").innerHTML = markup(w);
       Core.markWordCase($("uiWord"), w);
       // Anything the recogniser is still saying about the last word stays
@@ -1035,6 +1057,9 @@ window.BlendGame = (function(){
       // A fresh try: a mic still broken says so again. A connection that
       // gave out last round gets its retries back, as One minute's do.
       micFault = ""; micStop.ok(); net.ok();
+      // Said after a second miss, Voice on or off.
+      if(SPEAK) Core.speaker().preload([Core.LINES.wordIs, Core.LINES.sayIt]);
+      if(voiceOn) preloadCoach();
       render();
       if(!SELF_CHECK) startMicLoop();
     }
@@ -1044,7 +1069,15 @@ window.BlendGame = (function(){
       if(sayBackTimer){ clearTimeout(sayBackTimer); sayBackTimer = null; }
     }
 
+    // Nothing said or sounded for this card may be heard on a later one.
+    function quiet(){
+      Core.speaker().cancel();
+      if(phAudio) phAudio.cancel();
+      if(soundsOn){ soundsOn = null; holdMic(350); }
+    }
+
     function next(){
+      quiet();
       endSayBack();
       tries = 0;
       idx++;
@@ -1056,6 +1089,7 @@ window.BlendGame = (function(){
       // End practice can land mid-feedback; the advance timer would otherwise
       // call next() into an emptied queue and finish() a second time.
       if(advance){ clearTimeout(advance); advance = null; }
+      quiet();
       hush();
       cardNo++;
       if(selfRec) selfRec.drop();   // the clip doesn't outlive its card
@@ -1174,11 +1208,17 @@ window.BlendGame = (function(){
         snd.good();
       }
       if(voiceOn){
-        var phrase = milestone ? (numberWord(streak) + " in a row!") : praisePhrase(queue[idx]);
+        var phrase = milestone ? Core.streakLine(streak) : praisePhrase(queue[idx]);
         say(phrase, { rate: 1.0, pitch: 1.05 });
       }
-      // Give the praise room to finish before the next word's beep cuts it off.
-      advance = setTimeout(function(){ advance = null; busy = false; next(); }, voiceOn ? 1600 : 1150);
+      /* Give the praise room to finish: the next card cuts off whatever is
+         still being said. The mic is shut until the praise ends anyway, so
+         waiting for it (3 s at most) costs the student nothing. */
+      var waits = 0;
+      advance = setTimeout(function go(){
+        if(speaking && waits++ < 30){ advance = setTimeout(go, 100); return; }
+        advance = null; busy = false; next();
+      }, voiceOn ? 1600 : 1150);
     }
 
     function handleWrong(heard){
@@ -1247,14 +1287,15 @@ window.BlendGame = (function(){
            which part went wrong stays a Voice extra. A made-up word is
            never read (SPEAK false): the student says it back from the
            letters alone. */
-        var hint = voiceOn && dx ? spokenHint(dx.message) : null;
+        var hint = voiceOn && dx ? Core.spokenHint(dx.message) : null;
         if(!SPEAK){
           // The hint names letters, not the word, so it can still be said.
           if(hint) say(hint, { rate: 0.9 });
         } else if(targetChunks){
-          sayChunked(targetChunks, target, hint);
+          // Syllable by syllable, then the whole word.
+          say(Core.syllableParts(targetChunks).concat(target, hint), { rate: 0.9 });
         } else {
-          say("The word is, " + target + ". " + (hint ? hint + " " : "") + "Now you say it.", { rate: 0.9 });
+          say([Core.LINES.wordIs, target, hint, Core.LINES.sayIt], { rate: 0.9 });
         }
         startSayBack();
       } else {
@@ -1329,7 +1370,7 @@ window.BlendGame = (function(){
        continuously and only goes quiet while the computer is making sound
        (beeps or the "Hear it" voice), then comes back by itself. */
 
-    function audioBusy(){ return speaking || !!clipPlaying || now() < holdUntil; }
+    function audioBusy(){ return speaking || !!clipPlaying || !!soundsOn || now() < holdUntil; }
 
     // keepAlive: leave an already-running recognizer alone (used for the
     // short UI beeps) instead of aborting it — abort only for real speech
@@ -1533,9 +1574,8 @@ window.BlendGame = (function(){
     }
 
     /* ---------------- speak: the word + the coach ----------------
-       The voice itself is picked once for the whole site in game-core.js.
-       say() stays here because of what has to happen around an utterance in
-       THIS game: the recognizer is stopped first so the computer is never
+       The saying is game-core's speaker. say() stays here because of what
+       has to happen around it in THIS game: the recognizer is stopped first so the computer is never
        transcribed as the student, and the mic is held a beat afterwards to
        let the speakers settle. */
     // Rotate through short praise phrases; substitute the actual word into
@@ -1544,144 +1584,56 @@ window.BlendGame = (function(){
     // often enough by chance to sound broken.
     var lastPraise = -1;
     function praisePhrase(word){
-      var options = ["Nice!", "Got it!", "You said it!", "Correct!", SPEAK ? "Yes — " + word + "!" : "Good!", "Perfect!"];
+      // The word is a part of its own, so it can be its own recording.
+      var L = Core.LINES;
+      var options = [L.nice, L.gotIt, L.saidIt, L.correct, SPEAK ? [L.yes, word] : L.good, L.perfect];
       var i;
       do { i = Math.floor(Math.random() * options.length); } while(i === lastPraise);
       lastPraise = i;
       return options[i];
     }
-    function numberWord(n){
-      var w = NUM_WORDS[n];
-      return w ? (w.charAt(0).toUpperCase() + w.slice(1)) : String(n);
-    }
 
-    // currentUtterance guards against a stale utterance's onend firing after
-    // a newer say() has already cancelled and replaced it — that would
-    // release the mic hold early while the new utterance is still talking.
-    var currentUtterance = null;
-
-    function say(text, opts){
-      if(!window.speechSynthesis) return;
+    var sayId = 0;      // the newest say()
+    // parts: what Core.speaker().say takes; opts.rate and opts.pitch fill them in.
+    function say(parts, opts){
+      var speaker = Core.speaker();
       opts = opts || {};
-      try{
-        window.speechSynthesis.cancel();
-        var u = new SpeechSynthesisUtterance(text);
-        u.lang = "en-US";
-        u.rate = opts.rate || 1;
-        if(opts.pitch) u.pitch = opts.pitch;
-        var v = Core.voice();
-        if(v) u.voice = v;
-        currentUtterance = u;
-        speaking = true;
-        stopListening();
-        updateMicUI();
-        var release = function(){
-          if(currentUtterance !== u) return;   // superseded by a newer say()
-          currentUtterance = null;
-          speaking = false;
-          holdMic(350);   // let the speakers settle before listening again
-        };
-        u.onend = release;
-        u.onerror = release;
-        // Safety net in case onend never fires (Chrome does this sometimes).
-        setTimeout(function(){ if(currentUtterance === u) release(); }, 1200 + 90 * text.length);
-        window.speechSynthesis.speak(u);
-      }catch(e){ speaking = false; }
+      parts = [].concat(parts).filter(Boolean).map(function(p){
+        var part = Core.speechPart(p, opts.rate);
+        if(opts.pitch) part.pitch = opts.pitch;
+        return part;
+      });
+      if(!parts.length) return;
+      var mine = ++sayId;
+      speaking = true;
+      stopListening();
+      updateMicUI();
+      speaker.say(parts, { onend: function(){
+        // A newer say() has the mic now; releasing here would open it early.
+        if(mine !== sayId) return;
+        speaking = false;
+        holdMic(350);   // let the speakers settle before listening again
+        sayBackClock();   // its ten seconds are for saying it, after hearing it
+      } });
     }
 
     function hearIt(){
-      // 0.75 sounded noticeably more robotic/stretched than a lighter
-      // slowdown — 0.85 still gives a struggling reader a clear, unhurried
-      // word without pushing the synthesis into its worst-sounding range.
-      if(!SPEAK) return;
+      // The rate is for the fallback voice: the recording is unhurried
+      // already and plays as it is (clipRate). Below 0.85 the synthesiser
+      // sounds stretched.
+      // busy: the word on screen is answered. The H key checks it too.
+      if(!SPEAK || busy) return;
       // Help is fine; it just isn't a first try. render() clears it.
       helped = true;
       sayBackClock();
       say(queue[idx], { rate: 0.85 });
     }
 
-    // Speaks a chunked word syllable-by-syllable ("fan, tas, tic" — the
-    // commas give the pauses), then the whole word. Two native utterances
-    // queued back-to-back rather than two say() calls, since say() cancels
-    // whatever's already talking — calling it twice in a row would just
-    // clip the first utterance instead of letting both play in sequence.
-    function sayChunked(chunks, word, tail){
-      if(!window.speechSynthesis) return;
-      try{
-        window.speechSynthesis.cancel();
-        var u1 = new SpeechSynthesisUtterance(chunks.join(", "));
-        var u2 = new SpeechSynthesisUtterance(word + (tail ? ". " + tail : ""));
-        var v = Core.voice();
-        [u1, u2].forEach(function(u){ u.lang = "en-US"; if(v) u.voice = v; });
-        u1.rate = 0.7;
-        u2.rate = 0.9;
-        currentUtterance = u2;
-        speaking = true;
-        stopListening();
-        updateMicUI();
-        var release = function(){
-          if(currentUtterance !== u2) return;   // superseded by a newer say()/sayChunked()
-          currentUtterance = null;
-          speaking = false;
-          holdMic(350);   // let the speakers settle before listening again
-        };
-        u2.onend = release;
-        u2.onerror = release;
-        // Safety net in case onend never fires (Chrome does this sometimes).
-        var totalChars = chunks.join(", ").length + word.length + (tail ? tail.length : 0);
-        setTimeout(function(){ if(currentUtterance === u2) release(); }, 1200 + 90 * totalChars);
-        window.speechSynthesis.speak(u1);
-        window.speechSynthesis.speak(u2);
-      }catch(e){ speaking = false; }
-    }
-
-    /* One native utterance per fragment, queued back to back, rather than
-       one string glued together with ". " — each fragment already ends in
-       its own punctuation, and separate utterances give a truer pause
-       between them than any punctuation would. Generalises sayChunked()
-       above; the mic bookkeeping is why this engine can't just use a
-       plain say() the way the quiet games do. */
-    function sayParts(parts){
-      if(!window.speechSynthesis) return;
-      parts = (parts || []).filter(function(p){ return p; });
-      if(!parts.length) return;
-      try{
-        window.speechSynthesis.cancel();
-        // Core.voice(), not a local `voice`: the branch this came from
-        // predates the shared core, and the bare identifier it used no
-        // longer exists — which the try/catch below was quietly hiding.
-        var v = Core.voice();
-        var utterances = parts.map(function(text){
-          var u = new SpeechSynthesisUtterance(text);
-          u.lang = "en-US";
-          if(v) u.voice = v;
-          return u;
-        });
-        var last = utterances[utterances.length - 1];
-        currentUtterance = last;
-        speaking = true;
-        stopListening();
-        updateMicUI();
-        var release = function(){
-          if(currentUtterance !== last) return;   // superseded by a newer say()/sayChunked()/sayParts()
-          currentUtterance = null;
-          speaking = false;
-          holdMic(350);   // let the speakers settle before listening again
-        };
-        last.onend = release;
-        last.onerror = release;
-        // Safety net in case onend never fires (Chrome does this sometimes).
-        var totalChars = parts.join(" ").length;
-        setTimeout(function(){ if(currentUtterance === last) release(); }, 1200 + 90 * totalChars);
-        utterances.forEach(function(u){ window.speechSynthesis.speak(u); });
-      }catch(e){ speaking = false; }
-    }
-
     // Read from the live DOM (Core.directionParts) rather than a second
     // copy of the strings, so the spoken directions can't drift from the
     // ones on screen.
     function readDirections(){
-      sayParts(Core.directionParts($("s-start")));
+      say(Core.directionParts($("s-start")));
     }
 
     /* ---------------- events ---------------- */
@@ -1722,9 +1674,9 @@ window.BlendGame = (function(){
       });
     });
 
-    // Greyed out rather than silently dead on a browser that can't speak.
-    if(!window.speechSynthesis) $("btnDirections").disabled = true;
-    else $("btnDirections").addEventListener("click", readDirections);
+    // The coach speaks from a recognition result or a timer, not a tap.
+    Core.speaker().unlockOnTap();
+    $("btnDirections").addEventListener("click", readDirections);
     /* A self-check has no mic-check screen: Start goes straight to the
        first word, because there is no permission to ask for. */
     function begin(){ if(SELF_CHECK) startGame(pendingList); else startMicCheck(); }
@@ -1781,6 +1733,7 @@ window.BlendGame = (function(){
       $("btnVoice").addEventListener("click", function(){
         voiceOn = !voiceOn;
         try{ localStorage.setItem("blendVoice", voiceOn ? "1" : "0"); }catch(e){}
+        if(voiceOn) preloadCoach();
         renderVoice();
       });
       renderVoice();
@@ -1884,9 +1837,9 @@ window.BlendGame = (function(){
       hush();
       micOn = false; stopMicLoop(); stopListening(); stopMicCheck();
       if(selfRec) selfRec.release();
-      // A coach utterance mid-sentence would otherwise keep talking over
-      // the next page for a beat — speechSynthesis is window-global.
-      if(window.speechSynthesis){ try{ window.speechSynthesis.cancel(); }catch(e){} }
+      // A coach line mid-sentence would otherwise keep talking over the
+      // next page for a beat: the browser's voice outlives the page.
+      Core.speaker().cancel();
     });
   }
 

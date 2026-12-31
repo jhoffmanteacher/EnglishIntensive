@@ -67,6 +67,65 @@
      LISTEN. Nonsense Words no longer does: its Say it is checked by the
      student, and has its own cases, say-nonsense*.) `steps(rec, card, mic, wait)`
      gets the fake recogniser and the two things worth asserting on. */
+  /* What the site says is played from recordings, through the speaker's one
+     Audio element. This page is in tools/, out of audio/'s reach, and a
+     headless page can't be trusted to play, so the element is stood in for
+     on every case: a clip "plays" for __clipMs (a number, or a function of
+     its name) and its name goes in __clips ("crab", "parts/tas"). The
+     synthesiser only notes what it is handed, in __synth: at the end of
+     every case it may hold word meanings and nothing else, and every name in
+     __clips must be a recording a manifest lists. */
+  function ClipAudio(src){
+    var a = this, t = null;
+    a.src = src || ""; a.currentTime = 0; a.paused = true; a.onended = null; a.onerror = null;
+    a.play = function(){
+      var m = /^audio\/(say|parts)\/(.*)\.mp3$/.exec(a.src);
+      var name = m ? (m[1] === "parts" ? "parts/" : "") + m[2] : a.src;
+      var ms = typeof window.__clipMs === "function" ? window.__clipMs(name) : window.__clipMs;
+      clearTimeout(t);
+      a.paused = false;
+      window.__clips.push(name);
+      t = setTimeout(function(){ a.paused = true; if(a.onended) a.onended(); }, ms);
+      return Promise.resolve();
+    };
+    a.pause = function(){ clearTimeout(t); a.paused = true; };
+  }
+  function speechStandIn(){
+    window.__clips = []; window.__synth = []; window.__clipMs = 10;
+    window.Audio = ClipAudio;
+    if(window.speechSynthesis){
+      window.speechSynthesis.speak = function(u){
+        window.__synth.push(String(u.text));
+        setTimeout(function(){ if(u.onend) u.onend(); }, 10);
+      };
+    }
+    // Fetching ahead: out of reach from here, so nothing comes back.
+    var realFetch = window.fetch.bind(window);
+    window.fetch = function(url, o){
+      return /^audio\/(say|parts)\//.test(url) ? Promise.resolve({ ok: false }) : realFetch(url, o);
+    };
+  }
+  // Every file a manifest lists, by the name __clips gives it.
+  function recordedNames(){
+    var names = {};
+    [["say", ""], ["parts", "parts/"]].forEach(function(d){
+      var x = new XMLHttpRequest();
+      x.open("GET", "../audio/" + d[0] + "/manifest.json", false);
+      x.send();
+      var texts = JSON.parse(x.responseText).texts;
+      Object.keys(texts).forEach(function(t){ names[d[1] + texts[t].slug] = true; });
+    });
+    return names;
+  }
+  // What a case said wrongly, or "".
+  function speechFault(recorded){
+    var meanings = {}, M = window.WORD_MEANINGS || {};
+    Object.keys(M).forEach(function(w){ meanings[M[w]] = true; });
+    var robot = window.__synth.filter(function(t){ return !meanings[t]; });
+    if(robot.length) return "the browser's voice was handed " + JSON.stringify(robot.slice(0, 3));
+    var none = window.__clips.filter(function(n){ return !recorded[n] && !/^blob:/.test(n); });
+    return none.length ? "asked for a recording that isn't listed: " + JSON.stringify(none.slice(0, 3)) : "";
+  }
   function sayOne(list, word, steps){
     return { engine: "BlendGame", list: list, fake: true,
       cfg: function(c){ c.words = [word]; },
@@ -192,11 +251,8 @@
       cfg: function(c){
         c.words = ["fan·tas·tic", "nap·kin"];
         recordInto(c);
-        window.__said = [];
-        if(window.speechSynthesis){ window.speechSynthesis.speak = function(u){ window.__said.push(String(u.text)); }; }
       },
       drive: function(q, click, wait){
-        if(!window.speechSynthesis) throw new Error("no speechSynthesis here, so this checked nothing");
         if(q("#shufLbl").textContent !== "Off") click(q("#btnShuffle"));
         click(q("#btnStart"));
         return steps(q, click, wait);
@@ -216,7 +272,9 @@
     });
   }
   function turned(q){ return q("#flipCard").classList.contains("flipped"); }
-  function said(){ return window.__said.join(" | "); }
+  // The recordings played, in order.
+  function said(){ return window.__clips.join(" | "); }
+  var FANTASTIC = "parts/fan | parts/tas | parts/tic | fantastic";
   function redEdge(el){
     var probe = el.appendChild(document.createElement("i"));
     probe.style.color = "var(--bad)";
@@ -330,16 +388,8 @@
     return { engine: "BlendGame", list: "red-1-say", fake: true,
       cfg: function(c){
         c.words = [word];
-        window.__said = [];
-        if(window.speechSynthesis){
-          window.speechSynthesis.speak = function(u){
-            window.__said.push(String(u.text));
-            setTimeout(function(){ if(u.onend) u.onend(); }, 10);
-          };
-        }
       },
       drive: function(q, click, wait){
-        if(!window.speechSynthesis) throw new Error("no speechSynthesis here, so this checked nothing");
         if(q("#voiceLbl").textContent !== "Off") click(q("#btnVoice"));
         click(q("#btnStart"));
         q("#btnPlay").disabled = false;
@@ -350,8 +400,8 @@
           return wait(1000).then(function(){ rec.emit(1, "sayed", true); return wait(1500); });
         }).then(function(){
           must(/Now you say it/.test(q("#uiMic").textContent), "no say-back after two misses: " + q("#uiMic").textContent);
-          must(window.__said.some(function(t){ return new RegExp("\\b" + word + "\\b", "i").test(t); }),
-            "the word wasn't read aloud with Voice off: " + JSON.stringify(window.__said));
+          must(said() === "the-word-is | " + word + " | now-you-say-it",
+            "the word wasn't read aloud with Voice off: " + said());
           return then(q, window.FakeSR.last, wait);
         });
       } };
@@ -380,6 +430,7 @@
       return realFetch(url, o);
     };
     window.Audio = function(src){
+      if(src === undefined) return new ClipAudio();   // the speaker's element
       var name = String(src).replace(/^audio\/(words|ph)\/(.*)\.mp3$/, function(m, dir, n){ return (dir === "words" ? "w:" : "ph:") + n; });
       var a = { currentTime: 0, onended: null, onerror: null }, t = null;
       window.__made.push(name);
@@ -438,8 +489,6 @@
       cfg: function(c){
         c.words = ["rup", "sug"];
         watchMic(); clipsStandIn(10); recordTimed(c);
-        window.__said = [];
-        if(window.speechSynthesis){ window.speechSynthesis.speak = function(u){ window.__said.push(String(u.text)); }; }
       },
       drive: function(q, click, wait){
         if(q("#shufLbl").textContent !== "Off") click(q("#btnShuffle"));
@@ -486,7 +535,7 @@
           must(q("#uiSummary").textContent === "You read 1 of 2 words right (50%).", "the summary is " + q("#uiSummary").textContent);
           must(window.__finished && window.__finished.right === 1 && window.__finished.total === 2, "the round saved " + JSON.stringify(window.__finished));
           must(q("#uiMissed").textContent === "sug", "the missed list is " + q("#uiMissed").textContent);
-          must(!window.__said.length, "something was spoken: " + JSON.stringify(window.__said));
+          must(!window.__clips.length && !window.__synth.length, "something was spoken: " + said() + window.__synth);
           mustNotListen("Say it");
         });
       } },
@@ -538,16 +587,11 @@
       cfg: function(c){
         c.words = ["vab"];
         clipsStandIn(10); recordTimed(c);
-        window.__said = [];
-        if(window.speechSynthesis){
-          window.speechSynthesis.speak = function(u){ window.__said.push(String(u.text)); };
-        }
       },
       drive: function(q, click, wait){
-        if(!window.speechSynthesis) throw new Error("no speechSynthesis here, so this checked nothing");
+        var directions = window.GameCore.directionParts(q("#s-start")).map(window.GameCore.clipSlug);
         click(q("#btnDirections"));
-        must(window.__said.length, "the directions weren't spoken, so the stub checked nothing");
-        var spoken = window.__said.length;
+        must(window.__clips.length, "the directions weren't spoken, so the stand-in checked nothing");
         must(!document.querySelector("#btnVoice"), "a Voice coach is offered on a list the student checks");
         click(q("#btnStart"));
         must(!document.querySelector("#btnHear"), "Hear it is showing on a word the computer can't say");
@@ -563,7 +607,8 @@
           click(q("#btnMiss"));
           return wait(1800);
         }).then(function(){
-          must(window.__said.length === spoken, "the game said something: " + JSON.stringify(window.__said.slice(spoken)));
+          var more = window.__clips.filter(function(n){ return directions.indexOf(n) === -1; });
+          must(!more.length, "the game said something: " + JSON.stringify(more));
         });
       } },
 
@@ -917,12 +962,8 @@
       cfg: function(c){
         c.words = c.words.slice(0, 2);
         recordInto(c);
-        if(window.speechSynthesis){
-          window.speechSynthesis.speak = function(u){ setTimeout(function(){ if(u.onend) u.onend(); }, 10); };
-        }
       },
       drive: function(q, click, wait){
-        if(!window.speechSynthesis) throw new Error("no speechSynthesis here, so this checked nothing");
         click(q("#btnStart"));
         q("#btnPlay").disabled = false;
         click(q("#btnPlay"));
@@ -1113,10 +1154,7 @@
                         return window.GameCore.parseEntry(w).word !== "said"; }).slice(0, 7));
                       watchMic(); recordTimed(c);
                       try{ localStorage.setItem("cardListen", "1"); }catch(e){}
-                      var until_ = 0;
-                      window.__said = [];
-                      window.speechSynthesis.speak = function(u){ window.__said.push(String(u.text)); until_ = Date.now() + 2500; };
-                      Object.defineProperty(window.speechSynthesis, "speaking", { configurable: true, get: function(){ return Date.now() < until_; } });
+                      window.__clipMs = 2500;
                     },
                     drive: function(q, click, wait){
                       if(q("#shufLbl").textContent !== "Off") click(q("#btnShuffle"));
@@ -1124,7 +1162,7 @@
                       must(q("#uiWord").textContent === "said", "the first card is " + q("#uiWord").textContent);
                       click(q("#btnFlip"));
                       click(q("#btnMiss"));
-                      must(/s\. a\. i\. d/i.test(window.__said.join(" ")), "the word wasn't spelled out: " + window.__said.join(" | "));
+                      must(window.__clips.indexOf("s-a-i-d-said") !== -1, "the word wasn't spelled out: " + said());
                       return wait(2000).then(function(){
                         must(q("#uiCount").textContent === "1/8", "the next card came up while the spelling was still playing: " + q("#uiCount").textContent);
                         return wait(1000);
@@ -1141,10 +1179,7 @@
                         return window.GameCore.parseEntry(w).word !== "said"; }).slice(0, 7));
                       recordTimed(c);
                       try{ localStorage.setItem("cardListen", "0"); }catch(e){}
-                      var until_ = 0;
-                      window.__said = [];
-                      window.speechSynthesis.speak = function(u){ window.__said.push(String(u.text)); until_ = Date.now() + 2500; };
-                      Object.defineProperty(window.speechSynthesis, "speaking", { configurable: true, get: function(){ return Date.now() < until_; } });
+                      window.__clipMs = 2500;
                     },
                     drive: function(q, click, wait){
                       if(q("#shufLbl").textContent !== "Off") click(q("#btnShuffle"));
@@ -1152,7 +1187,7 @@
                       must(q("#uiWord").textContent === "said", "the first card is " + q("#uiWord").textContent);
                       click(q("#btnFlip"));
                       click(q("#btnMiss"));
-                      must(/s\. a\. i\. d/i.test(window.__said.join(" ")), "the word wasn't spelled out: " + window.__said.join(" | "));
+                      must(window.__clips.indexOf("s-a-i-d-said") !== -1, "the word wasn't spelled out: " + said());
                       return wait(2000).then(function(){
                         must(q("#uiCount").textContent === "1/8", "the next card came up while the spelling was still playing: " + q("#uiCount").textContent);
                         return wait(1000);
@@ -1253,7 +1288,9 @@
         return wait(400);
       }).then(function(){
         must(turned(q), "the card never turned");
-        must(said() === "fan, tas, tic | fantastic", "the turn said: " + said());
+        return wait(1200);
+      }).then(function(){
+        must(said() === FANTASTIC, "the turn said: " + said());
         must(q("#btnHear").style.display !== "none", "no Hear it again after the turn");
         must(/for the next word/.test(q("#uiKeyhint").textContent), "the hint says: " + q("#uiKeyhint").textContent);
         must(shown(q, "#btnNext") && !shown(q, "#btnFlip"), "the turned card doesn't offer Next");
@@ -1267,7 +1304,7 @@
         must(!turned(q), "the card turned before any press");
         key("Enter");
         must(turned(q), "Enter didn't turn the held card");
-        must(said() === "fan, tas, tic | fantastic", "the turn said: " + said());
+        must(said() === "parts/fan", "the turn said: " + said());
         key("Enter");
         must(q("#uiCount").textContent === "1/2", "a double press went past the card it had just turned");
         return wait(2800);
@@ -1275,7 +1312,7 @@
         must(q("#uiCount").textContent === "1/2", "the card moved on by itself");
         key("Enter");
         cleanCard(q, "2/2");
-        must(window.__said.length === 2, "read again: " + said());
+        must(said() === FANTASTIC, "read again, or not to the end: " + said());
         must(window.__results.length === 1, "reported again: " + JSON.stringify(window.__results));
       });
     }),
@@ -1294,7 +1331,9 @@
         must(!turned(q), "the second miss didn't hold");
         click(q("#flipCard"));
         must(turned(q), "a click on the held card didn't turn it");
-        must(said() === "nap, kin | napkin", "the turn said: " + said());
+        return wait(1200);
+      }).then(function(){
+        must(said() === "parts/nap | parts/kin | napkin", "the turn said: " + said());
       });
     }),
     "split-hold-space": splitHeld(function(q, click, wait){
@@ -1345,11 +1384,12 @@
       click(q("#btnFlip"));
       must(turned(q) && q("#flipCard").classList.contains("rated-yes"), "a right split didn't turn at once: " + q("#flipCard").className);
       must(!q("#flipCard").classList.contains("held"), "a right split was held");
-      must(said() === "fan, tas, tic | fantastic", "the check said: " + said());
+      must(said() === "parts/fan", "the check said: " + said());
       must(q("#btnHear").style.display !== "none", "no Hear it again");
       must(JSON.stringify(window.__results) === '[["fantastic",true]]', "reported " + JSON.stringify(window.__results));
       must(shown(q, "#btnNext"), "a right split offers no Next");
       return wait(3000).then(function(){
+        must(said() === FANTASTIC, "the check said: " + said());
         must(q("#uiCount").textContent === "1/2" && turned(q), "a right split moved on by itself");
         click(q("#btnNext"));
         cleanCard(q, "2/2");
@@ -1360,29 +1400,48 @@
         must(window.__results.length === 1, "an unmarked Check was reported: " + JSON.stringify(window.__results));
       });
     }),
+    /* Voice on, and praise that runs past the 1.6 s beat: the next card
+       cuts off what is being said, so it has to wait for the praise. */
+    "say-praise": { engine: "BlendGame", list: "initial-blends", fake: true,
+      cfg: function(c){
+        c.words = c.words.slice(0, 2);
+        recordInto(c);
+        // "Yes!" is followed by the word, so only one of the two is long.
+        window.__clipMs = function(name){ return name === "yes" ? 10 : 2400; };
+      },
+      drive: function(q, click, wait){
+        if(q("#voiceLbl").textContent !== "On") click(q("#btnVoice"));
+        click(q("#btnStart"));
+        q("#btnPlay").disabled = false;
+        click(q("#btnPlay"));
+        return wait(400).then(function(){
+          window.FakeSR.last.emit(0, q("#uiWord").textContent, true);
+          must(q("#wordCard").className.indexOf("correct") !== -1, "the word wasn't heard: " + q("#uiMic").textContent);
+          return wait(2000);
+        }).then(function(){
+          must(/^1\//.test(q("#uiCount").textContent), "the next card cut the praise off: " + q("#uiCount").textContent);
+          return wait(900);
+        }).then(function(){
+          must(/^2\//.test(q("#uiCount").textContent), "the card never moved on: " + q("#uiCount").textContent);
+          try{ localStorage.removeItem("blendVoice"); }catch(e){}
+        });
+      } },
     "match":      { engine: "MatchGame",   list: "oi-oy-1-match", drive: function(q, click){
                       click(q("#btnStart"));
                       click(q(".tile"));
                     } },
-    /* What the game actually says. Each word goes to the synthesiser as
-       a [text, rate] pair; a second sayParts that took plain strings once
-       shadowed the first, and every word was spoken as "coin,0.95". */
+    /* What the game actually says: the recordings of its word and of the
+       directions. (A second sayParts that took plain strings once shadowed
+       the first, and every word was said as "coin,0.95"; the check on
+       __clips at the end of every case would catch that.) */
     "match-say":  { engine: "MatchGame",   list: "red-1-match",
-                    cfg: function(){
-                      window.__said = [];
-                      if(window.speechSynthesis){
-                        window.speechSynthesis.speak = function(u){ window.__said.push(String(u.text)); };
-                      }
-                    },
                     drive: function(q, click, wait){
                       click(q("#btnStart"));
                       return wait(900).then(function(){
+                        must(window.__clips.length, "the word was never said");
+                        var before = window.__clips.length;
                         click(q("#btnDirections"));
-                        if(!window.speechSynthesis) throw new Error("no speechSynthesis here, so this checked nothing");
-                        if(!window.__said.length) throw new Error("nothing was spoken");
-                        window.__said.forEach(function(t){
-                          if(/,\s*[01](\.\d+)?$/.test(t) || !t) throw new Error("spoke \"" + t + "\"");
-                        });
+                        must(window.__clips.length > before, "the directions weren't spoken");
                       });
                     } },
     "fluency":    { engine: "FluencyGame", list: "blends-end-1-fluency" },
@@ -2417,7 +2476,7 @@
 
   /* A colour that can't be read outranks whatever the drive said, even when
      it shows up after the drive has finished. */
-  var guard = window.ContrastGuard, verdict = "";
+  var guard = window.ContrastGuard, verdict = "", recorded = {};
   function say(text){
     verdict = text;
     var bad = guard.failures;
@@ -2430,7 +2489,11 @@
     document.getElementById("out").textContent = text + "\n\n" + bad.join("\n") + "\n\n" + Object.keys(GAMES).join("\n");
   }
   guard.onFail = function(){ say(verdict); };
-  function finish(text){ guard.check(); say(text); }
+  function finish(text){
+    guard.check();
+    var bad = window.__clips && speechFault(recorded);
+    say(bad && /^ok/.test(text) ? "FAILED: " + name + " voice — " + bad : text);
+  }
 
   var name = param();
   if(!name){ say("pick one: " + Object.keys(GAMES).join(", ")); return; }
@@ -2450,6 +2513,9 @@
   if(l.text) cfg.text = l.text;
   if(l.targets) cfg.targets = l.targets;
   if(!cfg.selfCheck && cfg.speak !== false) cfg.meanings = window.WORD_MEANINGS;
+
+  recorded = recordedNames();
+  speechStandIn();        // before g.cfg, which may change how long clips last
 
   if(g.cfg) g.cfg(cfg);
 
