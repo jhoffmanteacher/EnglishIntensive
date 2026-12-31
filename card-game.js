@@ -368,7 +368,6 @@ window.CardGame = (function(){
     <div class="card">
       <h1>${cfg.title}${Core.icon(cfg.glyph, "ei-icon-title")}</h1>
       <p class="sub">${cfg.intro}</p>
-      <div id="compatWarn" class="warn" style="display:none"></div>
       ${cfg.note ? `<div class="note"><div class="tag">Good to know</div>${cfg.note}</div>` : ""}
       <button class="btn ghost" id="btnDirections" type="button" style="margin-bottom:16px">${Core.icon("volume-2")}Read directions aloud</button>
       <ol class="steps">${cfg.split ? `
@@ -824,18 +823,6 @@ window.CardGame = (function(){
     }
     function playing(){ return $("s-play").classList.contains("on"); }
 
-    // Unlike the other two engines, a browser with no voice doesn't stop
-    // this game: the card still shows the word and the student still reads
-    // it. Only the check-yourself read is lost, so this warns and lets them
-    // play on rather than disabling Start.
-    // (A list with recordings doesn't need one for its words.)
-    if(!Core.speaker().can() && !CLIPS){
-      var warn = $("compatWarn");
-      warn.style.display = "block";
-      warn.innerHTML = "<b>This browser can't talk.</b> The cards still work — you just won't hear the word when you " +
-                       "flip one. For the read-aloud check, open this page in <b>Google Chrome</b>.";
-    }
-
     /* ---------------- the persistent comeback deck ----------------
        Keyed by pathname so each flash-card page keeps its own deck, and so a
        deck can never be read by a game with a different word list. */
@@ -914,12 +901,25 @@ window.CardGame = (function(){
       $(ok ? "btnGot" : "btnMiss").classList.add("suggest");
     }
 
+    /* The recordings this card may ask for, fetched as it goes up, and the
+       next card's word. Never the whole list: a class shares the Wi-Fi. */
+    function preloadCard(w, after){
+      if(!SPEAK) return;
+      var parts = [w];
+      // A missed red word is spelled out; a split word is read in syllables.
+      if(heartOf(w)) parts.push(Core.spellOut(w));
+      var chunks = SPLIT ? chunksOf(w) : null;
+      if(chunks) parts = Core.syllableParts(chunks).concat(parts);
+      Core.speaker().preload(parts.concat(after || []));
+    }
+
     function render(){
       var w = queue[idx];
       hush();       // the last card's word must not be heard over this one
       cardNo++;
       if(wAudio) wAudio.load(w);
       else loadWords();
+      preloadCard(w, queue[idx+1]);
       flipped = false;
       waiting = false;
       splitRight = false;
@@ -1049,7 +1049,7 @@ window.CardGame = (function(){
       });
     }
 
-    /* A spelled-out red word ("s. a. i. d. said", at 0.75) runs 4-6 s,
+    /* A spelled-out red word ("s. a. i. d. said", slowed) runs up to 8 s,
        longer than the beat below. With Listen on, the next card opened the
        mic ~400 ms after rendering, on the computer's own voice. After a Not
        yet in the speed round, the next card came up with the voice still
@@ -1417,9 +1417,9 @@ window.CardGame = (function(){
     }
 
     /* ---------------- events ---------------- */
-    // Greyed out rather than silently dead on a browser that can't speak.
-    if(!Core.speaker().can()) $("btnDirections").disabled = true;
-    else $("btnDirections").addEventListener("click", readDirections);
+    // The speed round turns cards, and so speaks, from a timer.
+    Core.speaker().unlockOnTap();
+    $("btnDirections").addEventListener("click", readDirections);
 
     function renderPicker(){
       var picker = $("deckPicker");

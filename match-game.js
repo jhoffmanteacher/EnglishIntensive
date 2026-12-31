@@ -425,7 +425,6 @@ window.MatchGame = (function(){
     <div class="card">
       <h1>${cfg.title}${Core.icon(cfg.glyph, "ei-icon-title")}</h1>
       <p class="sub">${cfg.intro}</p>
-      <div id="compatWarn" class="warn" style="display:none"></div>
       ${cfg.note ? `<div class="note"><div class="tag">Good to know</div>${cfg.note}</div>` : ""}
       <button class="btn ghost" id="btnDirections" type="button" style="margin-bottom:16px">${Core.icon("volume-2")}Read directions aloud</button>
       <ol class="steps">
@@ -645,16 +644,6 @@ window.MatchGame = (function(){
     }
     function playing(){ return $("s-play").classList.contains("on"); }
 
-    // Without speech there is no question being asked — unlike the flash
-    // cards, this game genuinely cannot run silently, so Start is disabled.
-    if(!Core.speaker().can()){
-      var warn = $("compatWarn");
-      warn.style.display = "block";
-      warn.innerHTML = "<b>This browser can't talk.</b> Open this page in <b>Google Chrome</b> on the Chromebook — " +
-                       "this activity works by saying a word out loud for you to find.";
-      $("btnStart").disabled = true;
-    }
-
     /* ---------------- the persistent comeback deck ----------------
        Keyed by pathname so each game page keeps its own deck, and so a deck
        can never be read by a game with a different word list. */
@@ -720,6 +709,11 @@ window.MatchGame = (function(){
       tries = 0;
       repeats = 0;
       renderTiles();
+      // This word and its sentence, kept for the replays, and the next ones,
+      // fetched while this one is found.
+      [queue[idx], queue[idx+1]].forEach(function(turn){
+        if(turn) Core.speaker().preload([turn.ask, SENTENCES[turn.ask]]);
+      });
       speakWord(false);
     }
 
@@ -939,9 +933,9 @@ window.MatchGame = (function(){
     }
 
     /* ---------------- events ---------------- */
-    // Greyed out rather than silently dead on a browser that can't speak.
-    if(!Core.speaker().can()) $("btnDirections").disabled = true;
-    else $("btnDirections").addEventListener("click", readDirections);
+    // Words are said from timers (the slow replay, the next card), not only taps.
+    Core.speaker().unlockOnTap();
+    $("btnDirections").addEventListener("click", readDirections);
 
     function renderPicker(){
       var picker = $("deckPicker");
