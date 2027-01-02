@@ -381,13 +381,16 @@ The eleven families:
 | Blend Words (`arrow-right-to-line`) | 1 | Say it, Spell it, Cards, Match it (One minute and Blend it retired) |
 | Nonsense Words (`shuffle`) | 1 | Say it, Cards, Blend it (One minute retired; all three are self-checked, see *Self-check*) |
 | sh / ch / th (`link`) | 1 | Say it, Spell it, Cards, Match it |
-| Silent e (`volume-x`) | 1 | Say it, Spell it, Cards, Match it |
+| Silent e (`move-horizontal`) | 1 | Say it, Spell it, Cards, Match it |
 | ar / or / er (`waypoints`) | 1 | Say it, Spell it, Cards, Match it |
 | Vowel Teams (`users`) | 1 | Say it, Spell it, Cards, Match it |
 | oi / oy (`coins`) | 1 | Say it, Spell it, Cards, Match it |
 | Endings (`flag`) | 1 | Say it, Spell it, Cards, Match it |
 | Multisyllable (`blocks`) | 1 | Say it, Spell it, Cards, Match it, Split it |
 | Red Words (`bookmark`) | 10 | Say it, Spell it, Cards, Match it |
+
+Silent e's mark is a line stretched both ways, because the silent *e* makes
+the vowel long. It was a muted speaker, which read as "sound off" (2027-01-02).
 
 **The four pattern lists** (`digraphs`, `silent-e`, `r-vowels`,
 `vowel-teams`, added 2026-11-27) fill the gap between the blends and
@@ -621,6 +624,14 @@ On **Not yet**, a word with heart letters is spelled rather than just
 re-read: "s. a. i. d. said", as one utterance, because four utterances come
 out as four separate thoughts.
 
+**One message to the student** (2027-01-02). The home shelf and the start
+screens of Cards and Match it said red words can't be sounded out, while
+Spell it and the red letters said most of the word is spelled the way it
+sounds. All now give Spell it's message: "Most of the word is spelled the way
+it sounds. Learn the **red letters** by heart." Match it and the home page
+never show the red letters, so they say "Learn the rest by heart."
+`tests.html` fails on copy that brings the old claim back.
+
 ### Syllable dots
 
 The multisyllable list writes words with middle dots marking syllable
@@ -673,10 +684,12 @@ tiles, not six. Every row links to its page with the list named:
 The two shelves are **Sounding It Out** and **Red Words**. They used to
 be one shelf per modality (speaking, typing), which stopped meaning anything
 once every list could be played four ways. What divides this library is the
-reading: words you can build from their sounds, and words that refuse to be
-built and have to be known. Each mode's row carries a small `mic` or
+reading: words you can build from their sounds, and words with a part that has
+to be learned by heart. Each mode's row carries a small `mic` or
 `headphones` tag, so a student on a Chromebook with neither finds out before
-opening the game.
+opening the game. Cards and Split it say the word out loud after the try, so
+theirs is `headphones`, and their start screens ask for them first
+(2027-01-02).
 
 A shared page with no `?list=`, or a stale one, isn't an error: it shows a
 chooser of the student's own lists that have that mode, so a bookmarked or
@@ -1327,10 +1340,10 @@ list's config; both are gone, and so is the `theme` key.
 Word-list entries may carry **syllable marks** with a middle dot
 (`"fan·tas·tic"`). The engine strips the dots everywhere that matters
 (matching, speech, storage) and uses them only to scaffold: after a second
-miss the reveal shows the word broken into its chunks (and, with Voice on,
-pronounces it syllable by syllable, then whole), and the end screen's
-missed-word chips keep the chunked form. Undotted words behave exactly as
-before. `multisyllable-words-game.html` uses this throughout.
+miss the reveal shows the word broken into its chunks, pronounces it syllable
+by syllable, then whole, then "Now you say it." (2027-01-02), and the end
+screen's missed-word chips keep the chunked form. Undotted words behave exactly
+as before. `multisyllable-words-game.html` uses this throughout.
 
 The engine renders every screen, so adding a game means copying an existing
 page and swapping the word list. Chrome only — it uses the Web Speech API.
@@ -2251,7 +2264,7 @@ on screen, sound by sound, and names one thing:
 | `consonant` | one consonant swapped for another | Listen to the **s** sound |
 | `missing` | a sound was dropped | You dropped a sound: **st** |
 | `extra` | a sound was added | That's one sound too many; for an ending, You added an ending: **s** |
-| `other` | right sounds, wrong word, or an everyday irregular word was heard | Read it slowly, left to right |
+| `other` | right sounds, wrong word; an everyday irregular word was heard; the speech was nothing like the word; or the word came in pieces | Read it slowly, left to right |
 
 One answer, never a list. A wrong reading usually has one cause, and three
 guesses at once is how a hint becomes noise. The rules are tried in the
@@ -2262,21 +2275,55 @@ A list that teaches one sound (oi / oy) has no blend, so Say it passes a
 `blendLength` of 0 there and names the sound: it used to read the first two
 letters as a blend and say "Look at the blend: co" for *coil* read as "call".
 
-Two answers come before the sound-by-sound comparison, because there it would
-blame a part the student read right (2026-12-30). **An added ending** (*makes*
-for make, *costs* for cost, *hoping* for hope): the word on screen was read, so
-the message names the letters added. It is judged by spelling, and a short word
-has to double its last letter (*hopping*): *hoping* for **hop** is a vowel read
-wrong. **A common irregular word** heard (*great*, *one*, *they*, *both*,
-*died*): the sound rules read it wrong ("great" as "greet"), so grape read as
-"great" said "Check the vowel". No part is named. The list is
-`IRREGULAR_HEARD` in `game-core.js`, built from the everyday words one sound
-from a list word whose real sounds differ from `phonemes()`; a word left off it
-only means the old hint. Neither changes what counts as right.
+Three answers come before the sound-by-sound comparison, because there it
+would blame a part the student read right, or never tried: an added ending, a
+common irregular word (both 2026-12-30) and speech that is nothing like the
+word (2027-01-02).
+
+**An added ending** (*makes* for make, *costs* for cost, *hoping* for hope):
+the word on screen was read, so the message names the letters added. It is
+judged by spelling, and a short word has to double its last letter
+(*hopping*): *hoping* for **hop** is a vowel read wrong. **A common irregular
+word** heard (*great*, *one*, *they*, *both*, *died*): the sound rules read it
+wrong ("great" as "greet"), so grape read as "great" said "Check the vowel".
+No part is named. The list is `IRREGULAR_HEARD` in `game-core.js`, built from
+the everyday words one sound from a list word whose real sounds differ from
+`phonemes()`; a word left off it only means the old hint. Neither changes what
+counts as right.
+
+**Speech that is nothing like the word** (*banana* or "I don't know" for
+**dark**) names no part either, not even the blend or the target sound. The
+first difference used to be reported as if the student had tried the word:
+*banana* was "That's one sound too many", "I don't know" was "You dropped a
+sound: d", and the dashboard counted each as that kind of error. `farOff()`
+looks at two things. A phrase is not a try at a short word: only its closest
+word is compared, and that one can be near by luck (*know* for **snow**). So
+more than two different words is too far, or, for a long word, more words than
+it has vowel sounds. Fillers such as "um" don't count. Otherwise the closest
+word is a try when at least half of the word's sounds were heard and the
+changes are fewer than the word has sounds, or when more than one sound was
+heard and no more than two thirds of the word changed. The second test needs
+two sounds because one vowel is always close to a short word. A plain distance
+limit would not do: *sought* for **spot** and *clam* for **crab** are as far
+off as some unrelated words, but half the word is there and the blend is the
+right thing to point at. A word read in pieces ("fan tas tick", "nap kin")
+gets the same hint (`diagnose()`): when the words put together are nearer than
+the closest one, the sounds one piece lacks were not dropped.
+
+Measured before and after on every Say it list (2027-01-02): of 309 misreadings
+(`tools/wrong-readings.js`, which covers four of the nine lists, and the
+teacher's real "wrong" takes) 309 named a part before and 304 after; of 1,609
+likely misreadings written out for all nine lists, 1,553 before and 1,448
+after, and those that lost it mostly have two parts wrong, are a fragment of the
+word, or are words the sound rules misread (*so* for **show**); of 3,587 unrelated single words 3,587 before and 111 after; of 1,934
+unrelated phrases 1,893 before and 47 after; "I don't know" names no part on any
+of the 276 words. What is still named is an unrelated word that happens to share
+half its sounds (*stop* for **spot**). It changes only the hint and the kind
+counted, never what is right.
 
 Spell it's sound boxes call `diagnose()` on what the student typed, with
-`typed: true`, which skips both: they are about reading out loud. "fear" typed
-for **far** is a wrong vowel, not a word to read slowly.
+`typed: true`, which skips all three: they are about reading out loud. "fear"
+typed for **far** is a wrong vowel, not a word to read slowly.
 
 It is built on `phonemeSpans()`, which is `phonemes()` with the letters kept:
 each sound carries the slice of the word that spells it, so the reveal can
@@ -2294,6 +2341,10 @@ does the suffix get its real sound, decided by the last sound of the base:
 - **-s** is /z/ after a voiced sound (*hands*), /s/ after a voiceless one
   (*jumps*).
 - **-es** is /ɪz/ (*wishes*), **-ing** is /ɪŋ/.
+
+`diagnose()` reads what was heard with the same ending as the word on screen,
+so *witches* for **wishes** is one wrong sound, not most of the word
+(`heardPhonemes()`).
 
 The ending stays one piece (`j|u|m|p|ed`), so tap-to-hear plays the -ed of
 *jumped* as one /t/ and "You dropped a sound: ed" points at the whole
@@ -2423,8 +2474,10 @@ them:
    repeat-after-me.
 3. They rate themselves: **Got it** (`1`) or **Not yet** (`2`).
 
-No mic and no typing, so it works in a loud room and on a Chromebook with a
-dead microphone.
+No mic and no typing, so it works on a Chromebook with a dead microphone. The
+flip says the word, so `needs` is headphones and the first step on the start
+screen asks for them (2027-01-02). A list where nothing would be said
+(`speak: false` and no `wordClips`) leaves the step out.
 
 A page passes decks rather than one word list:
 
@@ -3069,8 +3122,10 @@ Stats are unchanged: correct means every box right first try.
 
 A variant inside the flash-card engine — same deck, same scoring, same
 screens — where the word shows with a clickable gap between every pair of
-letters. The student marks where it comes apart and presses Enter. Their
-extra splits go red where they put them; the ones they missed slide in gold.
+letters. The student marks where it comes apart and presses Enter. Their extra
+splits go red where they put them; the ones they missed slide in gold. The
+turned card reads the word in its syllables, so it asks for headphones, as
+Cards does.
 
 A right split turns the card at once. A wrong one does not: the front stays
 up for 2 s (`SPLIT_HOLD_MS`) with those marks, a red edge and "The gold lines
@@ -4979,7 +5034,10 @@ name, counted per miss on the stat as `k: {blend:3, vowel:1}`. Only Say It
 writes them — it is the only mode that hears what the student actually said
 — and only on the reveal, so it counts words given up on rather than words
 fumbled once. The key set is closed and sanitized on the way in: this goes
-from a game engine into a document a teacher reads.
+from a game engine into a document a teacher reads. The kind
+`other` shows as *no clear cause*, and is the most common only when no named
+kind has a count (`topKind()`, 2027-01-02): unrelated speech lands there, and it
+would hide an error a teacher can reteach.
 
 The student page gains a **Slow but right** count (from `lat` — see Speed;
 never shown to the student) and a one-line error mix. Both exports grow

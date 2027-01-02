@@ -16,10 +16,10 @@
  *   3. They tell the game whether they got it. That self-rating is the
  *      score, and it's what feeds the comeback deck.
  *
- * No mic and no typing, so it works in a loud room and on a Chromebook with a
- * dead microphone — and words carrying punctuation (Mrs., they'd) need no
- * special handling, since nothing is ever matched against what a student
- * typed or said.
+ * No mic and no typing, so it works on a Chromebook with a dead microphone —
+ * and words carrying punctuation (Mrs., they'd) need no special handling,
+ * since nothing is ever matched against what a student typed or said. The
+ * flip says the word, so it asks for headphones (2027-01-02).
  *
  * With cfg.split the same engine runs "Split it" instead: the word shows
  * with clickable gaps and the student marks where it comes apart, which
@@ -370,7 +370,8 @@ window.CardGame = (function(){
       <p class="sub">${cfg.intro}</p>
       ${cfg.note ? `<div class="note"><div class="tag">Good to know</div>${cfg.note}</div>` : ""}
       <button class="btn ghost" id="btnDirections" type="button" style="margin-bottom:16px">${Core.icon("volume-2")}Read directions aloud</button>
-      <ol class="steps">${cfg.split ? `
+      <ol class="steps">${cfg.aloud ? `
+        <li>Put on your <b>headphones</b>.</li>` : ""}${cfg.split ? `
         <li>Click <b>between</b> letters to split the word.</li>
         <li>Press <kbd>Enter</kbd>.</li>` : `
         <li><b>Read</b> the word out loud.</li>
@@ -620,7 +621,8 @@ window.CardGame = (function(){
       intro: cfg.intro || (cfg.split ? "Split the long word into parts.<br>Then press Enter."
         : "Read the word out loud, then flip the card to check yourself."),
       note: cfg.note || "",
-      speak: SPEAK,
+      // The word is said after the try, by the voice or from a recording.
+      aloud: SPEAK || CLIPS,
       hasPicker: CHOICES.length > 1,
       progress: prog.markup()
     });

@@ -570,7 +570,7 @@ window.EIPractice = (function(){
     var title = document.createElement("h2");
     title.textContent = first.listTitle;
     var p = document.createElement("p");
-    // Ten red-word tiles all captioned "words that break the rules" tell
+    // Ten red-word tiles all captioned with the family's one sentence tell
     // a student nothing about which is which, so a family with several
     // lists shows its words instead. A family with one list has no such
     // problem and gets the sentence that says what the list is FOR.

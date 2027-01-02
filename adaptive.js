@@ -1154,11 +1154,15 @@ window.Adaptive = (function(){
 
   /* The commonest kind of error in a tally, or null. Ties break by the
      order in ERROR_KINDS — which is diagnose()'s own order of
-     specificity, so a tie goes to the more specific diagnosis. */
+     specificity, so a tie goes to the more specific diagnosis. "other"
+     (last in that order) names nothing to reteach, and unrelated speech
+     lands there, so it is the answer only when no named kind has a count
+     (2027-01-02). */
   function topKind(kinds){
     var best = null, bestN = 0;
     ERROR_KINDS.forEach(function(k){
       var v = (kinds && kinds[k]) || 0;
+      if(k === "other" && best) return;
       if(v > bestN){ best = k; bestN = v; }
     });
     return best ? { kind: best, n: bestN } : null;

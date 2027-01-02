@@ -114,7 +114,7 @@ var MODES = {
     intro: "Listen to the word.<br>Then type it."
   },
   cards: {
-    key: "cards", engine: "card", glyph: "layers", title: "Cards", needs: "", page: "cards-game.html",
+    key: "cards", engine: "card", glyph: "layers", title: "Cards", needs: "headphones", page: "cards-game.html",
     intro: "Read the word out loud.<br>Then flip the card to check."
   },
   match: {
@@ -147,7 +147,7 @@ var MODES = {
      the screens, the scoring and the deck are the flash cards', and only
      what happens on the card is different. */
   split: {
-    key: "split", engine: "card", glyph: "scissors", title: "Split it", needs: "", page: "cards-game.html",
+    key: "split", engine: "card", glyph: "scissors", title: "Split it", needs: "headphones", page: "cards-game.html",
     intro: "Split the long word into parts.<br>Then press Enter."
   }
 };
@@ -370,15 +370,15 @@ var RED_SPELL_RULE =
   '<p style="margin:0">Most of the word is spelled the way it sounds.</p>' +
   '<p class="tip">Learn the <b>red letters</b> by heart.</p>';
 
+/* One message about red words wherever a student meets them (2027-01-02):
+   the card's note is the two lines of Spell it's rule. Match it never shows
+   the red letters, so it says "the rest". */
 var RED_NOTE_CARDS = `
-    <p><b>Red words</b> break the rules. You can't sound them out.</p>`;
-
-var RED_NOTE_SAY = `
-    <p><b>Red words</b> break the rules. You can't sound them out.</p>
-    <p>Some sound the same, like <b>to</b> and <b>two</b>. Both count.</p>`;
+    <p>Most of the word is spelled the way it sounds.</p>
+    <p>Learn the <b>red letters</b> by heart.</p>`;
 
 var RED_NOTE_MATCH = `
-    <p><b>Red words</b> break the rules. You can't sound them out.</p>
+    <p>Most of the word is spelled the way it sounds. Learn the rest by heart.</p>
     <p>The words look alike. Read to the <b>end</b>.</p>`;
 
 /* ── oi / oy ───────────────────────────────────────────────────────────
@@ -842,7 +842,7 @@ window.LIST_FAMILIES = [
     key: "silent-e",
     title: "Silent e",
     pattern: "silent e",
-    glyph: "volume-x",
+    glyph: "move-horizontal",
     section: "decode",
     note: "A silent e at the end makes the vowel say its name — hop becomes hope.",
     description: "Words that end in a silent e — make, bike, hope, cute.",
@@ -1038,12 +1038,12 @@ window.LIST_FAMILIES = [
     glyph: "bookmark",
     section: "sight",
     note: "Ten screener lists of twenty sight words. Each list can be given as Say it, Spell it, Cards, Match it, or any mix.",
-    description: "Words that break the rules — said, would, Wednesday. You learn these by sight.",
+    description: "Common words, most with a part that breaks the rules — said, would, Wednesday. Learn that part by heart.",
     /* irregular: nothing on these lists is to be SOUNDED OUT by the
        machine. phonemes() is a set of regular spelling rules, and these
        are the words the rules get wrong: it reads "said" as S·EY·D
-       ("sayed" — the very mistake the note on the start screen warns
-       about), "one" as "own", "have" as "hayv". So on these lists the
+       ("sayed" — the very mistake the red letters are there to stop),
+       "one" as "own", "have" as "hayv". So on these lists the
        engines don't offer tap-to-hear on the word's sounds, and Say it
        doesn't name "which part went wrong" — both would be the encoder's
        guess presented as the answer. The heart letters, marked by hand,
@@ -1073,7 +1073,7 @@ window.LIST_FAMILIES = [
     modeConfig: {
       say: {
         blend: "start", blendLength: 0,
-        note: RED_NOTE_SAY, homophones: RED_HOMOPHONES, soundalikes: RED_SOUNDALIKES,
+        homophones: RED_HOMOPHONES, soundalikes: RED_SOUNDALIKES,
         intro: "Read each word out loud. The computer listens and tells you if you're right.<br>These are read by sight, so say the whole word."
       },
       // longForms: said "mister" and "missus", spelled short. Typing one of
@@ -1305,14 +1305,14 @@ window.WordLists = (function(){
        speaking games, typing games — which stopped meaning anything the
        day every list could be played four ways. What actually divides
        this library is the reading itself: words you can build out of
-       their sounds, and words that refuse to be built and have to be
-       known. That distinction is the whole curriculum. */
+       their sounds, and words with a part that has to be learned by
+       heart. That distinction is the whole curriculum. */
     sectionsOf: function(){
       return [
         { key:"decode", title:"Sounding It Out",
           note:"Words you can build out of their sounds. Each activity says if it needs a mic or headphones." },
         { key:"sight",  title:"Red Words",
-          note:"The words that break the rules. There's nothing to sound out, so these are about knowing them on sight." }
+          note:"Most of each word is spelled the way it sounds. Learn the rest by heart." }
       ];
     },
 
