@@ -6030,7 +6030,7 @@
     consonant: "wrong consonant",
     missing:   "dropped a sound",
     extra:     "added a sound",
-    other:     "read too fast to tell"
+    other:     "no clear cause"
   };
   function kindText(k){ return KIND_TEXT[k] || k; }
 

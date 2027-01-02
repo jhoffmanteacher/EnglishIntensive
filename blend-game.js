@@ -1293,7 +1293,7 @@ window.BlendGame = (function(){
           if(hint) say(hint, { rate: 0.9 });
         } else if(targetChunks){
           // Syllable by syllable, then the whole word.
-          say(Core.syllableParts(targetChunks).concat(target, hint), { rate: 0.9 });
+          say(Core.syllableParts(targetChunks).concat(target, hint, Core.LINES.sayIt), { rate: 0.9 });
         } else {
           say([Core.LINES.wordIs, target, hint, Core.LINES.sayIt], { rate: 0.9 });
         }

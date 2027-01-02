@@ -793,6 +793,49 @@ window.GameCore = (function(){
     return "";
   }
 
+  /* What was heard, as sounds, with the ending the word on screen has. A
+     misreading of "wishes" ("witches") is not on any list, so it has no mark
+     of its own, and encoding it plain made one wrong sound look like many.
+     Only when it ends in the same letters and has a vowel before them:
+     "shed" is not sh + ed. */
+  function heardPhonemes(said, word){
+    var cut = endingAt(word);
+    var w = word.replace(/[^a-z]/g, ""), h = said.replace(/[^a-z]/g, "");
+    if(cut > 0 && cut < w.length){
+      var suf = w.slice(cut), at = h.length - suf.length;
+      if(h.slice(at) === suf && /[aeiouy]/.test(h.slice(0, at))){
+        return endingSpans(h, at).map(function(s){ return s.ph; });
+      }
+    }
+    return phonemes(said);
+  }
+
+  /* Speech that is nothing like the word ("banana" or "I don't know" for
+     dark). There is no part to point at: the first difference would tell a
+     student they added a sound or dropped a d when they never tried the
+     word (2027-01-02). `said` is the transcript without its fillers, `hPh`
+     its closest word and `tPh` the word, as sounds.
+
+     A phrase is not a try at a short word: its closest word alone can be near
+     by luck ("know" for snow). More than two different words is far off, or,
+     for a long word, more words than it has vowel sounds.
+
+     One word is a try when at least half of the word's sounds were heard and
+     the changes are fewer than the word has sounds, or when more than one
+     sound was heard and no more than two thirds of the word changed. The
+     second test needs two sounds because one vowel is always close to a
+     short word. A distance limit alone would not do: "sought" for spot is as
+     far as many unrelated words, but half the word is there. */
+  function farOff(said, hPh, tPh){
+    var words = said.split(" ").filter(function(w, i, all){ return w && all.indexOf(w) === i; });
+    if(words.length > Math.max(2, tPh.filter(isVowelPhone).length)) return true;
+    var n = tPh.length, d = phoneticDistance(hPh, tPh);
+    var m = phoneticAlign(hPh, tPh).filter(function(o){ return o.op === "match"; }).length;
+    if(m * 2 >= n && d < n) return false;
+    if(hPh.length > 1 && d * 3 <= n * 2) return false;
+    return true;
+  }
+
   /* Common words the sound rules read wrong ("great" as "greet", "one" as
      "own"). Comparing them with the word on screen blames a part the student
      read right (grape read "great" said "Check the vowel"), so no part is
@@ -813,9 +856,9 @@ window.GameCore = (function(){
        { kind, span:[start,end], heard, message }
      opts is what Say It already knows about the list: { atStart,
      blendLength, soundSeq, highlight }. `typed: true` says `heard` is what
-     the student typed (Spell it's sound boxes), not what a mic heard. Rule 0
-     and IRREGULAR_HEARD are about reading out loud and are skipped: "fear"
-     typed for "far" is a wrong vowel, not a word to read slowly. */
+     the student typed (Spell it's sound boxes), not what a mic heard. Rule 0,
+     farOff() and IRREGULAR_HEARD are about reading out loud and are skipped:
+     "fear" typed for "far" is a wrong vowel, not a word to read slowly. */
   function diagnose(heard, target, opts){
     opts = opts || {};
     var word = String(target == null ? "" : target);
@@ -828,10 +871,10 @@ window.GameCore = (function(){
     var parts = text.split(" "), best = parts[0], bestD = Infinity, k;
     for(k=0;k<parts.length;k++){
       if(!parts[k]) continue;
-      var dd = phoneticDistance(phonemes(parts[k]), tPh);
+      var dd = phoneticDistance(heardPhonemes(parts[k], normalize(word)), tPh);
       if(dd < bestD){ bestD = dd; best = parts[k]; }
     }
-    var hPh = phonemes(best);
+    var hPh = heardPhonemes(best, normalize(word));
     // Only the word itself is "no diagnosis". Same sounds spelled another
     // way ("krab") still gets one: it is a miss at Challenge, and telling
     // that student to slow down is the only honest thing left to say.
@@ -857,6 +900,16 @@ window.GameCore = (function(){
       var tail = out("extra", spanOf(spans.length - 1));
       tail.message = "You added an ending: " + ending;
       return tail;
+    }
+
+    // No part can be named, so this goes before the blend and sound rules.
+    // Nothing like the word (farOff), or the word read in pieces ("nap kin"):
+    // the words put together are nearer than any one of them, so the sounds
+    // one piece lacks were not dropped.
+    if(!opts.typed){
+      var said = stripNoise(text);
+      var inPieces = parts.length > 1 && phoneticDistance(phonemes(said), tPh) < bestD;
+      if(inPieces || farOff(said, hPh, tPh)) return out("other", [0, word.length]);
     }
 
     // 1. The blend being practised. It is the skill on the page, so a

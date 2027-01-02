@@ -402,8 +402,52 @@
     eq("diagnose: " + e[0] + " heard " + e[1] + " names no part",
        d.kind + " / " + d.message, "other / Read it slowly, left to right");
   });
-  eq("diagnose: ...but the blend being practised is still named first", dg("they","sled",D_START).kind, "blend");
-  eq("diagnose: ...and so is a missing target sound", dg("they","coin",D_OY).kind, "sound");
+  eq("diagnose: ...but the blend being practised is still named first", dg("flew","sled",D_START).kind, "blend");
+  eq("diagnose: ...and so is a missing target sound", dg("one","coin",D_OY).kind, "sound");
+
+  // Nothing like the word (2027-01-02): no part is named, not even the
+  // blend or the target sound.
+  [["banana","dark",D_NONE],["I don't know","dark",D_NONE],["I don't know","ship",D_NONE],
+   ["they","sled",D_START],["they","coin",D_OY],["enjoy","joy",D_OY]].forEach(function(e){
+    var d = dg(e[0], e[1], e[2]);
+    eq("diagnose: " + e[1] + " heard " + e[0] + " is nothing like it, so names no part",
+       d.kind + " / " + d.message + " / " + JSON.stringify(d.span),
+       "other / Read it slowly, left to right / [0," + e[1].length + "]");
+  });
+  // A real misreading still names its part.
+  [["dog","dark",D_NONE,"vowel / Check the vowel: ar"],["clam","crab",D_START,"blend / Look at the blend: cr"],
+   ["sought","spot",D_START,"blend / Look at the blend: sp"],["fair","far",D_NONE,"vowel / Check the vowel: ar"],
+   ["fan","fantastic",D_NONE,"missing / You dropped a sound: t"],["shop","shut",D_NONE,"vowel / Check the vowel: u"]
+  ].forEach(function(e){
+    var d = dg(e[0], e[1], e[2]);
+    eq("diagnose: " + e[1] + " heard " + e[0] + " still names its part", d.kind + " / " + d.message, e[3]);
+  });
+  // A phrase is not a try at a short word, though one of its words is near.
+  [["snow",D_NONE],["neck",D_NONE],["tent",D_END],["noise",D_OY]].forEach(function(e){
+    eq("diagnose: " + e[0] + " heard \"I don't know\" names no part", dg("I don't know", e[0], e[1]).kind, "other");
+  });
+  // Read in pieces: the sounds one piece lacks were not dropped.
+  [["fan tas tick","fantastic",D_NONE],["mag net ick","magnetic",D_NONE],["vol can ick","volcanic",D_NONE],
+   ["nap kin","napkin",D_NONE],["a void","avoid",D_OY],["wish is","wishes",D_NONE]].forEach(function(e){
+    var d = dg(e[0], e[1], e[2]);
+    eq("diagnose: " + e[1] + " heard \"" + e[0] + "\" in pieces names no part",
+       d.kind + " / " + d.message, "other / Read it slowly, left to right");
+  });
+  eq("diagnose: two separate words are still judged by the closest one",
+     (function(){ var d = dg("bread clab","crab",D_START); return d.kind + " / " + d.message; })(),
+     "blend / Look at the blend: cr");
+  // On the Endings list what was heard gets the same ending as the word.
+  [["witches","wishes","consonant / Listen to the sh sound"],["foxes","boxes","consonant / Listen to the b sound"],
+   ["kicked","picked","consonant / Listen to the p sound"],["has","hands","missing / You dropped a sound: n"],
+   ["pitched","picked","consonant / Listen to the ck sound"],
+   // "sh" has no vowel, so shed is not sh + ed (which would name the w).
+   ["shed","wished","other / Read it slowly, left to right"]].forEach(function(e){
+    var d = dg(e[0], e[1], D_NONE);
+    eq("diagnose: " + e[1] + " heard " + e[0], d.kind + " / " + d.message, e[2]);
+  });
+  eq("diagnose: typed boxes are never far off (dark typed banana)",
+     (function(){ var d = dg("banana","dark",{ atStart:true, blendLength:0, typed:true }); return d.kind + " / " + d.message; })(),
+     "extra / That's one sound too many");
   // `typed` (Spell it's boxes): the two rules about reading out loud are off.
   [["far","fear","vowel / Check the vowel: ar","other / Read it slowly, left to right"],
    ["boy","boys","extra / That's one sound too many","extra / You added an ending: s"]].forEach(function(e){
@@ -3259,6 +3303,10 @@
     eq("…and says how many", A2.topKind({ vowel:1, blend:4 }).n, 4);
     eq("topKind of nothing is null", A2.topKind({}), null);
     eq("a tie goes to the more specific diagnosis", A2.topKind({ other:2, blend:2 }).kind, "blend");
+    eq("\"other\" never hides a named kind",
+       (function(){ var k = A2.topKind({ other:6, blend:5, vowel:4 }); return k.kind + " " + k.n; })(), "blend 5");
+    eq("…and is the answer when nothing is named",
+       (function(){ var k = A2.topKind({ other:3 }); return k.kind + " " + k.n; })(), "other 3");
 
     eq("summarize sums the kinds across words",
        A2.summarize({ a: stat({n:2,w:2,k:{vowel:2}}), b: stat({n:1,w:1,k:{vowel:1,blend:1}}) }).kinds.vowel, 3);
@@ -3317,6 +3365,7 @@
        T2.patternRows([{ uid:"c", stats: { "final-blends|gasp": st({n:7,r:4,w:3,s:2,box:5}) } }])[0].shaky, 1);
 
     eq("the kinds read as a teacher would write them", T2.kindText("missing"), "dropped a sound");
+    eq("…and a miss with no part to point at says no more than that", T2.kindText("other"), "no clear cause");
     eq("an unknown kind passes through rather than blanking a cell", T2.kindText("zzz"), "zzz");
   })();
 
@@ -4023,7 +4072,8 @@
        family says otherwise. Nonsense Say it and Blend it lost the mic. */
     eq("needsOf: Say it usually wants a mic", W.needsOf("red", "say"), "mic");
     eq("…Spell it headphones", W.needsOf("red", "spell"), "headphones");
-    eq("…Cards nothing", W.needsOf("red", "cards"), "");
+    eq("…Cards headphones, since the flip says the word", W.needsOf("red", "cards"), "headphones");
+    eq("…and Split it, which reads the word back", W.needsOf("multi", "split"), "headphones");
     eq("…and One minute a mic, where it is still held", W.needsOf("nonsense", "fluency"), "mic");
     eq("…but Nonsense Words' Say it only headphones", W.needsOf("nonsense", "say"), "headphones");
     eq("…and so does its Blend it", W.needsOf("nonsense", "blendit"), "headphones");
@@ -4171,6 +4221,26 @@
 
     eq("the home page has both shelves", W.sectionsOf().map(function(s){ return s.key; }).join(","), "decode,sight");
     eq("the red words are the sight shelf", W.byId("red-1-cards").section, "sight");
+    /* One message about red words (2027-01-02): most of a word is spelled the
+       way it sounds, so no student copy may say it can't be sounded out. */
+    (function(){
+      var fam = W.familyOf("red"), copy = [fam.note, fam.description];
+      Object.keys(fam.modeConfig).forEach(function(m){
+        var c = fam.modeConfig[m];
+        copy.push(c.note, c.rule, c.intro);
+      });
+      W.sectionsOf().forEach(function(x){ copy.push(x.note); });
+      eq("no copy says red words can't be sounded out",
+         copy.filter(function(x){ return /can['’]t sound|nothing to sound|cannot sound/i.test(x || ""); }).join(" | "), "");
+      function lines(html){
+        var d = document.createElement("div"); d.innerHTML = html;
+        return Array.prototype.map.call(d.querySelectorAll("p"), function(p){ return p.textContent.trim(); }).join(" | ");
+      }
+      eq("the Cards note and Spell it's rule say the same two sentences",
+         lines(fam.modeConfig.cards.note), lines(fam.modeConfig.spell.rule));
+      eq("…which are these", lines(fam.modeConfig.cards.note),
+         "Most of the word is spelled the way it sounds. | Learn the red letters by heart.");
+    })();
     eq("everything else is the decoding shelf",
        W.all.filter(function(l){ return l.family !== "red" && l.section !== "decode"; }).length, 0);
 
@@ -4207,6 +4277,10 @@
     silentStart.innerHTML = '<div class="rule">' + W.byId("silent-e-1-spell").config.rule + "</div>";
     eq("Silent e's rule reads aloud with its tip",
        window.GameCore.directionParts(silentStart).indexOf("In rude and flute, the u says oo.") !== -1, true);
+    // A speaker reads as a sound button; silent e's mark was a muted one.
+    eq("no family's or mode's mark is a speaker",
+       window.LIST_FAMILIES.concat(Object.keys(W.MODES).map(function(k){ return W.MODES[k]; }))
+         .map(function(x){ return x.glyph; }).filter(function(g){ return /^volume/.test(g); }).join(), "");
     // The teacher reads this on the Assign board: it names what can be given.
     eq("the red family's note names every way to give a list",
        W.offeredModesOf("red").filter(function(m){ return W.familyOf("red").note.indexOf(m.title) === -1; })
@@ -11673,7 +11747,7 @@
       var synth = window.speechSynthesis, stored = {};
       var realNow = Date.now, realEvery = window.setInterval, realStop = window.clearInterval, born = realNow();
       Object.keys(localStorage).forEach(function(k){ stored[k] = localStorage.getItem(k); });
-      var t = { said: [], cancels: 0, results: [], ms: [], finished: null, parts: [], loaded: [] };
+      var t = { said: [], cancels: 0, results: [], ms: [], kinds: [], finished: null, parts: [], loaded: [] };
       var mount = document.createElement("div");
       mount.id = "engineTest";
       document.body.appendChild(mount);
@@ -11753,7 +11827,7 @@
         cfg.mount = "engineTest";
         cfg.title = "test";
         cfg.listId = "test-fix-miss";
-        cfg.onResult = function(w, ok, tries, o){ t.results.push(w + (ok ? "+" : "-")); t.ms.push(o && o.ms); };
+        cfg.onResult = function(w, ok, tries, o){ t.results.push(w + (ok ? "+" : "-")); t.ms.push(o && o.ms); t.kinds.push(o && o.kind); };
         cfg.onFinish = function(s){ t.finished = s.right + "/" + s.total; };
         engine.start(cfg);
         if(!cfg.noStart) t.click("#btnStart");
@@ -12601,6 +12675,19 @@
         t.q("#flipCard").classList.contains("flipped") + " " + empty(t), "true true|");
     });
 
+    // Every card list that says the word asks for headphones first (2027-01-02).
+    ["red-1-cards", "multi-1-split", "nonsense-1-cards"].forEach(function(id){
+      var l = window.WordLists.byId(id), cfg = { noStart: true, words: l.words.slice(), allWords: l.words.slice() };
+      for(var k in l.config){ if(Object.prototype.hasOwnProperty.call(l.config, k)) cfg[k] = l.config[k]; }
+      engineTest("card steps, " + id, window.CardGame, cfg, function(t){
+        t.eq("the first step is headphones", t.text("#s-start .steps li"), "Put on your headphones.");
+      });
+    });
+    engineTest("card steps, nothing said", window.CardGame,
+      { noStart: true, words: ["vab"], speak: false }, function(t){
+      t.eq("no headphones step", /headphones/.test(t.text("#s-start .steps")), false);
+    });
+
     if(window.speechSynthesis) engineTest("match meaning", window.MatchGame,
       { words: WORDS, meanings: { cat: "a pet that purrs", cot: "a small bed", cut: "a cut on my hand" } }, function(t){
       function tiles(){ return Array.prototype.slice.call(t.q("#uiTiles").querySelectorAll(".tile")); }
@@ -12910,7 +12997,7 @@
         t.said.length = 0;
         voice.now = true;
         mic.hear("banana");
-        t.eq("a split word: each syllable its own part, then the word", t.said.join("|"), "fan|tas|tic|fantastic");
+        t.eq("a split word: each syllable its own part, then the word", t.said.join("|"), "fan|tas|tic|fantastic|Now you say it.");
         t.tick(8000);   // far past the speaker's estimate for those parts
         t.eq("the mic stays shut while a slow read is still going", !!mic.live(), false);
         voice.now = false;
@@ -12949,6 +13036,14 @@
       mic.hear("makes");
       t.eq("an added ending is its own part, like any hint",
         t.said.join("|"), "The word is|make|You added an ending, s.|Now you say it.");
+    });
+    micTest("say reveal hint, nothing like the word", window.BlendGame,
+      { words: ["make","crop"], before: function(){ localStorage.setItem("blendVoice", "1"); } }, function(t, mic){
+      t.tick(500); mic.hear("banana"); t.tick(900); t.said.length = 0;
+      mic.hear("banana");
+      t.eq("no part is named",
+        t.said.join("|"), "The word is|make|Read it slowly, left to right.|Now you say it.");
+      t.eq("…and the dashboard is told no clear cause", t.kinds.join(), "other");
     });
     // Tapped sounds that take as long as they like to finish.
     function slowSounds(run){
